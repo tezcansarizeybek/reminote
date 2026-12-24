@@ -1,10 +1,10 @@
-import { isTauri, desktopFetch } from './tauri';
 // What changes when the web app runs inside the phone app (Capacitor): calls to
 // our /api go to the server natively, Google sign-in uses the phone's account
 // picker, reminders become system notifications that fire while the app is
 // closed, and the back button behaves like a phone back button.
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { desktopFetch, isTauri } from './tauri';
 
 export const isNative = () => Capacitor.isNativePlatform();
 

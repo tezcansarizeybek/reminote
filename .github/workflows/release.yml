@@ -77,46 +77,50 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            script: dist:win
-            files: desktop/release/*.exe
-          - os: macos-latest
-            script: dist:mac
-            files: desktop/release/*.dmg
-          - os: ubuntu-latest
-            script: dist:linux
-            files: |
-              desktop/release/*.AppImage
-              desktop/release/*.deb
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundles: nsis }
+          - { os: macos-latest, target: aarch64-apple-darwin, bundles: dmg, arch: arm64 }
+          - { os: macos-latest, target: x86_64-apple-darwin, bundles: dmg, arch: x64 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: 'deb,appimage' }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            web/package-lock.json
-            desktop/package-lock.json
-      - name: Site settings
-        shell: bash
+          cache-dependency-path: web/package-lock.json
+      - run: rustup update stable && rustup default stable && rustup target add ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - name: Site
         env:
           WEB_ENV: ${{ secrets.WEB_ENV }}
-        run: printf '%s\n' "$WEB_ENV" > web/.env.production
-      - run: npm ci --no-audit --no-fund
-        working-directory: web
-      - run: npm ci --no-audit --no-fund --ignore-scripts
-        working-directory: desktop
-      - run: npm run ${{ matrix.script }}
-        working-directory: desktop
-        env:
-          # No code-signing certificates: unsigned builds.
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           REMINOTE_NO_GZIP: '1'
+        run: |
+          printf '%s\n' "$WEB_ENV" > web/.env.production
+          cd web && npm ci --no-audit --no-fund && npx vite build
+      - name: Build
+        working-directory: rust/desktop
+        run: npx -y @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Collect
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir out && cd target/${{ matrix.target }}/release/bundle
+          case "$RUNNER_OS" in
+            Windows) cp nsis/*-setup.exe "$GITHUB_WORKSPACE/out/Reminote-Setup-$VERSION.exe" ;;
+            macOS) cp dmg/*.dmg "$GITHUB_WORKSPACE/out/Reminote-$VERSION-$ARCH.dmg" ;;
+            Linux) cp deb/*.deb "$GITHUB_WORKSPACE/out/Reminote-$VERSION-amd64.deb"
+                   cp appimage/*.AppImage "$GITHUB_WORKSPACE/out/Reminote-$VERSION-x86_64.AppImage" ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.os }}
-          path: ${{ matrix.files }}
+          name: desktop-${{ matrix.target }}
+          path: out/*
 
   publish:
     needs: [version, android, desktop]

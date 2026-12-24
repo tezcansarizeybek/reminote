@@ -63,8 +63,8 @@ Kurulduktan sonra uygulamalar yeni sürümleri kendileri haber verir.
 | Dizin | İçerik |
 | --- | --- |
 | [`web/`](web) | İstemci: Vite + TypeScript, çerçeve yok. `web/android/` aynı istemciyi Capacitor ile Android uygulaması yapar (widget'lar Java). |
-| [`desktop/`](desktop) | Electron kabuğu: siteyi açar, çevrimdışıyken yanında gelen kopyayı kullanır. |
-| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve denenen Tauri masaüstü (`desktop`, henüz yayınlanmıyor). |
+| [`desktop/`](desktop) | 2.2 ve öncesinin Electron kabuğu. |
+| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`). |
 | [`deploy/`](deploy) | Sunucu kurulumu, systemd birimleri, nginx yapılandırması, yayınlama betikleri. |
 | [`firebase/`](firebase) | Firestore kuralları (eski verilerin ilk girişte sunucuya taşınması için). |
 
@@ -114,13 +114,14 @@ Google ile giriş ve bildirimler için Firebase'den indirdiğiniz `google-servic
 
 ### Masaüstü
 
+Rust ve [Tauri'nin sistem gereksinimleri](https://tauri.app/start/prerequisites/) gerekir. Sitenin adresi `web/.env.production` içindeki `VITE_SITE_URL` değerinden alınır.
+
 ```sh
-cd desktop
-npm ci
-npm start          # geliştirme; REMINOTE_ORIGIN=http://localhost:5174 ile yerel siteye bağlanır
-npm run dist:win   # Windows x64
-npm run dist       # bu işletim sistemi için kurulum dosyası: desktop/release/
+cd web && REMINOTE_NO_GZIP=1 npx vite build
+cd ../rust/desktop && npx @tauri-apps/cli@2 build    # kurulum dosyası: target/release/bundle/
 ```
+
+Emülatörle uçtan uca deneme `rust/desktop/smoke.mjs` içinde anlatılır.
 
 Kısayollar:
 

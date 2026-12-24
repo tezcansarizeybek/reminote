@@ -1,0 +1,77 @@
+name: Desktop
+
+# Opens the desktop app on each system, and on Windows installs it over the last Electron version.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['rust/desktop/**', 'web/src/tauri.ts', '.github/workflows/desktop.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      REMINOTE_SITE: http://127.0.0.1:8787
+      REMINOTE_NO_GZIP: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: rustup update stable && rustup default stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf xvfb dbus-x11 openbox
+      - run: cd web && npm ci --no-audit --no-fund && npx vite build --mode emulator
+      - run: cargo build --locked -p reminote-api
+      - run: cargo test --locked -p reminote-desktop
+      - run: cargo build --locked -p reminote-desktop --features smoke-test
+        env:
+          TAURI_CONFIG: '{"identifier":"dev.reminote.smoke"}'
+      - name: Open the app
+        run: |
+          run='npx -y firebase-tools@13 emulators:exec --project demo-reminote "node rust/desktop/smoke.mjs"'
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- bash -c "openbox & $run"
+          else
+            eval "$run"
+          fi
+      - name: Installer
+        if: runner.os == 'Windows'
+        working-directory: rust/desktop
+        run: npx -y @tauri-apps/cli@2 build --bundles nsis
+      - name: Install over Electron
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.2.0 --repo $env:GITHUB_REPOSITORY --pattern '*.exe' --dir old
+          Start-Process (Get-Item old/*.exe) -ArgumentList '/S','/currentuser' -Wait
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          $before = @(Get-ItemProperty $key | Where-Object DisplayName -like 'Reminote*')
+          $before | Format-List DisplayName, UninstallString, QuietUninstallString
+          New-Item -Force "$env:APPDATA\Reminote\keep.txt" -Value kept | Out-Null
+          Start-Process (Get-Item target/release/bundle/nsis/*-setup.exe) -ArgumentList '/S' -Wait
+          $after = @(Get-ItemProperty $key | Where-Object DisplayName -like 'Reminote*')
+          $after | Format-List DisplayName, UninstallString
+          if ($before.Count -ne 1 -or $after.Count -ne 1) { throw "expected one Reminote before and after" }
+          if ($after[0].UninstallString -eq $before[0].UninstallString) { throw 'the Electron version is still there' }
+          if (-not (Test-Path "$env:APPDATA\Reminote\keep.txt")) { throw 'the old data was removed' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Reminote\Reminote.exe")) { throw 'the new version is missing' }

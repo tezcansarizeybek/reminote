@@ -648,6 +648,7 @@
   "update.denetlenemedi": "Could not check for updates. Check your connection.",
   "update.indiriliyor": "Downloading the new version; the installer opens when it finishes.",
   "update.indiriliyor_kurun": "The installer is downloading in your browser. Open it when done; your settings are kept.",
+  "update.once_esitle": "This computer has changes that are not synced or saved yet. Go online, save your open files and try again.",
   "update.indirilemedi": "Could not download the new version.",
   "update.izin_gerekli": "To install the update, Android needs you to allow \"Install unknown apps\" for Reminote once. Open settings? Tap \"Update\" again afterwards.",
   "update.guncellemeleri_denetle": "Check for updates",

@@ -5,6 +5,7 @@ import { t } from './i18n';
 import { icons } from './icons';
 import { defaultSpace, draft, save, snapshot, watch, type NoteDoc } from './sync';
 import { background, dialog, esc, formDialog, toast } from './ui';
+import { browserGoogle, isTauri } from './tauri';
 
 type Kind = 'birthday' | 'anniversary' | 'other';
 type Occasion = { type: Kind; name: string; month: number; day: number; year: number | null };
@@ -115,6 +116,11 @@ function loadGis(): Promise<void> {
 
 /** A short-lived Google access token for read-only scopes; the user picks the account and agrees each time. */
 async function googleToken(scopes: string[]): Promise<string> {
+  if (isTauri) {
+    const { access_token } = await browserGoogle(scopes);
+    if (!access_token) throw new Error('denied');
+    return access_token;
+  }
   await loadGis();
   return new Promise((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({
@@ -179,7 +185,7 @@ async function calendarEvents(token: string): Promise<Found[]> {
 /** Asks what to bring in, gets permission from Google, then shows what was found to pick from. */
 export function openGoogleImport() {
   // Loaded now, so Google's window can open straight from the button press below.
-  void loadGis().catch(() => {});
+  if (!isTauri) void loadGis().catch(() => {});
   formDialog({
     title: t('occasions.googledan_aktar'),
     body: `<p class="hint">${esc(t('occasions.google_aciklama'))}</p>

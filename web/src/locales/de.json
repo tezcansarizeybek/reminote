@@ -648,6 +648,7 @@
   "update.denetlenemedi": "Updates konnten nicht geprüft werden. Verbindung prüfen.",
   "update.indiriliyor": "Neue Version wird geladen; danach öffnet sich die Installation.",
   "update.indiriliyor_kurun": "Das Installationsprogramm wird im Browser geladen. Danach öffnen; Einstellungen bleiben.",
+  "update.once_esitle": "Auf diesem Computer gibt es noch nicht synchronisierte oder gespeicherte Änderungen. Gehen Sie online, speichern Sie offene Dateien und versuchen Sie es erneut.",
   "update.indirilemedi": "Neue Version konnte nicht geladen werden.",
   "update.izin_gerekli": "Für das Update muss Reminote einmalig „Unbekannte Apps installieren“ erlaubt werden. Einstellungen öffnen? Danach erneut „Aktualisieren“ tippen.",
   "update.guncellemeleri_denetle": "Nach Updates suchen",

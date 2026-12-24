@@ -174,10 +174,10 @@ export function openCloud(id: string, group = focused) {
   show(key, group);
 }
 
-function newUntitled() {
+function newUntitled(name?: string, text = '') {
   untitled++;
   const key = `untitled:${untitled}`;
-  docs.set(key, { key, kind: 'untitled', path: null, name: t('files.adsiz', { p0: untitled }), saved: '', text: '', state: null, mtime: 0, bom: false, eol: '\r\n', preview: false });
+  docs.set(key, { key, kind: 'untitled', path: null, name: name ?? t('files.adsiz', { p0: untitled }), saved: '', text: text.replace(/\r\n/g, '\n'), state: null, mtime: 0, bom: false, eol: '\r\n', preview: false });
   show(key, focused);
 }
 
@@ -1194,7 +1194,13 @@ routes.files = (host) => {
     void (async () => {
       for (const f of files) {
         const p = await api.grantDropped(f).catch(() => null);
-        if (!p) continue;
+        if (!p) {
+          // Only the contents are known here, so they open as a new file.
+          const text = f.size <= CLOUD_LIMIT ? await f.text().catch(() => null) : null;
+          if (text === null || text.includes('\0')) toast(t('files.ikili_dosya'));
+          else newUntitled(f.name, text);
+          continue;
+        }
         const entries = await api.list(p).then(() => true, () => false);
         if (entries) { api.watch(); await drawTree!(); } else await openPath(p);
       }
@@ -1208,7 +1214,7 @@ routes.files = (host) => {
     const run = (fn: () => void) => { ev.preventDefault(); ev.stopPropagation(); fn(); };
     if (ctrl && k === 's') return run(() => { persistView(focused); void save(groups[focused].active, ev.shiftKey); });
     if (ctrl && !ev.shiftKey && k === 'p') return run(() => void quickOpen());
-    if (ctrl && k === 'n' && !ev.shiftKey) return run(newUntitled);
+    if (ctrl && k === 'n' && !ev.shiftKey) return run(() => newUntitled());
     if (ctrl && k === 'o' && api) return run(() => void (ev.shiftKey ? api.openFolder().then((r) => { if (r) { api.watch(); void drawTree!(); } }) : openFiles()));
     if (ctrl && k === 'w') return run(() => { const a = groups[focused].active; if (a) close(a); });
     if (ctrl && ev.key === '\\') return run(() => split(focused));

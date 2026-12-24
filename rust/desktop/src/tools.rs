@@ -24,6 +24,58 @@ pub async fn stats(window: WebviewWindow) -> Result<Value> {
  json!({"cpu":s.global_cpu_usage().round(),"available":s.available_memory(),"total":s.total_memory(),"diskFree":disk.map_or(0,|d|d.available_space()),"disk":disk.map_or(0,|d|d.total_space())})
  }).await.map_err(err)
 }
+/// A picture of the screen the window is on, taken while the window is out of the way.
+#[tauri::command]
+pub async fn screen(window: WebviewWindow) -> Result<String> {
+    check(&window, "/tools/screen")?;
+    #[cfg(any(target_os = "macos", windows))]
+    {
+        use base64::Engine;
+        let text = if super::turkish() {
+            "Bu ekranın görüntüsü alınsın mı?"
+        } else {
+            "Capture this screen?"
+        };
+        let answer = rfd::AsyncMessageDialog::new()
+            .set_title("Reminote")
+            .set_description(text)
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            .await;
+        if answer != rfd::MessageDialogResult::Yes {
+            return Ok(String::new());
+        }
+        let at = window.outer_position().map_err(err)?;
+        let size = window.outer_size().map_err(err)?;
+        // xcap counts in points on macOS and in pixels on Windows.
+        let scale = if cfg!(target_os = "macos") {
+            window.scale_factor().map_err(err)?
+        } else {
+            1.
+        };
+        let middle = |start: i32, length: u32| ((start as f64 + length as f64 / 2.) / scale) as i32;
+        let (x, y) = (middle(at.x, size.width), middle(at.y, size.height));
+        window.hide().map_err(err)?;
+        let shot = tauri::async_runtime::spawn_blocking(move || -> Result<String> {
+            std::thread::sleep(Duration::from_millis(350));
+            let image = xcap::Monitor::from_point(x, y)
+                .map_err(err)?
+                .capture_image()
+                .map_err(err)?;
+            let mut png = std::io::Cursor::new(Vec::new());
+            image
+                .write_to(&mut png, xcap::image::ImageFormat::Png)
+                .map_err(err)?;
+            let data = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
+            Ok(format!("data:image/png;base64,{data}"))
+        })
+        .await;
+        window.show().map_err(err)?;
+        shot.map_err(err)?
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err("Unavailable".into())
+}
 struct Session {
     start: Instant,
     previous: String,

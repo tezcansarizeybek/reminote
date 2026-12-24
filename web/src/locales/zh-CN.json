@@ -648,6 +648,7 @@
   "update.denetlenemedi": "无法检查更新，请检查网络连接。",
   "update.indiriliyor": "正在下载新版本，完成后将打开安装程序。",
   "update.indiriliyor_kurun": "安装程序正在浏览器中下载，完成后打开即可，设置会保留。",
+  "update.once_esitle": "此电脑上有尚未同步或保存的更改。请连接网络，保存打开的文件，然后重试。",
   "update.indirilemedi": "无法下载新版本。",
   "update.izin_gerekli": "安装更新需要先允许 Reminote“安装未知应用”（只需一次）。打开设置？之后再点一次“更新”。",
   "update.guncellemeleri_denetle": "检查更新",

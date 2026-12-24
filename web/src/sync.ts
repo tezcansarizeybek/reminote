@@ -23,6 +23,7 @@ import {
 import { api, ApiError, listen } from './api';
 import { SyncCipher, generateRecoveryKey, unwrapWithPassword, wrapWithPassword } from './crypto';
 import { deleteCache, openCache, type Cache, type SealedRecord, type Write } from './store';
+import { browserGoogle, isTauri } from './tauri';
 import { trashLabel } from './backup-logic';
 
 export const app = initializeApp({
@@ -35,9 +36,10 @@ export const app = initializeApp({
 });
 export const auth = getAuth(app);
 const emulator = import.meta.env.VITE_USE_EMULATOR === '1';
+// The Tauri app is not on the site's address, so it cannot prove that and has no free AI.
 // App Check proves requests come from this site; Firebase requires it for the free AI (Firebase AI Logic).
 const recaptchaKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_KEY as string | undefined;
-export const appCheckReady = !emulator && !!recaptchaKey;
+export const appCheckReady = !emulator && !isTauri && !!recaptchaKey;
 const appCheck = appCheckReady
   ? initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(recaptchaKey!), isTokenAutoRefreshEnabled: true })
   : null;
@@ -108,6 +110,11 @@ export async function signInGoogle() {
   if (isNative()) {
     const idToken = await nativeGoogleIdToken();
     if (idToken) await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    return;
+  }
+  if (isTauri) {
+    const { id_token } = await browserGoogle();
+    if (id_token) await signInWithCredential(auth, GoogleAuthProvider.credential(id_token));
     return;
   }
   const provider = new GoogleAuthProvider();
@@ -464,6 +471,13 @@ function onlineFlush() {
 
 /** Pull-to-refresh: send waiting writes and fetch what changed, now. */
 export const refreshNow = () => (engine ? pull(engine) : Promise.resolve());
+
+/** Sends what is waiting and tells how many records are still only on this device. */
+export async function unsent(): Promise<number> {
+  if (!engine) return 0;
+  await pull(engine);
+  return (await engine.cache?.pending())?.length ?? memoryOutbox(engine).length;
+}
 
 function stopEngine() {
   if (!engine) return;

@@ -648,6 +648,7 @@
   "update.denetlenemedi": "Güncelleme denetlenemedi. Bağlantınızı kontrol edin.",
   "update.indiriliyor": "Yeni sürüm indiriliyor; bitince kurulum ekranı açılacak.",
   "update.indiriliyor_kurun": "Kurulum dosyası tarayıcıda iniyor. İnince açıp kurun; ayarlarınız korunur.",
+  "update.once_esitle": "Bu bilgisayarda henüz eşitlenmemiş ya da kaydedilmemiş değişiklikler var. İnternete bağlanın, açık dosyaları kaydedin ve yeniden deneyin.",
   "update.indirilemedi": "Yeni sürüm indirilemedi.",
   "update.izin_gerekli": "Güncellemeyi kurmak için Android'in \"Bilinmeyen uygulamaları yükle\" ayarında Reminote'a bir kez izin vermeniz gerekiyor. Ayarlar açılsın mı? İzin verdikten sonra \"Güncelle\"ye yeniden basın.",
   "update.guncellemeleri_denetle": "Güncellemeleri denetle",

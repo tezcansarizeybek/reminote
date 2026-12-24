@@ -648,6 +648,7 @@
   "update.denetlenemedi": "Não foi possível verificar atualizações. Verifique a conexão.",
   "update.indiriliyor": "Baixando; o instalador abre ao terminar.",
   "update.indiriliyor_kurun": "O instalador está baixando no navegador. Abra-o depois; suas configurações são mantidas.",
+  "update.once_esitle": "Este computador tem alterações ainda não sincronizadas ou salvas. Conecte-se à internet, salve os arquivos abertos e tente novamente.",
   "update.indirilemedi": "Não foi possível baixar a nova versão.",
   "update.izin_gerekli": "Para instalar a atualização, permita uma vez que o Reminote “instale apps desconhecidos”. Abrir configurações? Depois toque em “Atualizar” novamente.",
   "update.guncellemeleri_denetle": "Verificar atualizações",

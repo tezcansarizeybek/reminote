@@ -1,8 +1,9 @@
 // A page left open for long (a browser tab, or the desktop app waiting in the tray) learns when a newer
 // version of the site is live and moves to it: by itself while nobody is looking, otherwise from a bar.
-// The phone app carries its own copy of the site, so it updates through the store-less APK instead.
+// The phone and Tauri apps carry their own copy of the site, so they update through a new version instead.
 import { t } from './i18n';
 import { isNative } from './native';
+import { isTauri } from './tauri';
 import { esc } from './ui';
 
 declare const __BUILD__: string;
@@ -52,7 +53,7 @@ async function check() {
 let justBack = false;
 
 export function startFreshness() {
-  if (isNative() || import.meta.env.DEV) return;
+  if (isNative() || isTauri || import.meta.env.DEV) return;
   setInterval(() => void check(), 10 * 60_000);
   document.addEventListener('visibilitychange', () => {
     justBack = document.visibilityState === 'visible';

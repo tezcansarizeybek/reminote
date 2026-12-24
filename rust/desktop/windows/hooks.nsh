@@ -1,0 +1,21 @@
+; Versions up to 2.2 were built with Electron and have their own uninstaller. It is run first, so
+; two copies of Reminote do not stay side by side. It leaves %APPDATA%\Reminote as it is.
+!macro RemoveElectron ROOT
+  ReadRegStr $0 ${ROOT} "Software\Microsoft\Windows\CurrentVersion\Uninstall\27a1cfad-33ad-5abc-b079-d1a5bb1627b3" "QuietUninstallString"
+  ${If} $0 != ""
+    DetailPrint "Removing the previous version"
+    ReadRegStr $1 ${ROOT} "Software\27a1cfad-33ad-5abc-b079-d1a5bb1627b3" "InstallLocation"
+    ${If} $1 != ""
+      ExecWait '$0 _?=$1'
+      RMDir /r "$1"
+    ${Else}
+      ExecWait '$0'
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro RemoveElectron HKCU
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "dev.reminote.desktop"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Reminote"
+!macroend

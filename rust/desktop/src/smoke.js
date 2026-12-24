@@ -1,37 +1,80 @@
-// Debug build only. Limit the test to the bundled emulator build.
+// Debug build against the emulators only. REMINOTE_SMOKE picks the run: "first" signs in and tries the
+// shell, "offline" opens without a server and leaves a record waiting, "again" sends it.
 if (window === window.top) window.addEventListener('DOMContentLoaded', async () => {
-  const report = arg => window.__TAURI__.core.invoke('desktop', { op: 'smoke', arg });
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const wait = async selector => {
-    for (let i=0;i<200;i++) {
-      if (document.querySelector(selector)) return;
+  const report = (arg) => window.__TAURI__.core.invoke('desktop', { op: 'smoke', arg });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (what, test) => {
+    for (let i = 0; i < 80; i++) {
+      const found = await test();
+      if (found) return found;
       await sleep(100);
     }
-    throw Error('missing ' + selector);
+    throw Error('missing ' + what);
+  };
+  const wait = (selector) => until(selector, () => document.querySelector(selector));
+  const waiting = async () => {
+    const { name } = (await indexedDB.databases()).find((d) => d.name.startsWith('reminote.'));
+    const db = await new Promise((r) => { const q = indexedDB.open(name); q.onsuccess = () => r(q.result); });
+    const count = await new Promise((r) => { const q = db.transaction('outbox').objectStore('outbox').count(); q.onsuccess = () => r(q.result); });
+    db.close();
+    return count;
+  };
+  const buy = async (name) => {
+    location.hash = '#/shopping';
+    await sleep(600);
+    document.querySelector('#create').click();
+    (await until('menu', () => [...document.querySelectorAll('dialog[open] button, dialog[open] a')].find((b) => /Alışverişe|shopping/i.test(b.innerText)))).click();
+    (await wait('dialog[open] [name=products]')).value = name;
+    document.querySelector('dialog[open] form').requestSubmit();
+    await until(name, () => document.querySelector('#view').innerText.includes(name));
   };
   try {
     const bridge = window.reminoteDesktop;
-    await report([bridge.kind, await bridge.version()]);
+    const run = await report([bridge.kind, await bridge.version()]);
     if (bridge.kind !== 'main') return;
-    await wait('#login,.highlights');
-    if (document.querySelector('#login')) {
-      if (!document.querySelector('meta[name="reminote-emulator"]')) throw Error("Build web in emulator mode");
-      document.querySelector('[name=email]').value = 'smoke'+Date.now()+'@example.test';
-      document.querySelector('[name=password]').value = 'test-only-remi';
-      document.querySelector('#register').click();
+    if (!document.querySelector('meta[name="reminote-emulator"]')) throw Error('Build web in emulator mode');
+    if (run === 'first') {
+      // An earlier run may have left its account signed in.
+      const button = await until('page', () => document.querySelector('#google, #logout, #out'));
+      if (button.id !== 'google') button.click();
+      (await wait('#google')).click();
+      await wait('#app nav');
+      await report('signed in through the browser');
+      await until('opened file', () => location.hash === '#/files' && document.querySelector('.cm-content')?.innerText.includes('Merhaba'));
+      await report('file from the command line');
+      location.hash = '#/';
+      await wait('.highlights');
+      await buy('Elma');
+      await until('sync', async () => !(await waiting()));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['deneme']));
+      a.download = 'reminote-smoke-test.txt';
+      a.click();
+      await report(['notifications', Notification.permission, 'microphone', !!navigator.mediaDevices?.getUserMedia, 'gpu', !!navigator.gpu]);
+      await bridge.setFocusStatus('24:59');
+      await bridge.show('#/tools/system');
+      await sleep(500);
+      await report(await bridge.stats());
+      await bridge.today(true);
+      await sleep(1500);
+      await bridge.quick();
+      await sleep(1500);
+    } else if (run === 'offline') {
+      await wait('.highlights');
+      await buy('Armut');
+      await sleep(1500);
+      await report(['waiting', await waiting()]);
+      if (!(await waiting())) throw Error('nothing waits');
+    } else {
+      await wait('.highlights');
+      location.hash = '#/shopping';
+      await until('Armut', () => ['Elma', 'Armut'].every((n) => document.querySelector('#view').innerText.includes(n)));
+      await until('sync', async () => !(await waiting()));
+      await report('offline record sent');
     }
-    await wait('.highlights');
-    await report('home');
-    await bridge.show('#/fridge');
-    await wait('[data-scan]');
-    await bridge.files.roots();
-    await bridge.today(true);
-    await sleep(1200);
-    await bridge.quick();
-    await sleep(1500);
     await report('done');
-  } catch(e) {
-    await report(String(e).slice(0,120));
+  } catch (e) {
+    await report([String(e).slice(0, 160), location.hash, document.body.innerText.slice(0, 300)]);
     await report('failed');
   }
 });

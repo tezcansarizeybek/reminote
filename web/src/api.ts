@@ -1,9 +1,9 @@
-import { isTauri } from './tauri';
 // Calls to Reminote's own server. Every request carries the Firebase ID token, which the
 // server verifies; the data itself is sealed in the browser before it leaves.
 
 import { getAuth } from 'firebase/auth';
 import { apiFetch, isNative } from './native';
+import { isTauri } from './tauri';
 
 export class ApiError extends Error {
   status: number;
@@ -45,7 +45,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 
 /**
  * Tells `onEvent` when the server has news ('records' or 'spaces'). The browser keeps an
- * event stream open; the phone app asks every 20 seconds while it is in front.
+ * event stream open; the phone and Tauri apps ask every 20 seconds while in front, and the
+ * desktop goes on more slowly from the tray, so reminders set elsewhere still arrive.
  */
 export function listen(onEvent: (event: 'records' | 'spaces') => void): () => void {
   let stopped = false;
@@ -55,11 +56,12 @@ export function listen(onEvent: (event: 'records' | 'spaces') => void): () => vo
 
   const poll = () => {
     if (stopped) return;
-    if (document.visibilityState === 'visible') {
+    const front = document.visibilityState === 'visible';
+    if (front || isTauri) {
       onEvent('records');
       onEvent('spaces');
     }
-    timer = setTimeout(poll, 20_000);
+    timer = setTimeout(poll, front ? 20_000 : 60_000);
   };
 
   const connect = async () => {

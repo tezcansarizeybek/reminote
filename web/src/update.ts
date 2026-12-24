@@ -5,6 +5,8 @@ import { registerPlugin } from '@capacitor/core';
 import { desktop } from './desktop';
 import { t } from './i18n';
 import { apiFetch, isNative, SITE } from './native';
+import { unsent } from './sync';
+import { isTauri } from './tauri';
 import { dialog, esc, toast } from './ui';
 
 type Release = { version: string; url: string; notes?: Record<string, string> | string };
@@ -86,7 +88,22 @@ function offer(mine: string, release: Release) {
   });
 }
 
+/** Text in the file editor that was never saved; it is kept only in this app's storage. */
+function unsavedText(): boolean {
+  try {
+    const { open } = JSON.parse(localStorage.getItem('remi.files.session') ?? '{}') as { open?: { text?: string }[] };
+    return !!open?.some((d) => d.text);
+  } catch {
+    return false;
+  }
+}
+
 async function install(release: Release) {
+  // The next version replaces Electron and starts with empty storage, so nothing may be left only here.
+  if (desktop && !isTauri && (unsavedText() || (await unsent().catch(() => 1)))) {
+    toast(t('update.once_esitle'));
+    return;
+  }
   const url = release.url.startsWith('/') ? `${SITE}${release.url}` : release.url;
   if (desktop) {
     if (typeof desktop.openExternal === 'function') await desktop.openExternal(url);

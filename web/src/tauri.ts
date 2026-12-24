@@ -20,6 +20,29 @@ export async function desktopFetch(path: string, init: RequestInit): Promise<Res
   });
 }
 
+/**
+ * Google sign-in, or read access to `scopes`, through the system browser: Google turns embedded
+ * windows away. The answer comes from desktop-signin.html on the site.
+ */
+export const browserGoogle = (scopes: string[] = []) =>
+  shell!.core.invoke<{ id_token?: string; access_token?: string }>('google', { scopes });
+
+/** The plugin's own stand-in passes web icon paths on, which some systems refuse. */
+class ShellNotification {
+  static get permission() { return granted; }
+  static async requestPermission() {
+    const answer = await shell!.core.invoke<string>('plugin:notification|request_permission');
+    return (granted = answer.startsWith('prompt') ? 'default' : answer as NotificationPermission);
+  }
+  onclick: (() => void) | null = null;
+  constructor(title: string, options: { body?: string } = {}) {
+    void shell!.core.invoke('plugin:notification|notify', { options: { title, body: options.body } })
+      .catch((e) => console.warn('Notification failed', e));
+  }
+  close() {}
+}
+let granted: NotificationPermission = 'default';
+
 function adapt(tauri: Shell): Desktop {
   const invoke = tauri.core.invoke;
   const current = tauri.window.getCurrentWindow();
@@ -30,14 +53,24 @@ function adapt(tauri: Shell): Desktop {
     const off = tauri.event.listen<T>(name, ({ payload }) => cb(payload));
     return () => { void off.then((stop) => stop()); };
   };
-  on<string>('navigate', (hash) => { if (hash.startsWith('#/')) location.hash = hash; });
+  const go = (hash: string | null) => { if (hash?.startsWith('#/')) location.hash = hash; };
+  void tauri.event.listen<string>('navigate', ({ payload }) => go(payload))
+    .then(() => (kind === 'main' ? action<string | null>('ready').then(go) : undefined));
+  // The browser's own reload keys, which the web view leaves out.
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r')) {
+      e.preventDefault();
+      location.reload();
+    }
+  });
   document.addEventListener('mousedown', (e) => {
     if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar') && !e.target.closest('button')) {
       void current.startDragging();
     }
   });
+  const platform = /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux';
   return {
-    kind, platform: /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux',
+    kind, platform, ...(platform === 'linux' ? {} : { screenImage: () => invoke<string>('screen') }),
     stats: () => invoke('stats'), clips: (op) => invoke('clips', { op }),
     show: (hash) => action('show', hash), quick: () => action('quick'), today: (open) => action('today', open),
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
@@ -51,9 +84,12 @@ function adapt(tauri: Shell): Desktop {
       write: (path, text, opts) => file('write', path, text, opts), create: (dir, name, folder) => file('create', dir, name, folder),
       rename: (from, name) => file('rename', from, name), trash: (path) => file('trash', path), reveal: (path) => file('reveal', path),
       watch: () => file('watch'), onChanged: (cb) => on('files-changed', cb),
-      // Native drop events carry the real paths directly to Rust.
-      grantDropped: async () => null,
+      grantDropped: (dropped) => file('dropped', dropped.name),
     },
   };
 }
-if (shell) Object.assign(globalThis, { reminoteDesktop: adapt(shell) });
+if (shell) {
+  Object.assign(globalThis, { reminoteDesktop: adapt(shell), Notification: ShellNotification });
+  void shell.core.invoke<boolean | null>('plugin:notification|is_permission_granted')
+    .then((ok) => { granted = ok === null ? 'default' : ok ? 'granted' : 'denied'; }, () => {});
+}

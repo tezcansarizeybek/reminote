@@ -1,19 +1,93 @@
 {
   "productName": "Reminote",
-  "identifier": "dev.reminote.tauri",
-  "version": "2.2.0",
-  "build": { "frontendDist": "../../web/dist" },
+  "identifier": "dev.reminote.desktop",
+  "version": "../../web/package.json",
+  "build": {
+    "frontendDist": "../../web/dist"
+  },
   "app": {
     "withGlobalTauri": true,
     "security": {
       "capabilities": [
         {
           "identifier": "bundled",
-          "windows": ["main", "quick", "today"],
-          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-start-dragging", "notification:default"]
+          "windows": [
+            "main",
+            "quick",
+            "today"
+          ],
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-start-dragging",
+            "core:webview:allow-set-webview-zoom",
+            "notification:default"
+          ]
         }
       ]
     }
   },
-  "bundle": { "icon": ["../../desktop/build/tray.png"] }
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "tezcansarizeybek",
+    "category": "Productivity",
+    "shortDescription": "Notes, tasks and the household in one place",
+    "homepage": "https://github.com/tezcansarizeybek/reminote",
+    "fileAssociations": [
+      {
+        "ext": [
+          "txt",
+          "log"
+        ],
+        "name": "Text",
+        "description": "Text document",
+        "mimeType": "text/plain",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "Markdown",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Editor"
+      }
+    ],
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "minimumSystemVersion": "14.0"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
+        "languages": [
+          "English",
+          "Turkish"
+        ]
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "conflicts": [
+          "reminote-desktop"
+        ],
+        "replaces": [
+          "reminote-desktop"
+        ]
+      }
+    }
+  },
+  "mainBinaryName": "Reminote"
 }

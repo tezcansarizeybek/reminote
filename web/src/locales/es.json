@@ -648,6 +648,7 @@
   "update.denetlenemedi": "No se pudo buscar actualizaciones. Revisa la conexión.",
   "update.indiriliyor": "Descargando; el instalador se abrirá al terminar.",
   "update.indiriliyor_kurun": "El instalador se descarga en el navegador. Ábrelo al terminar; tus ajustes se conservan.",
+  "update.once_esitle": "Este equipo tiene cambios sin sincronizar o guardar. Conéctate a internet, guarda los archivos abiertos e inténtalo de nuevo.",
   "update.indirilemedi": "No se pudo descargar la nueva versión.",
   "update.izin_gerekli": "Para instalar la actualización, permite una vez que Reminote «instale apps desconocidas». ¿Abrir ajustes? Luego pulsa «Actualizar» de nuevo.",
   "update.guncellemeleri_denetle": "Buscar actualizaciones",

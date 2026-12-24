@@ -648,6 +648,7 @@
   "update.denetlenemedi": "Tidak dapat memeriksa pembaruan. Periksa koneksi.",
   "update.indiriliyor": "Mengunduh versi baru; penginstal terbuka setelah selesai.",
   "update.indiriliyor_kurun": "Penginstal sedang diunduh di peramban. Buka setelah selesai; pengaturan tetap tersimpan.",
+  "update.once_esitle": "Komputer ini memiliki perubahan yang belum disinkronkan atau disimpan. Sambungkan ke internet, simpan file yang terbuka, lalu coba lagi.",
   "update.indirilemedi": "Gagal mengunduh versi baru.",
   "update.izin_gerekli": "Untuk memasang pembaruan, izinkan Reminote sekali untuk \"Instal aplikasi tak dikenal\". Buka pengaturan? Lalu ketuk \"Perbarui\" lagi.",
   "update.guncellemeleri_denetle": "Periksa pembaruan",

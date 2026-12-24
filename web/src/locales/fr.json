@@ -648,6 +648,7 @@
   "update.denetlenemedi": "Impossible de vérifier les mises à jour. Vérifiez la connexion.",
   "update.indiriliyor": "Téléchargement en cours ; l’installation s’ouvrira ensuite.",
   "update.indiriliyor_kurun": "L’installateur se télécharge dans le navigateur. Ouvrez-le ensuite ; vos réglages sont conservés.",
+  "update.once_esitle": "Cet ordinateur contient des modifications non synchronisées ou non enregistrées. Connectez-vous à Internet, enregistrez vos fichiers ouverts et réessayez.",
   "update.indirilemedi": "Impossible de télécharger la nouvelle version.",
   "update.izin_gerekli": "Pour installer la mise à jour, autorisez une fois Reminote à « installer des applis inconnues ». Ouvrir les réglages ? Appuyez ensuite à nouveau sur « Mettre à jour ».",
   "update.guncellemeleri_denetle": "Rechercher des mises à jour",

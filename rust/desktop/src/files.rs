@@ -38,12 +38,25 @@ impl Grants {
             access: Mutex::new(access),
         }
     }
+    /// Takes over the folders another version of the app had open.
+    #[cfg_attr(feature = "smoke-test", allow(dead_code))]
+    pub fn import(&self, file: &Path) {
+        let old: Option<Access> = fs::read(file)
+            .ok()
+            .and_then(|s| serde_json::from_slice(&s).ok());
+        if let (Some(old), Ok(mut a)) = (old, self.access.lock()) {
+            for p in old.roots.iter().chain(&old.singles) {
+                let _ = a.grant(p);
+            }
+            let _ = self.save(&a);
+        }
+    }
     fn save(&self, a: &Access) -> Result<()> {
         fs::write(&self.store, serde_json::to_vec(a).map_err(err)?).map_err(err)
     }
 }
 fn canonical(p: &Path) -> bool {
-    p.canonicalize().is_ok_and(|real| real == p)
+    dunce::canonicalize(p).is_ok_and(|real| real == p)
 }
 fn checked_name(name: &str) -> Result<&str> {
     if name.trim().is_empty()
@@ -56,7 +69,7 @@ fn checked_name(name: &str) -> Result<&str> {
 }
 impl Access {
     fn grant(&mut self, path: &Path) -> Result<PathBuf> {
-        let p = path.canonicalize().map_err(err)?;
+        let p = dunce::canonicalize(path).map_err(err)?;
         let list = if p.is_dir() {
             &mut self.roots
         } else if p.is_file() {
@@ -67,10 +80,13 @@ impl Access {
         if !list.contains(&p) {
             list.push(p.clone())
         }
+        // Single files pile up over time; the oldest are forgotten.
+        let extra = self.singles.len().saturating_sub(50);
+        self.singles.drain(..extra);
         Ok(p)
     }
     fn allowed(&self, path: &Path) -> Result<PathBuf> {
-        let real = path.canonicalize().map_err(err)?;
+        let real = dunce::canonicalize(path).map_err(err)?;
         if self.roots.iter().any(|r| real.starts_with(r))
             || self.singles.contains(&real) && real.is_file()
         {
@@ -80,7 +96,7 @@ impl Access {
         }
     }
 }
-pub fn opened(app: &AppHandle, paths: Vec<PathBuf>) {
+pub fn opened(app: &AppHandle, cwd: &Path, paths: Vec<PathBuf>) {
     let Some(grants) = app.try_state::<Grants>() else {
         return;
     };
@@ -89,8 +105,8 @@ pub fn opened(app: &AppHandle, paths: Vec<PathBuf>) {
     };
     let paths: Vec<_> = paths
         .iter()
-        .filter(|p| p.is_absolute())
-        .filter_map(|p| a.grant(p).ok())
+        .filter(|p| !p.to_string_lossy().starts_with('-') && p.as_os_str() != ".")
+        .filter_map(|p| a.grant(&cwd.join(p)).ok())
         .collect();
     if paths.is_empty() {
         return;
@@ -102,7 +118,7 @@ pub fn opened(app: &AppHandle, paths: Vec<PathBuf>) {
             let _ = main.emit("open-files", files);
         } else {
             a.pending.extend(files);
-            let _ = main.emit("navigate", "#/files");
+            super::navigate(app, "#/files");
         }
         let _ = main.show();
         let _ = main.set_focus();
@@ -212,12 +228,58 @@ fn write(p: &Path, text: &str, opt: &Value) -> Result<Value> {
     f.persist(p).map_err(err)?;
     Ok(json!(mtime(&p.metadata().map_err(err)?)))
 }
+/// The files of the drag that just ended. macOS keeps them on its drag pasteboard; the web view
+/// itself only shows names and contents.
+#[cfg(target_os = "macos")]
+fn dragged() -> Vec<PathBuf> {
+    use objc2_app_kit::{NSPasteboard, NSPasteboardNameDrag, NSPasteboardTypeFileURL};
+    let board = unsafe { NSPasteboard::pasteboardWithName(NSPasteboardNameDrag) };
+    board
+        .pasteboardItems()
+        .iter()
+        .flatten()
+        .filter_map(|item| item.stringForType(unsafe { NSPasteboardTypeFileURL }))
+        .filter_map(|s| objc2_foundation::NSURL::URLWithString(&s))
+        .filter_map(|u| u.filePathURL()?.path())
+        .map(|p| PathBuf::from(p.to_string()))
+        .collect()
+}
+#[cfg(not(target_os = "macos"))]
+fn dragged() -> Vec<PathBuf> {
+    Vec::new()
+}
 #[tauri::command]
 pub async fn files(window: WebviewWindow, op: String, args: Vec<Value>) -> Result<Value> {
     if window.label() != "main" {
         return Err("Main window only".into());
     }
     let app = window.app_handle().clone();
+    if op == "dropped" {
+        let name = args
+            .first()
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(dragged());
+        })
+        .map_err(err)?;
+        let found = tauri::async_runtime::spawn_blocking(move || rx.recv())
+            .await
+            .map_err(err)?
+            .map_err(err)?
+            .into_iter()
+            .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name));
+        let Some(path) = found else {
+            return Ok(Value::Null);
+        };
+        let grants = app.state::<Grants>();
+        let mut a = grants.access.lock().map_err(err)?;
+        let path = a.grant(&path)?;
+        grants.save(&a)?;
+        return Ok(json!(path));
+    }
     tauri::async_runtime::spawn_blocking(move || handle(&app, &op, &args))
         .await
         .map_err(err)?
