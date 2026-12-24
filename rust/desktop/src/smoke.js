@@ -3,6 +3,8 @@
 // shell, "offline" opens without a server and leaves a record waiting, "again" sends it.
 if (window === window.top) window.addEventListener('DOMContentLoaded', async () => {
   const report = (arg) => window.__TAURI__.core.invoke('desktop', { op: 'smoke', arg });
+  window.addEventListener('error', (e) => report(['page error', String(e.message), e.filename]), true);
+  window.addEventListener('unhandledrejection', (e) => report(['page rejection', String(e.reason)]));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (what, test) => {
     for (let i = 0; i < 80; i++) {

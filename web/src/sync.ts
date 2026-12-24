@@ -11,7 +11,10 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   connectAuthEmulator,
+  browserLocalPersistence,
   getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -34,7 +37,11 @@ export const app = initializeApp({
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 });
-export const auth = getAuth(app);
+// The Tauri app signs in through the browser, so it leaves out Google's popup script: that one
+// needs the network at startup and breaks on Linux.
+export const auth = isTauri
+  ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
+  : getAuth(app);
 const emulator = import.meta.env.VITE_USE_EMULATOR === '1';
 // The Tauri app is not on the site's address, so it cannot prove that and has no free AI.
 // App Check proves requests come from this site; Firebase requires it for the free AI (Firebase AI Logic).
