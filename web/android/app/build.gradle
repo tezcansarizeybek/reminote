@@ -1,0 +1,83 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// The site the app talks to, from VITE_SITE_URL in web/.env.production (or the REMINOTE_SITE variable).
+def siteUrl = System.getenv('REMINOTE_SITE') ?: {
+    def env = file('../../.env.production')
+    def line = env.exists() ? env.readLines().find { it.startsWith('VITE_SITE_URL=') } : null
+    line ? line.substring('VITE_SITE_URL='.length()).trim() : ''
+}()
+siteUrl = siteUrl.replaceAll('/+$', '')
+
+// Release signing comes from the environment, so the key never lives in the repository:
+// REMINOTE_KEYSTORE (path), REMINOTE_KEYSTORE_PASSWORD, REMINOTE_KEY_ALIAS, REMINOTE_KEY_PASSWORD.
+def keystore = System.getenv('REMINOTE_KEYSTORE')
+
+android {
+    namespace = "dev.reminote.life_os"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "dev.reminote.life_os"
+        minSdkVersion rootProject.ext.minSdkVersion
+        // One version for web, phone and Windows: web/package.json. 2.1.3 → code 20103.
+        def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+        def parts = appVersion.tokenize('.').collect { it as int }
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName appVersion
+        buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('REMINOTE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('REMINOTE_KEY_ALIAS')
+                keyPassword System.getenv('REMINOTE_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // Capacitor finds plugins by reflection; shrinking would need keep rules for each of them.
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

@@ -1,0 +1,124 @@
+{
+  "name": "reminote-desktop",
+  "productName": "Reminote",
+  "version": "2.2.0",
+  "description": "Reminote for the desktop",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "web": "cd ../web && npx vite build && cd ../desktop && node scripts/copy-web.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && npm run web && electron-builder --publish never",
+    "dist:win": "npm run build && npm run web && electron-builder --win --publish never",
+    "dist:mac": "npm run build && npm run web && electron-builder --mac --publish never",
+    "dist:linux": "npm run build && npm run web && electron-builder --linux --publish never"
+  },
+  "build": {
+    "appId": "dev.reminote.desktop",
+    "productName": "Reminote",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "site.json"
+    ],
+    "extraResources": [
+      {
+        "from": "web",
+        "to": "web"
+      },
+      {
+        "from": "build/tray.png",
+        "to": "tray.png"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Reminote",
+      "artifactName": "Reminote-Setup-${version}.${ext}"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "txt",
+          "log"
+        ],
+        "name": "Text",
+        "description": "Text document",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "Markdown",
+        "description": "Markdown document",
+        "role": "Editor"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "artifactName": "Reminote-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Office",
+      "maintainer": "tezcansarizeybek <tezcansarizeybek@users.noreply.github.com>",
+      "synopsis": "Notes, tasks and the household in one place",
+      "artifactName": "Reminote-${version}-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.0"
+  },
+  "author": {
+    "name": "tezcansarizeybek",
+    "email": "tezcansarizeybek@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/tezcansarizeybek/reminote"
+}

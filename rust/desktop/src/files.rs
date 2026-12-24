@@ -1,0 +1,392 @@
+// Paths come only from native dialogs, the OS or a previously granted directory.
+use super::{Result, err};
+use notify::{RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+#[derive(Serialize, Deserialize, Default)]
+struct Access {
+    roots: Vec<PathBuf>,
+    singles: Vec<PathBuf>,
+    #[serde(skip)]
+    pending: Vec<PathBuf>,
+    #[serde(skip)]
+    watchers: HashMap<PathBuf, notify::RecommendedWatcher>,
+}
+pub struct Grants {
+    store: PathBuf,
+    access: Mutex<Access>,
+}
+impl Grants {
+    pub fn load(store: PathBuf) -> Self {
+        let mut access: Access = fs::read(&store)
+            .ok()
+            .and_then(|s| serde_json::from_slice(&s).ok())
+            .unwrap_or_default();
+        access.roots.retain(|p| p.is_dir() && canonical(p));
+        access.singles.retain(|p| p.is_file() && canonical(p));
+        Self {
+            store,
+            access: Mutex::new(access),
+        }
+    }
+    fn save(&self, a: &Access) -> Result<()> {
+        fs::write(&self.store, serde_json::to_vec(a).map_err(err)?).map_err(err)
+    }
+}
+fn canonical(p: &Path) -> bool {
+    p.canonicalize().is_ok_and(|real| real == p)
+}
+fn checked_name(name: &str) -> Result<&str> {
+    if name.trim().is_empty()
+        || matches!(name, "." | "..")
+        || name.contains(['<', '>', ':', '"', '|', '?', '*', '/', '\\', '\0'])
+    {
+        return Err("Bad name".into());
+    }
+    Ok(name)
+}
+impl Access {
+    fn grant(&mut self, path: &Path) -> Result<PathBuf> {
+        let p = path.canonicalize().map_err(err)?;
+        let list = if p.is_dir() {
+            &mut self.roots
+        } else if p.is_file() {
+            &mut self.singles
+        } else {
+            return Err("Not a file".into());
+        };
+        if !list.contains(&p) {
+            list.push(p.clone())
+        }
+        Ok(p)
+    }
+    fn allowed(&self, path: &Path) -> Result<PathBuf> {
+        let real = path.canonicalize().map_err(err)?;
+        if self.roots.iter().any(|r| real.starts_with(r))
+            || self.singles.contains(&real) && real.is_file()
+        {
+            Ok(real)
+        } else {
+            Err("Outside the selected folders".into())
+        }
+    }
+}
+pub fn opened(app: &AppHandle, paths: Vec<PathBuf>) {
+    let Some(grants) = app.try_state::<Grants>() else {
+        return;
+    };
+    let Ok(mut a) = grants.access.lock() else {
+        return;
+    };
+    let paths: Vec<_> = paths
+        .iter()
+        .filter(|p| p.is_absolute())
+        .filter_map(|p| a.grant(p).ok())
+        .collect();
+    if paths.is_empty() {
+        return;
+    }
+    let _ = grants.save(&a);
+    let files: Vec<_> = paths.into_iter().filter(|p| p.is_file()).collect();
+    if let Some(main) = app.get_webview_window("main") {
+        if main.url().is_ok_and(|url| url.fragment() == Some("/files")) {
+            let _ = main.emit("open-files", files);
+        } else {
+            a.pending.extend(files);
+            let _ = main.emit("navigate", "#/files");
+        }
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+}
+fn entry(p: &Path) -> Value {
+    json!({"name":p.file_name().unwrap_or(p.as_os_str()).to_string_lossy(),"path":p,"dir":p.is_dir()})
+}
+fn skip(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| {
+        matches!(
+            n.to_str(),
+            Some(
+                "node_modules"
+                    | ".git"
+                    | ".svn"
+                    | ".hg"
+                    | "dist"
+                    | "build"
+                    | ".next"
+                    | ".cache"
+                    | "__pycache__"
+                    | ".venv"
+                    | "venv"
+                    | "bin"
+                    | "obj"
+                    | "target"
+            )
+        )
+    })
+}
+fn walk(root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if depth > 12 || !canonical(root) {
+        return;
+    }
+    if let Ok(dir) = root.read_dir() {
+        for item in dir.flatten() {
+            if out.len() >= 20000 {
+                break;
+            }
+            let Ok(t) = item.file_type() else { continue };
+            let p = item.path();
+            if t.is_dir() && !skip(&p) && !item.file_name().to_string_lossy().starts_with('.') {
+                walk(&p, depth + 1, out)
+            } else if t.is_file() {
+                out.push(p)
+            }
+        }
+    }
+}
+fn mtime(m: &fs::Metadata) -> u128 {
+    m.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .unwrap_or_default()
+        .as_millis()
+}
+fn read(p: &Path) -> Result<Value> {
+    let m = p.metadata().map_err(err)?;
+    if !m.is_file() {
+        return Err("Not a file".into());
+    }
+    if m.len() > 8 * 1024 * 1024 {
+        return Ok(json!({"tooBig":true,"size":m.len()}));
+    }
+    let bytes = fs::read(p).map_err(err)?;
+    let bom = bytes.starts_with(&[239, 187, 191]);
+    let text = if let Some(raw) = bytes.strip_prefix(&[255, 254]) {
+        String::from_utf16_lossy(
+            &raw.chunks_exact(2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        let sample = &bytes[..bytes.len().min(8192)];
+        if sample.contains(&0)
+            || sample
+                .iter()
+                .filter(|&&b| b < 7 || (14..32).contains(&b))
+                .count()
+                * 10
+                > sample.len()
+        {
+            return Ok(json!({"binary":true,"size":m.len()}));
+        }
+        String::from_utf8_lossy(if bom { &bytes[3..] } else { &bytes }).into_owned()
+    };
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    Ok(
+        json!({"text":text.replace("\r\n","\n"),"bom":bom,"eol":eol,"mtime":mtime(&m),"size":m.len()}),
+    )
+}
+fn write(p: &Path, text: &str, opt: &Value) -> Result<Value> {
+    let mut f = tempfile::NamedTempFile::new_in(p.parent().ok_or("Bad path")?).map_err(err)?;
+    if opt["bom"] == true {
+        f.write_all(&[239, 187, 191]).map_err(err)?
+    }
+    if opt["eol"] == "\r\n" {
+        f.write_all(text.replace('\n', "\r\n").as_bytes())
+            .map_err(err)?
+    } else {
+        f.write_all(text.as_bytes()).map_err(err)?
+    }
+    if let Ok(m) = p.metadata() {
+        f.as_file().set_permissions(m.permissions()).map_err(err)?
+    }
+    f.persist(p).map_err(err)?;
+    Ok(json!(mtime(&p.metadata().map_err(err)?)))
+}
+#[tauri::command]
+pub async fn files(window: WebviewWindow, op: String, args: Vec<Value>) -> Result<Value> {
+    if window.label() != "main" {
+        return Err("Main window only".into());
+    }
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || handle(&app, &op, &args))
+        .await
+        .map_err(err)?
+}
+fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
+    let g = app.state::<Grants>();
+    let arg = |n: usize| {
+        args.get(n)
+            .and_then(Value::as_str)
+            .ok_or("Missing argument")
+    };
+    let mut a = g.access.lock().map_err(err)?;
+    match op {
+        "roots" => return Ok(Value::Array(a.roots.iter().map(|p| entry(p)).collect())),
+        "pending" => return Ok(json!(std::mem::take(&mut a.pending))),
+        "open" | "folder" | "saveAs" => {
+            drop(a);
+            let dialog = rfd::FileDialog::new();
+            let paths = match op {
+                "open" => dialog.pick_files().unwrap_or_default(),
+                "folder" => dialog.pick_folder().into_iter().collect(),
+                _ => dialog
+                    .set_file_name(checked_name(arg(0)?)?)
+                    .save_file()
+                    .into_iter()
+                    .collect(),
+            };
+            if paths.is_empty() {
+                return Ok(if op == "open" { json!([]) } else { Value::Null });
+            }
+            if op == "saveAs" {
+                write(&paths[0], arg(1)?, &Value::Null)?;
+            }
+            a = g.access.lock().map_err(err)?;
+            let paths = paths
+                .iter()
+                .map(|p| a.grant(p))
+                .collect::<Result<Vec<_>>>()?;
+            g.save(&a)?;
+            return Ok(match op {
+                "open" => json!(paths),
+                "folder" => entry(&paths[0]),
+                _ => json!(paths[0]),
+            });
+        }
+        "close" => {
+            let p = Path::new(arg(0)?);
+            a.roots.retain(|r| r != p);
+            a.watchers.remove(p);
+            g.save(&a)?;
+        }
+        "all" => {
+            let mut out = Vec::new();
+            for p in &a.roots {
+                walk(p, 0, &mut out)
+            }
+            return Ok(json!(out));
+        }
+        "watch" => {
+            for root in a.roots.clone() {
+                if a.watchers.contains_key(&root) || !canonical(&root) {
+                    continue;
+                }
+                let handle = app.clone();
+                let mut w =
+                    notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                        if let Ok(event) = event {
+                            let paths: Vec<_> = event
+                                .paths
+                                .into_iter()
+                                .filter(|p| !p.ancestors().any(skip))
+                                .collect();
+                            if !paths.is_empty() {
+                                let _ = handle.emit_to("main", "files-changed", paths);
+                            }
+                        }
+                    })
+                    .map_err(err)?;
+                w.watch(&root, RecursiveMode::Recursive).map_err(err)?;
+                a.watchers.insert(root, w);
+            }
+        }
+        _ => {
+            let p = a.allowed(Path::new(arg(0)?))?;
+            match op {
+                "read" => return read(&p),
+                "list" => {
+                    let mut list: Vec<_> = p
+                        .read_dir()
+                        .map_err(err)?
+                        .flatten()
+                        .filter(|d| d.file_type().is_ok_and(|t| !t.is_symlink()))
+                        .map(|d| entry(&d.path()))
+                        .collect();
+                    list.sort_by_cached_key(|v| {
+                        (
+                            v["dir"] != true,
+                            v["name"].as_str().unwrap_or_default().to_lowercase(),
+                        )
+                    });
+                    return Ok(Value::Array(list));
+                }
+                "write" => return write(&p, arg(1)?, args.get(2).unwrap_or(&Value::Null)),
+                "create" => {
+                    let to = p.join(checked_name(arg(1)?)?);
+                    if args.get(2) == Some(&Value::Bool(true)) {
+                        fs::create_dir(&to).map_err(err)?
+                    } else {
+                        fs::File::create_new(&to).map_err(err)?;
+                    }
+                    return Ok(json!(to));
+                }
+                "rename" | "trash" => {
+                    if a.roots.contains(&p) {
+                        return Err("Close the folder instead".into());
+                    }
+                    let to = if op == "rename" {
+                        let to = p.with_file_name(checked_name(arg(1)?)?);
+                        if to.symlink_metadata().is_ok() {
+                            return Err("Already exists".into());
+                        }
+                        fs::rename(&p, &to).map_err(err)?;
+                        Some(to)
+                    } else {
+                        trash::delete(&p).map_err(err)?;
+                        None
+                    };
+                    if a.singles.contains(&p) {
+                        a.singles.retain(|s| s != &p);
+                        if let Some(ref new) = to {
+                            a.singles.push(new.clone())
+                        }
+                    }
+                    g.save(&a)?;
+                    return Ok(json!(to));
+                }
+                "reveal" => tauri_plugin_opener::reveal_item_in_dir(&p).map_err(err)?,
+                _ => return Err("Unknown file action".into()),
+            }
+        }
+    }
+    Ok(Value::Null)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn scoped_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        fs::create_dir(&root).unwrap();
+        let p = root.join("x");
+        let out = dir.path().join("outside");
+        fs::write(&out, "private").unwrap();
+        let mut grants = Access::default();
+        grants.grant(&root).unwrap();
+        write(&p, "Merhaba\nİzmir", &json!({"bom":true,"eol":"\r\n"})).unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), "\u{feff}Merhaba\r\nİzmir");
+        assert_eq!(
+            read(&grants.allowed(&p).unwrap()).unwrap()["text"],
+            "Merhaba\nİzmir"
+        );
+        assert!(grants.allowed(&out).is_err());
+        assert!(checked_name("../other").is_err());
+        #[cfg(unix)]
+        {
+            let link = root.join("leak");
+            std::os::unix::fs::symlink(&out, &link).unwrap();
+            assert!(grants.allowed(&link).is_err());
+        }
+    }
+}

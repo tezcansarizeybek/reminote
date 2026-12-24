@@ -1,0 +1,19 @@
+{
+  "productName": "Reminote",
+  "identifier": "dev.reminote.tauri",
+  "version": "2.2.0",
+  "build": { "frontendDist": "../../web/dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "bundled",
+          "windows": ["main", "quick", "today"],
+          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-start-dragging", "notification:default"]
+        }
+      ]
+    }
+  },
+  "bundle": { "icon": ["../../desktop/build/tray.png"] }
+}

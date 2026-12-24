@@ -1,0 +1,150 @@
+<p align="center"><img src="assets/branding/app-icon.png" width="96" alt="Reminote"></p>
+
+<h1 align="center">Reminote</h1>
+
+<p align="center">
+  Notlar, görevler, ajanda, planlama panoları, alışveriş listesi, buzdolabı, tarifler ve harcamalar tek yerde.<br>
+  Web, Android, Windows, macOS ve Linux'ta aynı uygulama. Kayıtlar cihazda şifrelenir.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest">İndir</a> ·
+  <a href="#geliştirme">Geliştirme</a> ·
+  <a href="deploy/README.md">Kendi sunucunda çalıştır</a>
+</p>
+
+## Özellikler
+
+- **Notlar:** klasörler, renkler, sabitleme, şablonlar ve dosya ekleri.
+- **Planlama:** görevler, ajanda, takvim ve panolar. Tekrar, hatırlatıcı ve birden fazla kişiye atama.
+- **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı.
+- **Harcamalar:** aylık takip ve bütçeler.
+- **Takip:** alışkanlıklar, gün sayaçları ve odak sayacı.
+- **Ortak alanlar:** aile veya ekiple paylaşılan, kendi anahtarı olan kayıtlar.
+- **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
+- **Android:** ana ekran widget'ları, bildirimler ve uygulama içi güncelleme.
+
+Buzdolabını fotoğraftan tarama ve kişisel asistan modelleri cihazda çalışır, ilk kullanımda indirilir (tarama için yaklaşık 195 MB). Uzaktaki NVIDIA modeli ayrıca onay ister ve yalnızca yöneticinin izin verdiği hesaplara açıktır.
+
+## Gizlilik
+
+Kayıtlar cihazdan çıkmadan önce hesabın anahtarıyla şifrelenir; sunucu yalnızca şifreli kayıtları saklar.
+Anahtarın nasıl korunduğu giriş yöntemine göre değişir:
+
+- **E-posta ve şifreyle giriş:** Anahtar, şifreden türetilen bir anahtarla sarılır. Sunucu kayıtları açamaz.
+- **Google ile giriş:** Yeni cihazda şifre sorulmadan açılabilmesi için anahtar sunucuda hesaba bağlı tutulur ve
+  yalnızca o hesap okuyabilir.
+
+Her iki durumda da bir kurtarma anahtarı verilir. Ortak alanların ayrı anahtarı vardır ve yalnızca üyelerle paylaşılır.
+
+Giriş için Firebase Authentication kullanılır. Firebase'e kayıt içeriği gönderilmez.
+
+## İndir
+
+Son sürüm [Releases](../../releases/latest) sayfasında:
+
+| Platform | Dosya |
+| --- | --- |
+| Android 8+ | `Reminote-<sürüm>.apk` |
+| Windows 10/11 | `Reminote-Setup-<sürüm>.exe` |
+| macOS (Intel ve Apple Silicon) | `Reminote-<sürüm>-x64.dmg`, `Reminote-<sürüm>-arm64.dmg` |
+| Linux | `Reminote-<sürüm>-x86_64.AppImage`, `.deb` |
+
+Masaüstü uygulamaları imzasızdır:
+- **Windows:** SmartScreen uyarısında "Ek bilgi → Yine de çalıştır" deyin.
+- **macOS:** Uygulama Apple'a kayıtlı bir geliştirici imzası taşımıyor. Dmg'deki Reminote'u Uygulamalar klasörüne
+  sürükleyin, ilk açılışta sağ tıklayıp "Aç"ı seçin (ya da Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç").
+  "Hasarlı" uyarısı alırsanız Terminal'de `xattr -cr /Applications/Reminote.app` komutunu bir kez çalıştırın.
+
+Kurulduktan sonra uygulamalar yeni sürümleri kendileri haber verir.
+
+## Yapı
+
+| Dizin | İçerik |
+| --- | --- |
+| [`web/`](web) | İstemci: Vite + TypeScript, çerçeve yok. `web/android/` aynı istemciyi Capacitor ile Android uygulaması yapar (widget'lar Java). |
+| [`desktop/`](desktop) | Electron kabuğu: siteyi açar, çevrimdışıyken yanında gelen kopyayı kullanır. |
+| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve denenen Tauri masaüstü (`desktop`, henüz yayınlanmıyor). |
+| [`deploy/`](deploy) | Sunucu kurulumu, systemd birimleri, nginx yapılandırması, yayınlama betikleri. |
+| [`firebase/`](firebase) | Firestore kuralları (eski verilerin ilk girişte sunucuya taşınması için). |
+
+## Geliştirme
+
+Node 24 ve API için Rust gerekir.
+
+```sh
+cd web
+cp .env.example .env.production   # Firebase değerlerini doldurun
+npm ci
+npm run dev                       # http://localhost:5173, /api isteklerini 8787'ye yollar
+
+cd ..
+cargo test && cargo build -p reminote-api --example contract
+node --test rust/api/http/*.test.mts   # API'yi HTTP üzerinden sınar
+FIREBASE_PROJECT=<proje> cargo run -p reminote-api
+```
+
+**Firebase hesabı olmadan denemek için** emülatörü kullanın:
+1. `web/` içinde `npm run emulators` ile emülatörü başlatın.
+2. Ana klasörde `AUTH_EMULATOR=1 FIREBASE_PROJECT=demo-reminote FIRESTORE_URL=http://127.0.0.1:8080 REMINOTE_DATA=data/emulator cargo run -p reminote-api` ile API'yi başlatın.
+3. `web/` içinde `npm run dev:emulator` ile siteyi açın (http://localhost:5174).
+
+Site `web/.env.emulator` içindeki örnek değerleri kullanır.
+
+### Ortak Rust çekirdeği
+
+`web/src/core.wasm` depoda hazır gelir, siteyi derlemek için Rust gerekmez. `rust/core` değişirse yeniden üretin ve dosyayı birlikte kaydedin:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cd web && npm run core && npm test
+```
+
+### Android
+
+Android Studio (ya da Android SDK) ve JDK 21 gerekir.
+
+```sh
+cd web
+npm run android            # hata ayıklama APK'sı
+npm run android:release    # imzalı APK; REMINOTE_KEYSTORE* değişkenleri gerekir
+```
+
+Google ile giriş ve bildirimler için Firebase'den indirdiğiniz `google-services.json` dosyasını `web/android/app/` içine koyun.
+
+### Masaüstü
+
+```sh
+cd desktop
+npm ci
+npm start          # geliştirme; REMINOTE_ORIGIN=http://localhost:5174 ile yerel siteye bağlanır
+npm run dist:win   # Windows x64
+npm run dist       # bu işletim sistemi için kurulum dosyası: desktop/release/
+```
+
+Kısayollar:
+
+| Kısayol | İşlev |
+| --- | --- |
+| `Ctrl+Alt+B` | Pano |
+| `Ctrl+Alt+N` | Hızlı not |
+| `Ctrl+Alt+T` | Bugün penceresi |
+| `Ctrl+Shift+P` | Komut paleti |
+| `Ctrl+\` | Yan yana görünüm |
+| `Ctrl+P` | Dosyaya git |
+
+Pencereye dosya sürüklerken Shift, Alt veya Cmd/Ctrl basılı tutulursa görsel dönüştürme, boyutlandırma ve PDF işlemleri açılır.
+
+## Sürüm ve yayın
+
+Sürüm numarası `web/package.json` ve `desktop/package.json` içinde aynı tutulur. Android `versionCode` bu numaradan
+hesaplanır: `2.1.0` → `20100`.
+
+`main` dalına giden her push test edilir, geçerse değişen kısım sunucuya kurulur. `v*` etiketi kurulum dosyalarını derler ve GitHub sürümü açar.
+
+```sh
+# sürümü iki package.json'da yükseltin, commit'leyin, sonra:
+git tag v2.1.0 && git push origin v2.1.0
+```
+
+Gereken secret'lar ve sunucu kurulumu [`deploy/README.md`](deploy/README.md) içinde.

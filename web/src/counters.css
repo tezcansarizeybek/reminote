@@ -1,0 +1,85 @@
+/* Day counters: a card grid and the pinned strip on the home screen. */
+:is(.counter, .counter-mini):not([class*='note-c-']) { --tint: var(--brand); }
+
+.counter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+
+.counter {
+  position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 176px; padding: 16px 12px 16px 18px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 11%, var(--surface)), var(--surface) 65%);
+  border: 1px solid color-mix(in srgb, var(--tint) 22%, var(--line)); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); cursor: pointer; overflow: hidden; transition: border-color .15s, box-shadow .2s, transform .2s;
+}
+.counter::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--tint); opacity: .8;
+}
+[dir='rtl'] .counter::after { inset: 0 0 0 auto; }
+.counter:hover { border-color: color-mix(in srgb, var(--tint) 55%, var(--line)); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+.counter:focus-visible { outline: none; box-shadow: var(--ring); }
+
+.counter-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.counter-emoji { font-size: 1.5rem; line-height: 1; }
+.counter-title { flex: 1; min-width: 0; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.counter-pin { color: var(--accent); display: grid; }
+.counter-pin svg { width: 16px; height: 16px; }
+.counter-head .record-menu-button { margin-block: -6px; }
+
+.counter-live { display: grid; gap: 6px; }
+.counter-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.counter-number {
+  font-size: clamp(1.8rem, 4vw, 2.3rem); font-weight: 750; letter-spacing: -.03em; line-height: 1.1;
+  font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--tint) 70%, var(--text));
+}
+.counter-dir { color: var(--muted); font-size: .95rem; }
+.counter-breakdown { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text); font-size: .9rem; }
+.counter-breakdown span + span { color: var(--muted); }
+.counter-milestone {
+  display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin-top: 2px; padding: 4px 10px;
+  border-radius: 999px; font-size: .8rem; color: var(--muted); background: var(--bg); border: 1px solid var(--line);
+}
+.counter-milestone svg { width: 13px; height: 13px; flex: none; }
+.counter-milestone.today, .counter-mini-next.today {
+  color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--accent-soft); font-weight: 600;
+}
+.counter-date { margin-top: auto; color: var(--muted); font-size: .8rem; }
+
+.counter-empty { display: grid; justify-items: center; gap: 10px; }
+.counter-empty > svg { width: 38px; height: 38px; color: var(--brand); }
+.counter-empty p { margin: 0; }
+
+/* Editor */
+.counter-emoji-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.counter-emoji-row .counter-emoji-input { width: 64px; text-align: center; font-size: 1.2rem; }
+.counter-emoji-pick {
+  width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); font-size: 1.2rem; line-height: 1;
+}
+.counter-emoji-pick:hover { border-color: var(--brand); }
+.counter-preview { margin: -4px 0 10px; min-height: 1.2em; }
+.counter-pin-field { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; cursor: pointer; }
+.counter-pin-field input { width: 20px; height: 20px; accent-color: var(--brand); }
+
+/* Home screen */
+.counter-strip { display: flex; gap: 10px; overflow-x: auto; margin: 0 0 22px; padding: 2px 2px 6px; scrollbar-width: none; }
+.counter-strip::-webkit-scrollbar { display: none; }
+.counter-mini {
+  display: grid; gap: 4px; flex: 0 0 auto; min-width: 170px; max-width: 260px; padding: 12px 14px;
+  border-radius: 16px; text-decoration: none; color: var(--text); box-shadow: var(--shadow-sm);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 14%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tint) 25%, var(--line));
+}
+.counter-mini:hover { border-color: var(--tint); }
+.counter-mini-title { display: flex; gap: 6px; align-items: center; font-size: .85rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter-mini .counter-number { font-size: 1.4rem; }
+.counter-mini .counter-dir { font-size: .82rem; }
+.counter-mini .counter-breakdown { font-size: .8rem; color: var(--muted); }
+.counter-mini-next { justify-self: start; font-size: .75rem; color: var(--muted); padding: 1px 0; border-radius: 999px; }
+.counter-mini-next.today { padding: 1px 8px; border: 1px solid; }
+
+@media (max-width: 760px) {
+  .counter-grid { gap: 10px; }
+  .counter { min-height: 0; padding: 14px 10px 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .counter { transition: none; }
+  .counter:hover { transform: none; }
+}

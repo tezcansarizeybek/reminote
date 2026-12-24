@@ -1,0 +1,28 @@
+[package]
+name = "reminote-desktop"
+version = "2.2.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon","image-png","custom-protocol"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-notification = "2"
+rfd = "0.15"
+arboard = "3"
+notify = "8"
+trash = "5"
+sysinfo = "0.37"
+tempfile = "3"
+serde_json = "1"
+serde = {version="1", features=["derive"]}
+reqwest = {version="0.12", features=["json"]}
+
+[features]
+smoke-test = []

@@ -1,0 +1,34 @@
+.desk { container-type: inline-size; }
+.desk-banner {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  padding:24px 30px; margin-bottom:18px; border-radius:24px; color:#f4f9eb;
+  background:radial-gradient(circle at 74% 150%, #b8d59040 32%, transparent 32.3%),
+    radial-gradient(circle at 94% 120%, #d6eea82b 27%, transparent 27.3%), linear-gradient(115deg,#163f34,#387758);
+}
+.desk-banner strong,.desk-time { display:block; font-size:clamp(2.6rem,6cqw,4.5rem); line-height:1.15; font-variant-numeric:tabular-nums; letter-spacing:-.05em; }
+.desk-banner .btn { color:#fff; background:#14372c70; border-color:#ffffff50; }
+.desk-grid { display:grid; gap:18px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.desk-grid section { padding:22px; border:1px solid var(--line); background:var(--surface); border-radius:22px; box-shadow:0 6px 20px #243a2507; }
+.desk-grid h2,.desk-row,.desk-actions > * { display:flex; gap:10px; align-items:center; }
+.desk-grid h2 { margin:0 0 16px; font-size:1.04rem; overflow-wrap:anywhere; }
+.desk-grid h2 span { margin-inline-start:auto; display:flex; }
+.desk-grid svg { width:19px; height:19px; flex:none; color:var(--brand); }
+.desk-row { padding:10px 0; border-top:1px solid var(--line); }
+.desk-row input { accent-color:var(--brand); width:18px; height:18px; flex:none; }
+.desk-row button { text-align:start; background:none; padding:3px; border:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.desk-row button:hover { color:var(--brand); text-decoration:underline; }
+.desk-row svg { width:14px; height:14px; margin-inline-end:5px; }
+.desk-row small { color:var(--muted); margin-inline-start:auto; }
+.desk-grid .btn { margin-top:12px; }
+.desk-grid .desk-focus { background:linear-gradient(135deg,var(--surface),var(--brand-soft)); text-align:center; }
+.desk-focus a { color:var(--brand); text-decoration:none; display:block; }
+.desk-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:8px; }
+.desk-actions > * { padding:12px; color:var(--text); text-decoration:none; background:var(--bg); border:none; border-radius:12px; overflow-wrap:anywhere; }
+.desk-actions > *:hover { background:var(--brand-soft); }
+@container (max-width: 660px) {
+  .desk-grid { grid-template-columns:minmax(0,1fr); }
+  .desk-banner,.desk-grid section { padding:16px; }
+}
+
+.desk-grid section[draggable="true"] { cursor:grab; outline:2px dashed var(--brand); outline-offset:-4px; }
+.desk-grid section[draggable="true"]:active { cursor:grabbing; }

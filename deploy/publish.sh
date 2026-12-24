@@ -1,0 +1,68 @@
+#!/usr/bin/env sh
+# Publishes from this computer, the same way the GitHub workflows do:
+#   sh deploy/publish.sh web     build the site and install it
+#   sh deploy/publish.sh api     test the API and install it
+#   sh deploy/publish.sh apps    upload local release builds for in-app updates (see below)
+#   sh deploy/publish.sh files D upload a prepared folder of installers
+#
+# DEPLOY_HOST is an ssh host (an alias from ~/.ssh/config works); the account there needs
+# `sudo /usr/local/sbin/reminote-install` (deploy/setup.sh puts it there).
+set -eu
+HOST=${DEPLOY_HOST:-reminote}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+upload() { # kind archive
+  name="reminote-$1-$(date +%s).tgz"
+  scp -q "$2" "$HOST:/tmp/$name"
+  ssh "$HOST" "sudo /usr/local/sbin/reminote-install $1 /tmp/$name"
+}
+
+case "${1:-}" in
+  web)
+    cd "$ROOT/web"
+    [ -d node_modules ] || npm ci --no-audit --no-fund
+    npm run build
+    tar -C dist -czf "$TMP/web.tgz" .
+    upload web "$TMP/web.tgz"
+    ;;
+  api)
+    cd "$ROOT"
+    cargo build --locked -p reminote-api --example contract
+    node --test rust/api/http/*.test.mts
+    binary=$(sh deploy/build-api.sh)
+    tar -C "$(dirname "$binary")" -czf "$TMP/api.tgz" reminote-api
+    upload api "$TMP/api.tgz"
+    ;;
+  apps)
+    # Android: web/android/app/build/outputs/apk/release/app-release.apk (npm run android:release)
+    # Windows: desktop/release/Reminote-Setup-<version>.exe (npm run dist:win)
+    version=$(node -p "require('$ROOT/web/package.json').version")
+    mkdir "$TMP/files"
+    apk="$ROOT/web/android/app/build/outputs/apk/release/app-release.apk"
+    exe="$ROOT/desktop/release/Reminote-Setup-$version.exe"
+    if [ -f "$apk" ]; then
+      cp "$apk" "$TMP/files/reminote-$version.apk"
+      printf '{"version":"%s","url":"/downloads/reminote-%s.apk"}\n' "$version" "$version" > "$TMP/files/android.json"
+    fi
+    if [ -f "$exe" ]; then
+      cp "$exe" "$TMP/files/Reminote-Setup-$version.exe"
+      printf '{"version":"%s","url":"/downloads/Reminote-Setup-%s.exe"}\n' "$version" "$version" > "$TMP/files/windows.json"
+    fi
+    [ -n "$(ls "$TMP/files")" ] || { echo "Nothing built for $version" >&2; exit 1; }
+    tar -C "$TMP/files" -czf "$TMP/apps.tgz" .
+    upload downloads "$TMP/apps.tgz"
+    ;;
+  files)
+    # A folder of installers and their .json files, as the release workflow prepares it.
+    [ -d "${2:-}" ] || { echo "usage: sh deploy/publish.sh files <folder>" >&2; exit 2; }
+    tar -C "$2" -czf "$TMP/apps.tgz" .
+    upload downloads "$TMP/apps.tgz"
+    ;;
+  *)
+    echo "usage: sh deploy/publish.sh web|api|apps|files <folder>" >&2
+    exit 2
+    ;;
+esac
+echo "done: $1 -> $HOST"

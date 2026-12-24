@@ -1,0 +1,162 @@
+name: Release
+
+# Push a tag like v2.1.0 (the version in web/package.json and desktop/package.json) to build the
+# Android, Windows, macOS and Linux apps and publish them as a GitHub release. When the DEPLOY_*
+# secrets are set, the Android and Windows builds also go to the site for in-app updates.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          web=$(node -p "require('./web/package.json').version")
+          desktop=$(node -p "require('./desktop/package.json').version")
+          if [ "$tag" != "$web" ] || [ "$tag" != "$desktop" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match web ($web) and desktop ($desktop)"
+            exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Settings and signing key
+        env:
+          WEB_ENV: ${{ secrets.WEB_ENV }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s\n' "$WEB_ENV" > web/.env.production
+          printf '%s' "$GOOGLE_SERVICES_JSON" > web/android/app/google-services.json
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: Build
+        working-directory: web
+        env:
+          REMINOTE_NO_GZIP: '1'
+          REMINOTE_KEYSTORE: ${{ runner.temp }}/release.jks
+          REMINOTE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          REMINOTE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          REMINOTE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+          mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk "../out/Reminote-${{ needs.version.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: web/out/*.apk
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            files: desktop/release/*.exe
+          - os: macos-latest
+            script: dist:mac
+            files: desktop/release/*.dmg
+          - os: ubuntu-latest
+            script: dist:linux
+            files: |
+              desktop/release/*.AppImage
+              desktop/release/*.deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            desktop/package-lock.json
+      - name: Site settings
+        shell: bash
+        env:
+          WEB_ENV: ${{ secrets.WEB_ENV }}
+        run: printf '%s\n' "$WEB_ENV" > web/.env.production
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: desktop
+      - run: npm run ${{ matrix.script }}
+        working-directory: desktop
+        env:
+          # No code-signing certificates: unsigned builds.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          REMINOTE_NO_GZIP: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: ${{ matrix.files }}
+
+  publish:
+    needs: [version, android, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Reminote ${{ needs.version.outputs.version }}" --generate-notes
+          fi
+      - name: In-app updates
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::notice::DEPLOY_SSH_KEY is not set; skipping."; exit 0; fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          page="https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          mkdir up
+          cp "dist/Reminote-$VERSION.apk" "up/reminote-$VERSION.apk"
+          cp "dist/Reminote-Setup-$VERSION.exe" "up/Reminote-Setup-$VERSION.exe"
+          printf '{"version":"%s","url":"/downloads/reminote-%s.apk"}\n' "$VERSION" "$VERSION" > up/android.json
+          printf '{"version":"%s","url":"/downloads/Reminote-Setup-%s.exe"}\n' "$VERSION" "$VERSION" > up/windows.json
+          printf '{"version":"%s","url":"%s"}\n' "$VERSION" "$page" > up/mac.json
+          printf '{"version":"%s","url":"%s"}\n' "$VERSION" "$page" > up/linux.json
+          sh deploy/publish.sh files up

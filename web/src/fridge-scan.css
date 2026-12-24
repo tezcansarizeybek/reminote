@@ -1,0 +1,31 @@
+.fridge-camera { margin-inline-start: auto; }
+.scan-dialog { width: min(560px, 96vw); }
+.scan-dialog .hint { margin: 0; line-height: 1.5; }
+.scan-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.scan-pick button { display: flex; justify-content: center; align-items: center; gap: 6px; flex: 1 1 auto; }
+.scan-preview:empty, .scan-status:empty { display: none; }
+.scan-preview canvas { display: block; max-height: 27dvh; max-width: 100%; margin: auto; border-radius: 12px; }
+.scan-status { color: var(--brand); font-size: .92rem; line-height: 1.4; }
+.scan-source:not([hidden]) { display: grid; gap: 12px; }
+.scan-dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.scan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px 8px; }
+.scan-actions button { display: flex; gap: 6px; align-items: center; justify-content: center; flex: 1 1 auto; }
+.scan-row { display: grid; align-items: center; grid-template-columns: 24px 46px minmax(0, 1fr); gap: 8px; padding-block: 8px; border-top: 1px solid var(--line); }
+.scan-row canvas { border-radius: 8px; background: var(--bg); width: 100%; }
+.scan-name { grid-column: 2 / -1; }
+.scan-row canvas + .scan-name { grid-column: 3; }
+.scan-row input[type=checkbox] { margin: 0; width: 21px; height: 21px; accent-color: var(--brand); }
+.scan-row input:not([type=checkbox]), .scan-row select { border: 1px solid var(--line); width: 100%; min-width: 0; background: var(--bg); color: var(--text); border-radius: 8px; padding: 8px 6px; font-size: 1rem; }
+.scan-details:not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(145px, 1.6fr); gap: 8px; }
+.scan-details label { min-width: 0; font-size: .82rem; color: var(--muted); }
+.scan-details :is(input:not([type=checkbox]), select) { margin-top: 4px; height: 42px; }
+.scan-row small { color: var(--danger); overflow-wrap: anywhere; font-weight: 500; }
+.scan-details .scan-consent { color: var(--text); }
+.scan-consent:not([hidden]) { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-block: 4px; cursor: pointer; }
+@media (max-width: 360px) {
+  .scan-details:not([hidden]) { grid-template-columns: 1fr 1fr; }
+  .scan-details label:last-child { grid-column: 1 / -1; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .scan-pick [data-take] { display: none; }
+}

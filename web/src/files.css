@@ -1,0 +1,109 @@
+/* Files screen additions: cloud roots, status bar controls, notices, previews, phone drawer and keys.
+   Selectors start at .files-host so they win over the older rules in style.css, which loads later. */
+
+.files-host { --cm-font: 14px; }
+.files-host .files { height: calc(min(var(--vvh, 100dvh), 100dvh) - var(--top-h, 71px) - var(--files-nav, 0px)); overflow: hidden; max-width: 100vw; }
+html.files-typing[data-route="files"] nav.nav, html.files-typing[data-route="files"] .app-fab { display: none; }
+
+/* Tree */
+.files-host .tree-root.cloud > svg:nth-of-type(2) { width: 15px; height: 15px; color: var(--brand); transform: none; }
+.files-host .tree-root .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files-host .tree-row .nm { flex: 1; min-width: 0; }
+.files-host .tree-hint { padding: 4px 8px 6px calc(26px + var(--d, 0) * 12px); color: var(--muted); font-size: .8rem; font-style: italic; }
+.files-host .tree-row.drop-target, .files-host .tree-root.drop-target { background: color-mix(in srgb, var(--brand) 22%, transparent); outline: 1px dashed var(--brand); outline-offset: -1px; }
+.files-host .tree-more { border: 0; background: none; color: var(--muted); width: 32px; height: 28px; padding: 4px; margin: -2px -4px -2px 0; border-radius: 8px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.files-host .tree-more svg { width: 18px; height: 18px; }
+.files-host .files-empty { padding: 12px 16px; }
+
+/* Tabs */
+.files-host .tab > svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.files-host .tabs .files-drawer-open { display: none; }
+.files-host .files-drawer-close, .files-host .files-scrim { display: none; }
+.files-host .files-welcome .files-drawer-open { display: none; }
+.files-welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 6px; }
+.files-welcome-actions .btn svg { width: 16px; height: 16px; }
+
+/* Status bar */
+.files-host .status { align-items: center; }
+.files-host .status .where { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files-host .status .where svg { width: 13px; height: 13px; flex: none; }
+.files-host .status-btn { border: 0; background: none; color: inherit; font: inherit; padding: 1px 6px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.files-host .status-btn:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.files-host .status-btn.problems.has-error { color: var(--danger); }
+.files-host .status-btn.problems.has-warning { color: #b8860b; }
+.files-host .save-state { white-space: nowrap; }
+.files-host .save-state.saved::before { content: '✓ '; color: var(--brand); }
+.files-host .save-state.saving { opacity: .8; }
+.files-host .save-state.offline::before { content: '● '; color: #b8860b; }
+.files-host .save-state.error, .files-host .save-state.big { color: var(--danger); }
+
+/* Notice for a file changed or deleted elsewhere */
+.files-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 12px; font-size: .84rem; background: color-mix(in srgb, #e0a800 16%, var(--surface)); border-bottom: 1px solid var(--line); }
+.files-notice span { flex: 1 1 200px; }
+.files-notice .btn.small { padding: 4px 10px; font-size: .8rem; }
+
+/* Previews */
+.files-host .files-csv { padding: 0; overflow: auto; }
+.files-csv table { border-collapse: collapse; font-size: .82rem; min-width: 100%; }
+.files-csv th, .files-csv td { border: 1px solid var(--line); padding: 4px 8px; text-align: start; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.files-csv th { position: sticky; top: 0; background: var(--surface); font-weight: 700; }
+.files-csv tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 3%, transparent); }
+
+/* Problems panel from the lint package */
+.files-host .cm-panel.cm-panel-lint { font-size: .82rem; }
+.files-host .cm-panel.cm-panel-lint button[name=close] { color: var(--muted); }
+.files-host .cm-lint-marker { width: 1em; height: 1em; }
+
+/* Move dialog */
+dialog.files-move-dialog { width: min(460px, 94vw); }
+.files-move-list { display: grid; gap: 2px; max-height: 55vh; overflow: auto; margin-top: 8px; }
+.files-move-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px calc(10px + var(--d, 0) * 14px); border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; min-height: 40px; }
+.files-move-row svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
+.files-move-row:hover, .files-move-row:focus-visible { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.files-move-row.here { color: var(--muted); }
+
+/* Compare dialog */
+dialog.files-compare-dialog { width: min(1100px, 96vw); }
+.files-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.files-compare section { min-width: 0; }
+.files-compare h3 { font-size: .85rem; margin: 0 0 6px; color: var(--muted); }
+.files-compare pre { margin: 0; max-height: 58vh; overflow: auto; font-size: .78rem; line-height: 1.5; border: 1px solid var(--line); border-radius: 8px; padding: 6px 0; background: var(--bg); }
+.files-compare pre div { padding: 0 8px; white-space: pre; min-height: 1.5em; }
+.files-compare pre div.changed { background: color-mix(in srgb, #e0a800 22%, transparent); }
+
+/* Keys above a phone's keyboard */
+.files-keys { display: flex; gap: 4px; padding: 4px 6px; overflow-x: auto; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 70%, var(--bg)); scrollbar-width: none; flex: none; }
+.files-keys::-webkit-scrollbar { display: none; }
+.files-keys button { flex: none; min-width: 40px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: 600 .95rem ui-monospace, Consolas, monospace; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.files-keys button:active { background: color-mix(in srgb, var(--brand) 18%, var(--surface)); }
+.files-keys button svg { width: 18px; height: 18px; }
+.files-keys [data-k=redo] svg { transform: scaleX(-1); }
+
+@media (pointer: coarse) {
+  .files-host { --cm-font: 15px; }
+  .files-host .tree-root, .files-host .tree-row { min-height: 38px; font-size: .92rem; }
+  .files-host .files .tab { min-height: 40px; }
+  .files-host .files .tab .x { opacity: 1; width: 28px; height: 28px; }
+  .files-host .status { font-size: .78rem; padding: 4px 10px; }
+}
+
+/* Phones: the tree is a drawer over a full-width editor. */
+@media (max-width: 760px) {
+  .files-host .files { display: block; position: relative; grid-template-rows: none; }
+  .files-host .files-groups, .files-host .files-groups.split { height: 100%; grid-template-columns: 1fr; grid-template-rows: none; }
+  .files-host .files-groups.split .files-group:not(.focused) { display: none; }
+  .files-host .files-side { position: absolute; inset: 0 auto 0 0; width: min(86vw, 340px); z-index: 5; transform: translateX(-102%); transition: transform .18s ease; box-shadow: 2px 0 18px rgb(0 0 0 / .18); background: var(--surface); }
+  [dir=rtl] .files-host .files-side { inset: 0 0 0 auto; transform: translateX(102%); }
+  .files-host.tree-open .files-side { transform: none; }
+  .files-host.tree-open .files-scrim { display: block; position: absolute; inset: 0; z-index: 4; background: rgb(0 0 0 / .28); }
+  .files-host .files-drawer-close, .files-host .tabs .files-drawer-open, .files-host .files-welcome .files-drawer-open { display: inline-flex; }
+  .files-host .files .tabs { min-height: 42px; }
+  .files-host .files .tab { max-width: 46vw; padding-left: 10px; }
+  .files-host .files .pane.with-preview { grid-template-columns: none; grid-template-rows: 1fr 1fr; }
+  .files-host .files-preview { border-left: 0; border-top: 1px solid var(--line); padding: 12px 16px; }
+  .files-host .status { gap: 8px; }
+  .files-host .status .where { flex: 0 1 auto; max-width: 40%; }
+  .files-compare { grid-template-columns: 1fr; }
+  .files-compare pre { max-height: 30vh; }
+}
+@media (prefers-reduced-motion: reduce) { .files-host .files-side { transition: none; } }
