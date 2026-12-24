@@ -33,6 +33,8 @@ export async function openCache(uid: string) {
     db.createObjectStore('outbox', { autoIncrement: true });
   };
   const db = await request(open);
+  // Another window or tab is signing out: holding on would keep it waiting for ever.
+  db.onversionchange = () => db.close();
 
   return {
     async load(): Promise<{ records: SealedRecord[]; cursors: Map<string, number> }> {
@@ -85,4 +87,8 @@ export async function openCache(uid: string) {
 
 export type Cache = Awaited<ReturnType<typeof openCache>>;
 
-export const deleteCache = (uid: string) => request(indexedDB.deleteDatabase(dbName(uid))).catch(() => {});
+/** Signing out never waits long for this: a window that still holds the database lets it go when it closes. */
+export const deleteCache = (uid: string) => Promise.race([
+  request(indexedDB.deleteDatabase(dbName(uid))).then(() => {}, () => {}),
+  new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+]);

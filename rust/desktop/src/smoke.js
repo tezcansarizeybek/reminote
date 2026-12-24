@@ -1,4 +1,5 @@
-// Debug build against the emulators only. REMINOTE_SMOKE picks the run: "first" signs in and tries the
+// Debug build only, against the emulators except for "login", which works with a production build of
+// the web app: it only tries an account that does not exist. REMINOTE_SMOKE picks the run: "first" signs in and tries the
 // shell, "offline" opens without a server and leaves a record waiting, "again" sends it.
 if (window === window.top) window.addEventListener('DOMContentLoaded', async () => {
   const report = (arg) => window.__TAURI__.core.invoke('desktop', { op: 'smoke', arg });
@@ -29,15 +30,29 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
     await until(name, () => document.querySelector('#view').innerText.includes(name));
   };
   try {
-    const bridge = window.reminoteDesktop;
+    const bridge = await until('bridge', () => window.reminoteDesktop);
     const run = await report([bridge.kind, await bridge.version()]);
     if (bridge.kind !== 'main') return;
+    if (run === 'login') {
+      const out = await until('page', () => document.querySelector('#google, #logout, #out'));
+      if (out.id !== 'google') throw Error('already signed in');
+      document.querySelector('[name=email]').value = 'nobody@example.test';
+      document.querySelector('[name=password]').value = 'not-a-real-account';
+      document.querySelector('#login').requestSubmit();
+      await report(await until('answer', () => document.querySelector('#err').textContent));
+      document.querySelector('#google').click();
+      await sleep(1500);
+      await report(['google error', document.querySelector('#err').textContent]);
+      return await report('done');
+    }
     if (!document.querySelector('meta[name="reminote-emulator"]')) throw Error('Build web in emulator mode');
     if (run === 'first') {
       // An earlier run may have left its account signed in.
       const button = await until('page', () => document.querySelector('#google, #logout, #out'));
       if (button.id !== 'google') button.click();
-      (await wait('#google')).click();
+      const google = await wait('#google');
+      for (const d of await indexedDB.databases()) if (d.name.startsWith('reminote.')) indexedDB.deleteDatabase(d.name);
+      google.click();
       await wait('#app nav');
       await report('signed in through the browser');
       await until('opened file', () => location.hash === '#/files' && document.querySelector('.cm-content')?.innerText.includes('Merhaba'));
@@ -71,6 +86,10 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       await until('Armut', () => ['Elma', 'Armut'].every((n) => document.querySelector('#view').innerText.includes(n)));
       await until('sync', async () => !(await waiting()));
       await report('offline record sent');
+      document.querySelector('#logout').click();
+      await wait('#google');
+      await until('empty storage', async () => !(await indexedDB.databases()).some((d) => d.name.startsWith('reminote.')));
+      await report('signed out');
     }
     await report('done');
   } catch (e) {

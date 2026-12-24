@@ -17,5 +17,13 @@ fn main() {
         }
         None => {}
     }
+    // An emulator build of the web app can only sign in to a server on this computer.
+    let page = "../../web/dist/index.html";
+    println!("cargo:rerun-if-changed={page}");
+    let emulator = std::fs::read_to_string(page).is_ok_and(|p| p.contains("reminote-emulator"));
+    let local = std::env::var("REMINOTE_SITE").is_ok_and(|s| s.starts_with("http://127.0.0.1"));
+    if emulator && !local && std::env::var("PROFILE").as_deref() == Ok("release") {
+        panic!("web/dist is an emulator build: run `npx vite build` in web/ first")
+    }
     tauri_build::build()
 }
