@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Non lu",
   "comments.paylasinca": "Déplacez ceci dans un espace partagé pour écrire de nouveaux commentaires.",
   "comments.yorum_sayisi": "Commentaires : {{p0}}",
-  "comments.kayit_yok": "Cet élément n’existe plus."
+  "comments.kayit_yok": "Cet élément n’existe plus.",
+  "share.kaydet": "Enregistrer dans Reminote",
+  "share.hangi_nota": "Quelle note",
+  "share.alinamadi": "Le contenu partagé n’a pas pu être lu.",
+  "share.bazilari_alinamadi": "Certains fichiers n’ont pas pu être lus. Vous pouvez ajouter des photos, des fichiers audio et du texte."
 }

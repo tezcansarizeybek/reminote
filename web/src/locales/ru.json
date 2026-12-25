@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Не прочитано",
   "comments.paylasinca": "Чтобы писать новые комментарии, переместите запись в общее пространство.",
   "comments.yorum_sayisi": "Комментарии: {{p0}}",
-  "comments.kayit_yok": "Этой записи больше нет."
+  "comments.kayit_yok": "Этой записи больше нет.",
+  "share.kaydet": "Сохранить в Reminote",
+  "share.hangi_nota": "В какую заметку",
+  "share.alinamadi": "Не удалось прочитать переданное содержимое.",
+  "share.bazilari_alinamadi": "Некоторые файлы не удалось прочитать. Можно добавлять фото, аудио и текстовые файлы."
 }

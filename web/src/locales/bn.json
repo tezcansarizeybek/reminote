@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "অপঠিত",
   "comments.paylasinca": "নতুন মন্তব্য লিখতে এটি একটি শেয়ার করা স্থানে সরান।",
   "comments.yorum_sayisi": "মন্তব্য: {{p0}}",
-  "comments.kayit_yok": "এই রেকর্ডটি আর নেই।"
+  "comments.kayit_yok": "এই রেকর্ডটি আর নেই।",
+  "share.kaydet": "Reminote-এ সংরক্ষণ করুন",
+  "share.hangi_nota": "কোন নোটে",
+  "share.alinamadi": "শেয়ার করা বিষয়বস্তু পড়া যায়নি।",
+  "share.bazilari_alinamadi": "কিছু ফাইল পড়া যায়নি। ছবি, অডিও ও টেক্সট ফাইল যোগ করা যায়।"
 }

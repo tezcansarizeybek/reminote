@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "غير مقروء",
   "comments.paylasinca": "انقل هذا إلى مساحة مشتركة لكتابة تعليقات جديدة.",
   "comments.yorum_sayisi": "التعليقات: {{p0}}",
-  "comments.kayit_yok": "لم يعد هذا السجل موجودًا."
+  "comments.kayit_yok": "لم يعد هذا السجل موجودًا.",
+  "share.kaydet": "حفظ في Reminote",
+  "share.hangi_nota": "أي ملاحظة",
+  "share.alinamadi": "تعذّرت قراءة المحتوى المُشارَك.",
+  "share.bazilari_alinamadi": "تعذّرت قراءة بعض الملفات. يمكن إضافة الصور والملفات الصوتية والنصية."
 }

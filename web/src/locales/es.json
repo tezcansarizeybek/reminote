@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Sin leer",
   "comments.paylasinca": "Mueve esto a un espacio compartido para escribir comentarios nuevos.",
   "comments.yorum_sayisi": "Comentarios: {{p0}}",
-  "comments.kayit_yok": "Este registro ya no existe."
+  "comments.kayit_yok": "Este registro ya no existe.",
+  "share.kaydet": "Guardar en Reminote",
+  "share.hangi_nota": "Qué nota",
+  "share.alinamadi": "No se pudo leer el contenido compartido.",
+  "share.bazilari_alinamadi": "Algunos archivos no se pudieron leer. Puedes añadir fotos, audio y archivos de texto."
 }

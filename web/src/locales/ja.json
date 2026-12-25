@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "未読",
   "comments.paylasinca": "新しいコメントを書くには、共有スペースに移動してください。",
   "comments.yorum_sayisi": "コメント：{{p0}}",
-  "comments.kayit_yok": "この記録はもうありません。"
+  "comments.kayit_yok": "この記録はもうありません。",
+  "share.kaydet": "Reminote に保存",
+  "share.hangi_nota": "どのノート",
+  "share.alinamadi": "共有された内容を読み取れませんでした。",
+  "share.bazilari_alinamadi": "一部のファイルを読み取れませんでした。写真、音声、テキストファイルを追加できます。"
 }

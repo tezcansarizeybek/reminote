@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Unread",
   "comments.paylasinca": "Move this to a shared space to write new comments.",
   "comments.yorum_sayisi": "Comments: {{p0}}",
-  "comments.kayit_yok": "This record no longer exists."
+  "comments.kayit_yok": "This record no longer exists.",
+  "share.kaydet": "Save to Reminote",
+  "share.hangi_nota": "Which note",
+  "share.alinamadi": "The shared content could not be read.",
+  "share.bazilari_alinamadi": "Some files could not be read. Photos, audio and text files can be added."
 }

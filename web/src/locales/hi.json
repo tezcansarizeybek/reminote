@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "अपठित",
   "comments.paylasinca": "नई टिप्पणी लिखने के लिए इसे किसी साझा स्थान में ले जाएँ।",
   "comments.yorum_sayisi": "टिप्पणियाँ: {{p0}}",
-  "comments.kayit_yok": "यह रिकॉर्ड अब मौजूद नहीं है।"
+  "comments.kayit_yok": "यह रिकॉर्ड अब मौजूद नहीं है।",
+  "share.kaydet": "Reminote में सहेजें",
+  "share.hangi_nota": "किस नोट में",
+  "share.alinamadi": "साझा की गई सामग्री पढ़ी नहीं जा सकी।",
+  "share.bazilari_alinamadi": "कुछ फ़ाइलें पढ़ी नहीं जा सकीं। फ़ोटो, ऑडियो और टेक्स्ट फ़ाइलें जोड़ी जा सकती हैं।"
 }

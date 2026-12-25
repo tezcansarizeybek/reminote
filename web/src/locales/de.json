@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Ungelesen",
   "comments.paylasinca": "Verschiebe dies in einen gemeinsamen Bereich, um neue Kommentare zu schreiben.",
   "comments.yorum_sayisi": "Kommentare: {{p0}}",
-  "comments.kayit_yok": "Dieser Eintrag existiert nicht mehr."
+  "comments.kayit_yok": "Dieser Eintrag existiert nicht mehr.",
+  "share.kaydet": "In Reminote speichern",
+  "share.hangi_nota": "Welche Notiz",
+  "share.alinamadi": "Der geteilte Inhalt konnte nicht gelesen werden.",
+  "share.bazilari_alinamadi": "Einige Dateien konnten nicht gelesen werden. Fotos, Audio- und Textdateien können hinzugefügt werden."
 }

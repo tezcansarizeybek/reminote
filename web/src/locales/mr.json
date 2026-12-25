@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "न वाचलेले",
   "comments.paylasinca": "नवीन टिप्पणी लिहिण्यासाठी हे सामायिक जागेत हलवा.",
   "comments.yorum_sayisi": "टिप्पण्या: {{p0}}",
-  "comments.kayit_yok": "ही नोंद आता अस्तित्वात नाही."
+  "comments.kayit_yok": "ही नोंद आता अस्तित्वात नाही.",
+  "share.kaydet": "Reminote मध्ये जतन करा",
+  "share.hangi_nota": "कोणत्या नोटमध्ये",
+  "share.alinamadi": "शेअर केलेली सामग्री वाचता आली नाही.",
+  "share.bazilari_alinamadi": "काही फाइल वाचता आल्या नाहीत. फोटो, ऑडिओ आणि मजकूर फाइल जोडता येतात."
 }

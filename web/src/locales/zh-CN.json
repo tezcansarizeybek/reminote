@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "未读",
   "comments.paylasinca": "移到共享空间后才能发表新评论。",
   "comments.yorum_sayisi": "评论：{{p0}}",
-  "comments.kayit_yok": "此记录已不存在。"
+  "comments.kayit_yok": "此记录已不存在。",
+  "share.kaydet": "保存到 Reminote",
+  "share.hangi_nota": "哪条笔记",
+  "share.alinamadi": "无法读取分享的内容。",
+  "share.bazilari_alinamadi": "部分文件无法读取。可以添加照片、音频和文本文件。"
 }

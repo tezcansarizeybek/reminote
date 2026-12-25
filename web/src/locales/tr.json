@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Okunmadı",
   "comments.paylasinca": "Yeni yorum yazmak için ortak bir alana taşıyın.",
   "comments.yorum_sayisi": "{{p0}} yorum",
-  "comments.kayit_yok": "Bu kayıt artık yok."
+  "comments.kayit_yok": "Bu kayıt artık yok.",
+  "share.kaydet": "Reminote’a kaydet",
+  "share.hangi_nota": "Hangi nota",
+  "share.alinamadi": "Paylaşılan içerik alınamadı.",
+  "share.bazilari_alinamadi": "Bazı dosyalar alınamadı. Fotoğraf, ses ve metin dosyaları eklenebilir."
 }

@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "Belum dibaca",
   "comments.paylasinca": "Pindahkan ini ke ruang bersama untuk menulis komentar baru.",
   "comments.yorum_sayisi": "Komentar: {{p0}}",
-  "comments.kayit_yok": "Catatan ini sudah tidak ada."
+  "comments.kayit_yok": "Catatan ini sudah tidak ada.",
+  "share.kaydet": "Simpan ke Reminote",
+  "share.hangi_nota": "Catatan mana",
+  "share.alinamadi": "Konten yang dibagikan tidak dapat dibaca.",
+  "share.bazilari_alinamadi": "Beberapa berkas tidak dapat dibaca. Foto, audio, dan berkas teks dapat ditambahkan."
 }

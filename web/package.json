@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "core": "node ../rust/core/build-wasm.mjs",
-    "test": "node --experimental-strip-types --import ./test/core.ts --test src/crypto.test.ts src/bytes.test.ts src/space.test.ts src/expenses.test.ts src/i18n.test.ts src/recurrence.test.ts src/calendar-grid.test.ts src/focus-timer.test.ts src/budget-math.test.ts src/meal-plan.test.ts src/fridge-detection.test.ts src/template-fill.test.ts src/backup-logic.test.ts src/streaks.test.ts src/money.test.ts src/checklist.test.ts src/due.test.ts src/note-merge.test.ts src/comment-text.test.ts src/elapsed.test.ts src/ingredient-name.test.ts src/doc-paths.test.ts src/languages.test.ts src/recipe-match.test.ts src/file-convert.test.ts src/file-wheel.test.ts",
+    "test": "node --experimental-strip-types --import ./test/core.ts --test src/crypto.test.ts src/bytes.test.ts src/space.test.ts src/expenses.test.ts src/i18n.test.ts src/recurrence.test.ts src/calendar-grid.test.ts src/focus-timer.test.ts src/budget-math.test.ts src/meal-plan.test.ts src/fridge-detection.test.ts src/template-fill.test.ts src/backup-logic.test.ts src/streaks.test.ts src/money.test.ts src/checklist.test.ts src/due.test.ts src/note-merge.test.ts src/comment-text.test.ts src/share-text.test.ts src/elapsed.test.ts src/ingredient-name.test.ts src/doc-paths.test.ts src/languages.test.ts src/recipe-match.test.ts src/file-convert.test.ts src/file-wheel.test.ts",
     "dev:emulator": "vite --mode emulator --port 5174 --strictPort",
     "emulators": "npx -y firebase-tools@13 emulators:start --only auth,firestore --project demo-reminote --config ../firebase.json",
     "recipes:index": "python3 ../deploy/build-recipe-index.py",

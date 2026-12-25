@@ -1077,5 +1077,9 @@
   "comments.okunmadi": "نہیں پڑھا",
   "comments.paylasinca": "نیا تبصرہ لکھنے کے لیے اسے مشترکہ جگہ میں منتقل کریں۔",
   "comments.yorum_sayisi": "تبصرے: {{p0}}",
-  "comments.kayit_yok": "یہ ریکارڈ اب موجود نہیں۔"
+  "comments.kayit_yok": "یہ ریکارڈ اب موجود نہیں۔",
+  "share.kaydet": "Reminote میں محفوظ کریں",
+  "share.hangi_nota": "کس نوٹ میں",
+  "share.alinamadi": "شیئر کیا گیا مواد پڑھا نہیں جا سکا۔",
+  "share.bazilari_alinamadi": "کچھ فائلیں پڑھی نہیں جا سکیں۔ تصاویر، آڈیو اور ٹیکسٹ فائلیں شامل کی جا سکتی ہیں۔"
 }

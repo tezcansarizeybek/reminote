@@ -394,6 +394,7 @@ function renderShell() {
   }
   if (pendingLink) runLink(pendingLink);
   pendingLink = null;
+  if (isNative()) void import('./share').then((m) => m.startShares());
 }
 
 // Command palette, side-by-side view, the desktop app's small windows
