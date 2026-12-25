@@ -1,7 +1,7 @@
 {
   "name": "reminote-desktop",
   "productName": "Reminote",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "Reminote for the desktop",
   "private": true,
   "main": "dist/main.js",
