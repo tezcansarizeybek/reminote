@@ -20,7 +20,7 @@
 - **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı.
 - **Harcamalar:** aylık takip ve bütçeler.
 - **Takip:** alışkanlıklar, gün sayaçları ve odak sayacı.
-- **Ortak alanlar:** aile veya ekiple paylaşılan, kendi anahtarı olan kayıtlar.
+- **Ortak alanlar:** aile veya ekiple paylaşılan, kendi anahtarı olan kayıtlar. Notlar birlikte düzenlenir, geçmişi tutulur; notlara ve kartlara yorum yazılır, `@` ile kişiler haberdar edilir.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
 - **Android:** ana ekran widget'ları, bildirimler ve uygulama içi güncelleme.
 
