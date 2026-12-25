@@ -1,9 +1,10 @@
 // Sound and video of the File Island: decoded and encoded by the web view, nothing leaves the computer.
 import {
   ALL_FORMATS, AdtsOutputFormat, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, Conversion, FlacOutputFormat, Input, MkvOutputFormat, MovOutputFormat,
-  Mp3OutputFormat, Mp4OutputFormat, OggOutputFormat, Output, Quality, WavOutputFormat, WebMOutputFormat, canEncodeAudio,
+  Mp3OutputFormat, Mp4OutputFormat, OggOutputFormat, Output, Quality, WavOutputFormat, WebMOutputFormat,
   type AudioCodec, type ConversionAudioOptions, type ConversionVideoOptions, type OutputFormat,
 } from 'mediabunny';
+import { desktop } from './desktop';
 import { extension } from './island-catalog';
 
 const formats: Record<string, () => OutputFormat> = {
@@ -16,11 +17,13 @@ export const isVideo = (e: string) => ['mp4', 'mov', 'mkv', 'webm', 'ts'].includ
 export const mediaFormat = (name: string) => (formats[extension(name)] ? extension(name) : 'mp4');
 
 let ready: Promise<void> | undefined;
-/** Web views have no MP3 or FLAC encoder of their own. */
-const encoders = () => ready ??= (async () => {
-  if (!(await canEncodeAudio('mp3'))) (await import('@mediabunny/mp3-encoder')).registerMp3Encoder();
-  if (!(await canEncodeAudio('flac'))) (await import('@mediabunny/flac-encoder')).registerFlacEncoder();
-})();
+/** MP3 and FLAC always come from our own encoders, which most web views lack. */
+const encoders = () => {
+  // WebKitGTK's encoders bring the page down (seen in 2.50 with MP3 and Opus). Without them such a format is refused.
+  if (desktop?.platform === 'linux') for (const name of ['AudioEncoder', 'VideoEncoder']) Reflect.deleteProperty(globalThis, name);
+  return ready ??= Promise.all([import('@mediabunny/mp3-encoder'), import('@mediabunny/flac-encoder')])
+  .then(([mp3, flac]) => { mp3.registerMp3Encoder(); flac.registerFlacEncoder(); });
+};
 const open = (file: Blob) => new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
 type Options = { video?: ConversionVideoOptions; audio?: ConversionAudioOptions; trim?: { start: number; end: number }; strip?: boolean; /** Never makes the picture larger. */ height?: number };
 
