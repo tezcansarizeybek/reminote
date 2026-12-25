@@ -1,12 +1,14 @@
 const datePattern = String.raw`(?:(\d{4})[-./](\d{1,2})[-./](\d{1,2})|(\d{1,2})[-./](\d{1,2})[-./](\d{4}|\d{2}))(?!\d)`;
 const rowDate = new RegExp(String.raw`^\s*"?` + datePattern);
-const moneyPattern = /(?<![\d.,])([−-]?\s*(?:\d{1,3}(?:[. \u00a0]\d{3})+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d+[.,]\d{2}))(?![\d.,])/g;
+const moneyPattern = /(?<![\d.,])([−-]?\s*(?:\d{1,3}(?:[. \u00a0\u202f]\d{3})+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d+[.,]\d{2}))(?![\d.,])/g;
+// Without plain spaces between thousands: "MIGROS 101 129,90" is shop 101 and 129,90.
+const unspacedPattern = new RegExp(moneyPattern.source.replace('[. ', '[.'), 'g');
 const currencies: Record<string, string> = { TL: 'TRY', '₺': 'TRY', '$': 'USD', '€': 'EUR', '£': 'GBP' };
 const accountNumber = /\bTR(?:[\s-]*\d){24}\b|(?<!\d)\d(?:[\s-]*\d){11,}(?!\d)/gi;
 
 const fold = (text: string) => text.toLocaleLowerCase('tr').replaceAll('ı', 'i').normalize('NFD').replace(/\p{M}/gu, '');
 const linesOf = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-const amounts = (text: string) => [...text.matchAll(moneyPattern)];
+const amounts = (text: string, spaced = true) => [...text.matchAll(spaced ? moneyPattern : unspacedPattern)];
 const parseAmount = (raw: string) => {
   const value = raw.replace(/\s/g, '').replace('−', '-');
   return Number(value.lastIndexOf(',') > value.lastIndexOf('.')
@@ -57,7 +59,8 @@ export function readReceipt(text: string) {
 
 export type Transaction = { date: Date; description: string; signedAmount: number; currency: string; transfer: boolean; incoming: boolean; source: string };
 
-export function readStatement(text: string): Transaction[] {
+/** `spaced`: amounts are written with a space between thousands, as in French or Russian. */
+export function readStatement(text: string, spaced = false): Transaction[] {
   const excluded = /\b(?:toplam|total|bakiye|balance)\b|ekstre odeme|kart odeme|borc odeme|onceki donem/;
   const transfer = /\b(?:virman|havale|eft|fast)\b/;
   const incoming = /\b(?:iade|refund|reversal|alacak|credit)\b|para yatirma|gelen (?:havale|eft|fast)/;
@@ -69,24 +72,25 @@ export function readStatement(text: string): Transaction[] {
     const date = parseDate(match);
     if (!date) continue;
     let details = line.slice(match[0].length);
-    let prices = amounts(details);
+    let prices = amounts(details, spaced);
     const next = lines[index + 1];
     if (!prices.length && next && !rowDate.test(next)) {
       details += ' ' + next;
-      prices = amounts(details);
+      prices = amounts(details, spaced);
     }
     const price = prices[0];
     if (!price || price.index == null) continue;
     const before = details.slice(0, price.index);
     let end = price.index + price[0].length;
     let description = before;
-    if (!/\p{L}{2}/u.test(before)) {
+    // A name, also a short one like "A101" (but not the "T12:30" of a time).
+    if (!/\p{L}{2}|(?!T\d\d:)\p{L}\d{2}/u.test(before)) {
       for (const other of prices.slice(1)) {
         if (other.index == null || details.slice(end, other.index).replace(/[",;\s]/g, '')) break;
         end = other.index + other[0].length;
       }
       description = details.slice(end);
-      if (!/\p{L}{2}/u.test(description) && next && !rowDate.test(next) && !amounts(next).length) description += ' ' + next;
+      if (!/\p{L}{2}/u.test(description) && next && !rowDate.test(next) && !amounts(next, spaced).length) description += ' ' + next;
     }
     description = description.replace(accountNumber, '').replace(/^[",;\s]+|[",;\s]+$/g, '').replace(/\s{2,}/g, ' ');
     const name = fold(description);

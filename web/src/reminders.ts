@@ -3,6 +3,7 @@
 // note when someone gives me a card. Shown as system notifications when
 // allowed, else as a toast.
 
+import { myMentions, writerName } from './comments';
 import { habitReminders } from './habits';
 import { isNative, requestNativeNotifications, syncNativeReminders } from './native';
 import { t } from './i18n';
@@ -25,6 +26,7 @@ let stops: (() => void)[] = [];
 let uid: string | null = null;
 let fired = new Set<string>();
 let seenAssigned: Set<string> | null = null;
+let toldMentions: Set<string> | null = null;
 
 const store = (name: string) => `reminote.${name}.${uid}`;
 const load = (name: string) => {
@@ -142,6 +144,19 @@ function checkAssignments() {
   keep('assigned', seenAssigned);
 }
 
+/** A notice when someone mentions me in a comment while the app is open. */
+function checkMentions() {
+  toldMentions ??= load('mentioned');
+  for (const { comment: c, seen } of myMentions()) {
+    if (toldMentions.has(c.id)) continue;
+    toldMentions.add(c.id);
+    // Old ones (a new device, a space just opened) only count in the menu.
+    if (seen || Date.parse(c.edited_at || c.created_at) < Date.now() - CATCH_UP_MS) continue;
+    show(t('comments.bahsetti', { p0: writerName(c) }), c.text.slice(0, 200), '#/mentions', `m:${c.id}`);
+  }
+  keep('mentioned', toldMentions);
+}
+
 export function startReminders() {
   const now = currentUid();
   if (!now || now === uid) return;
@@ -149,7 +164,7 @@ export function startReminders() {
   uid = now;
   if (isNative()) void requestNativeNotifications().then(schedule).catch(() => {});
   fired = load('fired');
-  seenAssigned = null;
+  seenAssigned = toldMentions = null;
   stops = [
     watch('habits', () => schedule()),
     watch<NoteDoc>('notes', (d) => {
@@ -161,12 +176,14 @@ export function startReminders() {
       schedule();
       checkAssignments();
     }),
+    watch('comments', checkMentions),
   ];
   const hourly = window.setInterval(schedule, 3600_000);
   stops.push(() => clearInterval(hourly));
 }
 
 export function stopReminders() {
+  clearTimeout(nativeTimer);
   stops.forEach((s) => s());
   stops = [];
   timers.forEach((id) => clearTimeout(id));

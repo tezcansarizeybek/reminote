@@ -42,20 +42,39 @@ function occasionNote(o: Occasion, remind: number, extra: Partial<NoteDoc> = {})
 
 const occasionOf = (n: NoteDoc) => (n.occasion && typeof n.occasion === 'object' ? (n.occasion as Occasion) : null);
 
+/** The occasion's next day after the one its note stands at, with that year's title; null for other notes. */
+export function nextOccasion(n: NoteDoc): { due_at: string; title: string } | null {
+  const o = occasionOf(n);
+  if (!o || !n.due_at) return null;
+  const from = new Date(Math.max(Date.parse(n.due_at), Date.now()));
+  // Ticked on (or before) its day: that day is done, so the search starts the day after.
+  if (new Date(n.due_at).toDateString() === from.toDateString()) from.setDate(from.getDate() + 1);
+  const on = nextDate(o.month, o.day, from);
+  return { due_at: on.toISOString(), title: titleOf(o, on) };
+}
+
+/** Notes being moved on: every save shows the notes again, and each needs only one. */
+const rolling = new Set<string>();
+function roll(n: NoteDoc) {
+  rolling.add(n.id);
+  void background(save('notes', n)).finally(() => rolling.delete(n.id));
+}
+
 /** Days already past move on to next year (with the new age); runs whenever notes change. */
 function rollOver(notes: NoteDoc[]) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   for (const n of notes) {
+    if (rolling.has(n.id)) continue;
     // A calendar event that has passed is over: it should not wait as "late".
     if (typeof n.source === 'string' && n.source.startsWith('google:event:') && !n.is_done && n.due_at && new Date(n.due_at) < today) {
-      background(save('notes', { ...n, is_done: true }));
+      roll({ ...n, is_done: true });
       continue;
     }
     const o = occasionOf(n);
     if (!o || !n.due_at || new Date(n.due_at) >= today) continue;
     const on = nextDate(o.month, o.day);
-    background(save('notes', { ...n, due_at: on.toISOString(), is_done: false, title: titleOf(o, on) }));
+    roll({ ...n, due_at: on.toISOString(), is_done: false, title: titleOf(o, on) });
   }
 }
 
@@ -175,7 +194,7 @@ async function calendarEvents(token: string): Promise<Found[]> {
       key, label: `📅 ${e.summary}`, detail: start.toLocaleString(undefined, allDay ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }),
       make: () => draft<NoteDoc>('notes', {
         kind: 'todo', title: e.summary, content: [e.location, e.description].filter(Boolean).join('\n\n').slice(0, 4000),
-        due_at: start.toISOString(), repeat: 'none', remind: allDay ? 0 : 30, source: key, _space: defaultSpace('notes'),
+        due_at: start.toISOString(), repeat: 'none', remind: allDay ? 0 : 30, all_day: allDay, source: key, _space: defaultSpace('notes'),
       } as Partial<NoteDoc>),
     });
   }

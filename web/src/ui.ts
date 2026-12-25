@@ -64,6 +64,11 @@ export const background = (p: Promise<unknown>, failure = t("ui.kaydedilemedi_ba
     toast(failure);
   });
 
+/** Closes a dialog the way Escape does, so one with unsaved text can ask first. */
+export function requestClose(dlg: HTMLDialogElement) {
+  if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close();
+}
+
 /** A modal dialog with the given inner HTML; returns it opened. Closing removes it. */
 export function dialog(html: string, className = ''): HTMLDialogElement {
   const dlg = document.createElement('dialog');
@@ -73,8 +78,11 @@ export function dialog(html: string, className = ''): HTMLDialogElement {
   if (heading?.textContent) dlg.setAttribute('aria-label', heading.textContent);
   document.body.append(dlg);
   dlg.addEventListener('close', () => dlg.remove());
+  // Only a press that starts outside closes it, not a text selection that ends there.
+  let outside = false;
+  dlg.addEventListener('pointerdown', (e) => { outside = e.target === dlg; });
   dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) dlg.close();
+    if (e.target === dlg && outside) requestClose(dlg);
   });
   dlg.showModal();
   return dlg;

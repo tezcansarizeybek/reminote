@@ -41,10 +41,19 @@ const PRIVATE: &[&str] = &[
     "docs",
     "trash",
     "focus",
+    "comments",
 ];
 const SHARED: &[&str] = &[
     "notes", "shopping", "fridge", "expenses", "plans", "budgets", "meals", "docs",
 ];
+
+/** Whether a space with these modules takes records of `coll`. Comments belong to its notes and plans. */
+fn shares(modules: &Value, coll: &str) -> bool {
+    if coll == "comments" {
+        return modules["notes"] == true || modules["plans"] == true;
+    }
+    SHARED.contains(&coll) && modules[coll] == true
+}
 
 #[derive(Debug)]
 struct Failure(u16, &'static str);
@@ -259,7 +268,22 @@ impl Context<'_> {
             ("PUT", ["me", "docs", name]) => put_account(db, &scope, name, b)?,
             ("GET", ["sync"]) => sync(db, me, cursors)?,
             ("POST", ["write"]) => self.write(b)?,
-            ("GET" | "PUT", ["att", item, part]) => return self.attachment(method, item, part, b),
+            ("GET", ["att"]) => attachments(db, uid)?,
+            ("GET" | "PUT", ["att", item, part]) => {
+                return self.attachment(method, uid, item, part, b);
+            }
+            ("GET", ["spaces", sid, "att"]) => {
+                attachments(db, &format!("s:{}", self.member(sid)?.id))?
+            }
+            ("GET" | "PUT", ["spaces", sid, "att", item, part]) => {
+                let s = self.member(sid)?;
+                ensure!(
+                    method == "GET" || shares(&s.modules, "notes") || shares(&s.modules, "plans"),
+                    bad(403, "module not shared")
+                );
+                return self.attachment(method, &format!("s:{}", s.id), item, part, b);
+            }
+            ("GET", ["history", place, item]) => self.history(place, item, cursors)?,
             ("GET", ["state"]) => self.space_state()?,
             (_, ["spaces", ..]) => self.spaces(method, &path[1..], b)?,
             ("PUT", ["profile"]) => profile(db, me, b)?,

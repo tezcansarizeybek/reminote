@@ -199,7 +199,14 @@ impl Context<'_> {
                 db.execute("DELETE FROM space_people WHERE sid=?", [sid])?;
                 db.execute("DELETE FROM space_keys WHERE sid=?", [sid])?;
                 db.execute("DELETE FROM spaces WHERE id=?", [sid])?;
-                db.execute("DELETE FROM records WHERE scope=?", [format!("s:{sid}")])?;
+                let scope = format!("s:{sid}");
+                db.execute("DELETE FROM records WHERE scope=?", [&scope])?;
+                db.execute("DELETE FROM history WHERE scope=?", [&scope])?;
+                db.execute("DELETE FROM attachments WHERE uid=?", [&scope])?;
+                let files = folder(&self.api.att, &scope)?;
+                if files.exists() {
+                    fs::remove_dir_all(files)?;
+                }
                 self.events.send(&users, &emails, "spaces");
                 return Ok(ok);
             }

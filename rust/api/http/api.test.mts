@@ -188,6 +188,77 @@ test('attachments are private to their owner', async () => {
   assert.equal((await call(A, 'GET', '/api/att/at1/0')).body.ciphertext, 'Y2lwaGVy');
   assert.equal((await call(B, 'GET', '/api/att/at1/0')).status, 404);
   assert.equal((await call(A, 'PUT', '/api/att/at1/..%2Fx', { sealed: envelope() })).status, 400);
+  assert.deepEqual((await call(A, 'GET', '/api/att')).body.ids, ['at1']);
+  assert.deepEqual((await call(B, 'GET', '/api/att')).body.ids, []);
+});
+
+/** A space of Alice's that Bob has joined. */
+async function sharedSpace(id: string, modules: Record<string, boolean>) {
+  for (const t of [A, B]) await call(t, 'PUT', '/api/profile', { public_key: key44 });
+  assert.equal((await call(A, 'POST', '/api/spaces', { id, name: id, modules, versions: { 1: {} } })).status, 200);
+  assert.equal((await call(A, 'POST', `/api/spaces/${id}/invite`, { email: 'bob@example.test' })).status, 200);
+  assert.equal((await call(B, 'POST', `/api/spaces/${id}/accept`)).status, 200);
+}
+const numbered = (nonce: string, c?: string) => ({ ...envelope(c), nonce: nonce.padEnd(16, 'A') });
+const note = (scope: string, id: string, sealed: unknown, extra = {}) =>
+  ({ writes: [{ scope, coll: 'notes', id, sealed, ...extra }] });
+
+test('a space keeps its own attachments, for its members only', async () => {
+  await sharedSpace('spAtt', { notes: true });
+  assert.equal((await call(A, 'PUT', '/api/spaces/spAtt/att/ph1/0', { sealed: envelope('cGhvdG8=') })).status, 200);
+  assert.deepEqual((await call(B, 'GET', '/api/spaces/spAtt/att')).body.ids, [], 'not there before its meta');
+  assert.equal((await call(A, 'PUT', '/api/spaces/spAtt/att/ph1/meta', { sealed: envelope() })).status, 200);
+  assert.deepEqual((await call(B, 'GET', '/api/spaces/spAtt/att')).body.ids, ['ph1']);
+  assert.equal((await call(B, 'GET', '/api/spaces/spAtt/att/ph1/0')).body.ciphertext, 'cGhvdG8=');
+  assert.equal((await call(C, 'GET', '/api/spaces/spAtt/att/ph1/0')).status, 403);
+  assert.equal((await call(C, 'GET', '/api/spaces/spAtt/att')).status, 403);
+  assert.equal((await call(C, 'PUT', '/api/spaces/spAtt/att/ph1/0', { sealed: envelope() })).status, 403);
+  // Neither member's private attachments change.
+  assert.equal((await call(A, 'GET', '/api/att/ph1/0')).status, 404);
+  assert.equal((await call(A, 'PATCH', '/api/spaces/spAtt', { modules: { notes: false } })).status, 200);
+  assert.equal((await call(B, 'PUT', '/api/spaces/spAtt/att/ph2/0', { sealed: envelope() })).status, 403);
+  assert.equal((await call(A, 'DELETE', '/api/spaces/spAtt')).status, 200);
+  assert.equal((await call(A, 'GET', '/api/spaces/spAtt/att/ph1/0')).status, 404);
+  // A new space under the same id starts empty.
+  await call(A, 'POST', '/api/spaces', { id: 'spAtt', name: 'x', modules: { notes: true }, versions: { 1: {} } });
+  assert.deepEqual((await call(A, 'GET', '/api/spaces/spAtt/att')).body.ids, []);
+});
+
+test('a write based on an old copy is handed the current one instead of replacing it', async () => {
+  await sharedSpace('spCas', { notes: true });
+  const [first, bobs, alices] = [numbered('one'), numbered('two', 'Ym9i'), numbered('three', 'YWxpY2U=')];
+  await call(A, 'POST', '/api/write', note('spCas', 'c1', first));
+  const ok = await call(B, 'POST', '/api/write', note('spCas', 'c1', bobs, { base: first.nonce }));
+  assert.deepEqual(ok.body.conflicts, []);
+  const late = await call(A, 'POST', '/api/write', {
+    writes: [...note('spCas', 'c1', alices, { base: first.nonce }).writes, ...note('spCas', 'c2', first).writes],
+  });
+  assert.equal(late.status, 200);
+  assert.deepEqual(late.body.conflicts, [{ index: 0, sealed: bobs }]);
+  assert.equal(late.body.seqs[0], null);
+  assert.equal(typeof late.body.seqs[1], 'number');
+  // The same write again (its answer was lost) is taken.
+  assert.deepEqual((await call(B, 'POST', '/api/write', note('spCas', 'c1', bobs, { base: first.nonce }))).body.conflicts, []);
+  assert.deepEqual((await call(A, 'POST', '/api/write', note('spCas', 'c1', alices, { base: bobs.nonce }))).body.conflicts, []);
+});
+
+test('notes keep their versions, for whoever can read the note', async () => {
+  await sharedSpace('spHis', { notes: true });
+  const versions = async (t: string, path: string) => (await call(t, 'GET', path)).body.versions.map((v: any) => [v.uid, v.sealed.ciphertext]);
+  await call(A, 'POST', '/api/write', note('spHis', 'h1', numbered('a', 'YQ==')));
+  await call(A, 'POST', '/api/write', note('spHis', 'h1', numbered('b', 'Yg==')));
+  await call(B, 'POST', '/api/write', note('spHis', 'h1', numbered('c', 'Yw==')));
+  await call(A, 'POST', '/api/write', note('spHis', 'h1', numbered('d', 'ZA==')));
+  // One person's quick saves are one version; another person's never replace it.
+  assert.deepEqual(await versions(B, '/api/history/spHis/h1'), [['alice', 'ZA=='], ['bob', 'Yw=='], ['alice', 'Yg==']]);
+  const newest = (await call(B, 'GET', '/api/history/spHis/h1')).body.versions[0].ver;
+  assert.deepEqual(await versions(B, `/api/history/spHis/h1?c=${newest}`), [['bob', 'Yw=='], ['alice', 'Yg==']]);
+  assert.equal((await call(C, 'GET', '/api/history/spHis/h1')).status, 403);
+  await call(A, 'POST', '/api/write', note('me', 'h1', numbered('p', 'cHJpdmF0ZQ==')));
+  assert.deepEqual(await versions(B, '/api/history/me/h1'), []);
+  assert.deepEqual(await versions(A, '/api/history/me/h1'), [['alice', 'cHJpdmF0ZQ==']]);
+  await call(A, 'POST', '/api/write', note('me', 'h1', numbered('q'), { forget: true }));
+  assert.deepEqual(await versions(A, '/api/history/me/h1'), []);
 });
 
 test('only the admin manages AI access, and nginx asks before AI calls', async () => {
@@ -253,6 +324,11 @@ test('pushes reach fellow members only, in their language', async () => {
   assert.equal(last.token, 'bob-phone-token-0123456789');
   assert.match(last.body, /alice@example\.test.*Aile/);
   assert.equal(last.title, 'Size bir görev atandı');
+  assert.equal(last.href, '#/agenda');
+
+  assert.equal((await call(A, 'POST', '/api/notify', { space: sid, uids: ['bob'], kind: 'mentioned' })).body.sent, 1);
+  const mention = JSON.parse(readFileSync(join(fixture, 'sent.jsonl'), 'utf8').trim().split('\n').at(-1)!);
+  assert.deepEqual([mention.title, mention.href, mention.channel], ['Sizden bahsedildi', '#/mentions', 'mentions']);
 
   // A signed-out phone stops getting them.
   assert.equal((await call(B, 'DELETE', '/api/push/token', { token: 'bob-phone-token-0123456789' })).status, 200);
@@ -262,4 +338,13 @@ test('pushes reach fellow members only, in their language', async () => {
   let status = 200;
   for (let i = 0; i < 31 && status === 200; i++) status = (await call(A, 'POST', '/api/notify', { space: sid, uids: ['bob'], kind: 'assigned' })).status;
   assert.equal(status, 429);
+});
+
+test('comments go where notes or plans are shared', async () => {
+  const note = (scope: string) => call(B, 'POST', '/api/write', { writes: [{ scope, coll: 'comments', id: 'c1', sealed: envelope() }] });
+  await sharedSpace('spTalk', { plans: true });
+  assert.equal((await note('spTalk')).status, 200);
+  await sharedSpace('spFood', { fridge: true });
+  assert.equal((await note('spFood')).status, 403);
+  assert.equal((await call(A, 'PATCH', '/api/spaces/spFood', { modules: { comments: true } })).status, 400, 'not a module of its own');
 });

@@ -8,7 +8,7 @@ import skipSvg from 'lucide-static/icons/skip-forward.svg?raw';
 import resetSvg from 'lucide-static/icons/rotate-ccw.svg?raw';
 import { desktop } from './desktop';
 import {
-  advance, asSettings, asState, clock, dailyMinutes, dayKey, pause, progress, remainingMs, reset, skip, start, totalMs,
+  advance, asSettings, asState, clock, dailyMinutes, dayKey, pause, progress, remainingMs, reset, skip, start,
   type Finished, type LinkedTask, type Phase, type TimerSettings, type TimerState,
 } from './focus-timer';
 import { locale, t } from './i18n';
@@ -20,7 +20,7 @@ import { enableNotifications, notificationsAllowed, notificationsAsk } from './r
 import { routes } from './routes';
 import { activeCipher, currentUid, draft, save, snapshot, watch, type Doc, type NoteDoc } from './sync';
 import { duration } from './tasks';
-import { background, esc, fmtDate, toast } from './ui';
+import { esc, fmtDate, toast } from './ui';
 
 export type { LinkedTask } from './focus-timer';
 

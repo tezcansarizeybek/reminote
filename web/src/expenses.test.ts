@@ -27,3 +27,10 @@ test('statement preserves signed amounts and flags incoming transfers', () => {
   assert.equal(rows[1].description, 'TEMASSIZ ÖDEME');
   assert.ok(rows[2].incoming && rows[2].transfer);
 });
+
+test('a shop number is not taken for thousands', () => {
+  const [a, b] = readStatement('15.12.2026 MIGROS 101 129,90 TL\n15.12.2026 A101 129,90 TL');
+  assert.deepEqual([a.signedAmount, a.description], [129.9, 'MIGROS 101']);
+  assert.deepEqual([b.signedAmount, b.description], [129.9, 'A101']);
+  assert.equal(readStatement('15.12.2026 CARREFOUR 1 250,00 EUR', true)[0].signedAmount, 1250);
+});

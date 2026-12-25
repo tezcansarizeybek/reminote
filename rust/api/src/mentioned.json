@@ -1,0 +1,62 @@
+{
+  "tr": {
+    "title": "Sizden bahsedildi",
+    "body": "{who}, “{space}” alanındaki bir yorumda sizden bahsetti."
+  },
+  "en": {
+    "title": "You were mentioned",
+    "body": "{who} mentioned you in a comment in “{space}”."
+  },
+  "de": {
+    "title": "Du wurdest erwähnt",
+    "body": "{who} hat dich in „{space}“ in einem Kommentar erwähnt."
+  },
+  "fr": {
+    "title": "On vous a mentionné",
+    "body": "{who} vous a mentionné dans un commentaire dans « {space} »."
+  },
+  "es": {
+    "title": "Te han mencionado",
+    "body": "{who} te mencionó en un comentario en «{space}»."
+  },
+  "pt": {
+    "title": "Você foi mencionado",
+    "body": "{who} mencionou você em um comentário em “{space}”."
+  },
+  "ru": {
+    "title": "Вас упомянули",
+    "body": "{who} упомянул(а) вас в комментарии в «{space}»."
+  },
+  "ar": {
+    "title": "تمت الإشارة إليك",
+    "body": "أشار إليك {who} في تعليق في «{space}»."
+  },
+  "zh-CN": {
+    "title": "有人提到了你",
+    "body": "{who} 在“{space}”的评论中提到了你。"
+  },
+  "ja": {
+    "title": "あなたへのメンション",
+    "body": "{who} さんが「{space}」のコメントであなたをメンションしました。"
+  },
+  "hi": {
+    "title": "आपका उल्लेख किया गया",
+    "body": "{who} ने “{space}” में एक टिप्पणी में आपका उल्लेख किया।"
+  },
+  "bn": {
+    "title": "আপনাকে উল্লেখ করা হয়েছে",
+    "body": "{who} “{space}”-এ একটি মন্তব্যে আপনাকে উল্লেখ করেছেন।"
+  },
+  "mr": {
+    "title": "तुमचा उल्लेख केला गेला",
+    "body": "{who} यांनी “{space}” मधील एका टिप्पणीत तुमचा उल्लेख केला."
+  },
+  "ur": {
+    "title": "آپ کا ذکر کیا گیا",
+    "body": "{who} نے “{space}” میں ایک تبصرے میں آپ کا ذکر کیا۔"
+  },
+  "id": {
+    "title": "Anda disebut",
+    "body": "{who} menyebut Anda dalam komentar di “{space}”."
+  }
+}

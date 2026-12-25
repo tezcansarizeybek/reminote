@@ -5,8 +5,9 @@ import { icons } from './icons';
 // editing, and discovering recipes from publisher pages.
 
 import { recipeWords } from './recipe-match';
-import { foodKey, options, parseFood, RECIPE, unitLabel } from './food';
+import { foodKey, options, parseFood, RANGE, RECIPE, unitLabel } from './food';
 import type { FridgeItem } from './fridge';
+import { sameProduct } from './meal-plan';
 import { routes } from './routes';
 import { addIngredientsToShopping } from './recipe-shopping';
 import { draft, remove, save, snapshot, watch, type Doc } from './sync';
@@ -50,18 +51,22 @@ export function guessRecipeCategory(title: string) {
   return 'other';
 }
 
-const scaled = (i: Ingredient, factor: number) =>
-  i.quantity == null || factor === 1 ? i.raw : `${qty(Math.round(i.quantity * factor * 100) / 100, unitLabel(i.unit))} ${i.name}`;
+function scaled(i: Ingredient, factor: number) {
+  if (factor === 1) return i.raw;
+  const times = (n: number) => Math.round(n * factor * 100) / 100;
+  // Read again: recipes saved by older versions kept only the first number of "1 1/2" and "2-3".
+  const now = i.raw ? parseFood(i.raw) : i;
+  if (now.quantity == null) return i.raw || i.name;
+  const low = i.raw?.trim().match(RANGE)?.[1];
+  return `${low ? `${qty(times(Number(low.replace(',', '.'))), '')}-` : ''}${qty(times(now.quantity), unitLabel(now.unit))} ${now.name}`;
+}
 
 /** Is this ingredient already at home? Water, salt and the like count as always there. */
 const STAPLES = ['su', 'tuz', 'karabiber', 'sıcak su', 'ılık su', 'soğuk su', 'water', 'salt'];
 export const atHome = (i: Ingredient, fridge: FridgeItem[]) => {
   const key = foodKey(i.name);
   if (STAPLES.includes(key)) return true;
-  return fridge.some((f) => {
-    const k = foodKey(f.name);
-    return k === key || key.includes(k) || k.includes(key);
-  });
+  return fridge.some((f) => sameProduct(f.name, i.name));
 };
 
 // Editing

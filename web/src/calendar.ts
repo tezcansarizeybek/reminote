@@ -40,6 +40,13 @@ function timeLabel(i: AgendaItem) {
   return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
+/** For sorting: minutes into the day, before all of them without a time. */
+function minuteOf(i: AgendaItem) {
+  if (!timeLabel(i)) return -1;
+  const d = new Date(i.due!);
+  return d.getHours() * 60 + d.getMinutes();
+}
+
 routes.calendar = (host, ctx) => {
   let notes: NoteDoc[] = [];
   let plans: Plan[] = [];
@@ -68,7 +75,7 @@ routes.calendar = (host, ctx) => {
     }
     for (const list of map.values()) {
       list.sort((a, b) => +a.item.done - +b.item.done
-        || (timeLabel(a.item) || '00').localeCompare(timeLabel(b.item) || '00') || a.item.rank - b.item.rank);
+        || minuteOf(a.item) - minuteOf(b.item) || a.item.rank - b.item.rank);
     }
     return map;
   };

@@ -64,7 +64,7 @@ impl Sender {
             }
             access.0.clone()
         };
-        let msg = json!({"message":{"token":p["token"],"notification":{"title":p["title"],"body":p["body"]},"data":{"href":"#/agenda"},"android":{"priority":"high","notification":{"channel_id":"assignments","icon":"ic_stat_reminote","color":"#2F6B4F"}}}});
+        let msg = json!({"message":{"token":p["token"],"notification":{"title":p["title"],"body":p["body"]},"data":{"href":p["href"]},"android":{"priority":"high","notification":{"channel_id":p["channel"],"icon":"ic_stat_reminote","color":"#2F6B4F"}}}});
         let res = client
             .post(format!(
                 "https://fcm.googleapis.com/v1/projects/{project}/messages:send"
@@ -151,7 +151,11 @@ impl Context<'_> {
         Ok(json!({"ok":true,"enabled":self.api.push.is_some()}))
     }
     pub fn notify(&mut self, b: &Value) -> Result<Output> {
-        ensure!(b["kind"] == "assigned", bad(400, "unknown kind"));
+        let (words, href, channel) = match string(&b["kind"]) {
+            "assigned" => (include_str!("assigned.json"), "#/agenda", "assignments"),
+            "mentioned" => (include_str!("mentioned.json"), "#/mentions", "mentions"),
+            _ => return Err(bad(400, "unknown kind")),
+        };
         let s = self.member(string(&b["space"]))?;
         let targets = b["uids"]
             .as_array()
@@ -168,7 +172,7 @@ impl Context<'_> {
         self.events.notify(&self.me.uid, targets.len())?;
         let mut list = Vec::new();
         if self.api.push.is_some() {
-            let words: Value = serde_json::from_str(include_str!("assigned.json"))?;
+            let words: Value = serde_json::from_str(words)?;
             for uid in targets {
                 let mut q = self
                     .db
@@ -183,7 +187,7 @@ impl Context<'_> {
                     let body = string(&text["body"])
                         .replace("{who}", self.me.email.as_deref().unwrap_or("?"))
                         .replace("{space}", &s.name);
-                    list.push(json!({"title":text["title"],"token":r.get::<_,String>(0)?,"body":body,"href":"#/agenda","channel":"assignments"}));
+                    list.push(json!({"title":text["title"],"token":r.get::<_,String>(0)?,"body":body,"href":href,"channel":channel}));
                 }
             }
         }

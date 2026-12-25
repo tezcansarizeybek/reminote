@@ -43,6 +43,20 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   return data as T;
 }
 
+let live = 0;
+let pollNow = () => {};
+
+/** While something is open that others may be changing too, the apps that ask for news ask every few seconds. */
+export function liveUpdates(): () => void {
+  live++;
+  pollNow();
+  let on = true;
+  return () => {
+    if (on) live--;
+    on = false;
+  };
+}
+
 /**
  * Tells `onEvent` when the server has news ('records' or 'spaces'). The browser keeps an
  * event stream open; the phone and Tauri apps ask every 20 seconds while in front, and the
@@ -53,15 +67,20 @@ export function listen(onEvent: (event: 'records' | 'spaces') => void): () => vo
   let source: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wait = 2_000;
+  let asked = 0;
 
   const poll = () => {
     if (stopped) return;
+    clearTimeout(timer);
     const front = document.visibilityState === 'visible';
     if (front || isTauri) {
       onEvent('records');
-      onEvent('spaces');
+      if (Date.now() - asked >= 19_000) {
+        asked = Date.now();
+        onEvent('spaces');
+      }
     }
-    timer = setTimeout(poll, front ? 20_000 : 60_000);
+    timer = setTimeout(poll, !front ? 60_000 : live ? 3_000 : 20_000);
   };
 
   const connect = async () => {
@@ -105,12 +124,15 @@ export function listen(onEvent: (event: 'records' | 'spaces') => void): () => vo
     }
   };
 
-  if (isNative() || isTauri) poll();
-  else void connect();
+  if (isNative() || isTauri) {
+    pollNow = poll;
+    poll();
+  } else void connect();
   document.addEventListener('visibilitychange', wake);
   window.addEventListener('online', wake);
   return () => {
     stopped = true;
+    if (pollNow === poll) pollNow = () => {};
     clearTimeout(timer);
     source?.close();
     document.removeEventListener('visibilitychange', wake);

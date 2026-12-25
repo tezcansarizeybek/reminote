@@ -31,8 +31,13 @@ impl Grants {
             .ok()
             .and_then(|s| serde_json::from_slice(&s).ok())
             .unwrap_or_default();
-        access.roots.retain(|p| p.is_dir() && canonical(p));
-        access.singles.retain(|p| p.is_file() && canonical(p));
+        // A missing one may be on a drive that is away for now; `allowed` checks the real path anyway.
+        access
+            .roots
+            .retain(|p| !p.exists() || p.is_dir() && canonical(p));
+        access
+            .singles
+            .retain(|p| !p.exists() || p.is_file() && canonical(p));
         Self {
             store,
             access: Mutex::new(access),
@@ -95,6 +100,23 @@ impl Access {
             Err("Outside the selected folders".into())
         }
     }
+    /// Like `allowed`, and also takes a file deleted meanwhile, so an open tab can save it back.
+    fn writable(&self, path: &Path) -> Result<PathBuf> {
+        if path.symlink_metadata().is_ok() {
+            return self.allowed(path);
+        }
+        let parent = dunce::canonicalize(path.parent().ok_or("Bad path")?).map_err(err)?;
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("Bad path")?;
+        let real = parent.join(checked_name(name)?);
+        if self.roots.iter().any(|r| real.starts_with(r)) || self.singles.contains(&real) {
+            Ok(real)
+        } else {
+            Err("Outside the selected folders".into())
+        }
+    }
 }
 pub fn opened(app: &AppHandle, cwd: &Path, paths: Vec<PathBuf>) {
     let Some(grants) = app.try_state::<Grants>() else {
@@ -150,6 +172,10 @@ fn skip(p: &Path) -> bool {
         )
     })
 }
+/// Inside a folder that is left out, looking only below the opened one.
+fn ignored(root: &Path, p: &Path) -> bool {
+    p.strip_prefix(root).unwrap_or(p).ancestors().any(skip)
+}
 fn walk(root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     if depth > 12 || !canonical(root) {
         return;
@@ -176,6 +202,8 @@ fn mtime(m: &fs::Metadata) -> u128 {
         .unwrap_or_default()
         .as_millis()
 }
+const UTF16: &str = "UTF-16 LE";
+const TURKISH: &str = "Windows-1254";
 fn read(p: &Path) -> Result<Value> {
     let m = p.metadata().map_err(err)?;
     if !m.is_file() {
@@ -186,12 +214,17 @@ fn read(p: &Path) -> Result<Value> {
     }
     let bytes = fs::read(p).map_err(err)?;
     let bom = bytes.starts_with(&[239, 187, 191]);
+    let mut encoding = None;
     let text = if let Some(raw) = bytes.strip_prefix(&[255, 254]) {
-        String::from_utf16_lossy(
-            &raw.chunks_exact(2)
-                .map(|b| u16::from_le_bytes([b[0], b[1]]))
-                .collect::<Vec<_>>(),
-        )
+        let (pairs, rest) = raw.as_chunks::<2>();
+        let units: Vec<_> = pairs.iter().map(|b| u16::from_le_bytes(*b)).collect();
+        match String::from_utf16(&units) {
+            Ok(text) if rest.is_empty() => {
+                encoding = Some(UTF16);
+                text
+            }
+            _ => return Ok(json!({"binary":true,"size":m.len()})),
+        }
     } else {
         let sample = &bytes[..bytes.len().min(8192)];
         if sample.contains(&0)
@@ -204,24 +237,50 @@ fn read(p: &Path) -> Result<Value> {
         {
             return Ok(json!({"binary":true,"size":m.len()}));
         }
-        String::from_utf8_lossy(if bom { &bytes[3..] } else { &bytes }).into_owned()
+        match std::str::from_utf8(if bom { &bytes[3..] } else { &bytes }) {
+            Ok(text) => text.to_owned(),
+            Err(_) if bom => return Ok(json!({"binary":true,"size":m.len()})),
+            // Older Turkish files. Every byte has a character there, so saving gives the same bytes back.
+            Err(_) => {
+                encoding = Some(TURKISH);
+                encoding_rs::WINDOWS_1254
+                    .decode_without_bom_handling(&bytes)
+                    .0
+                    .into_owned()
+            }
+        }
     };
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     Ok(
-        json!({"text":text.replace("\r\n","\n"),"bom":bom,"eol":eol,"mtime":mtime(&m),"size":m.len()}),
+        json!({"text":text.replace("\r\n","\n"),"bom":bom,"eol":eol,"encoding":encoding,"mtime":mtime(&m),"size":m.len()}),
     )
 }
 fn write(p: &Path, text: &str, opt: &Value) -> Result<Value> {
-    let mut f = tempfile::NamedTempFile::new_in(p.parent().ok_or("Bad path")?).map_err(err)?;
-    if opt["bom"] == true {
-        f.write_all(&[239, 187, 191]).map_err(err)?
-    }
-    if opt["eol"] == "\r\n" {
-        f.write_all(text.replace('\n', "\r\n").as_bytes())
-            .map_err(err)?
+    let text = if opt["eol"] == "\r\n" {
+        text.replace('\n', "\r\n")
     } else {
-        f.write_all(text.as_bytes()).map_err(err)?
+        text.to_owned()
+    };
+    let mut bytes = Vec::new();
+    if opt["encoding"] == UTF16 {
+        bytes.extend([255, 254]);
+        bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    } else if opt["encoding"] == TURKISH {
+        let (encoded, _, unmappable) = encoding_rs::WINDOWS_1254.encode(&text);
+        if unmappable {
+            return Err(
+                "Some characters do not exist in Windows-1254; use Save As for UTF-8".into(),
+            );
+        }
+        bytes.extend_from_slice(&encoded);
+    } else {
+        if opt["bom"] == true {
+            bytes.extend([239, 187, 191]);
+        }
+        bytes.extend_from_slice(text.as_bytes());
     }
+    let mut f = tempfile::NamedTempFile::new_in(p.parent().ok_or("Bad path")?).map_err(err)?;
+    f.write_all(&bytes).map_err(err)?;
     if let Ok(m) = p.metadata() {
         f.as_file().set_permissions(m.permissions()).map_err(err)?
     }
@@ -293,7 +352,15 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
     };
     let mut a = g.access.lock().map_err(err)?;
     match op {
-        "roots" => return Ok(Value::Array(a.roots.iter().map(|p| entry(p)).collect())),
+        "roots" => {
+            return Ok(Value::Array(
+                a.roots
+                    .iter()
+                    .filter(|p| p.is_dir())
+                    .map(|p| entry(p))
+                    .collect(),
+            ));
+        }
         "pending" => return Ok(json!(std::mem::take(&mut a.pending))),
         "open" | "folder" | "saveAs" => {
             drop(a);
@@ -344,13 +411,17 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
                     continue;
                 }
                 let handle = app.clone();
+                let base = root.clone();
                 let mut w =
                     notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-                        if let Ok(event) = event {
+                        // Reading a file is an event too on Linux, and the app reads what changed.
+                        if let Ok(event) = event
+                            && !event.kind.is_access()
+                        {
                             let paths: Vec<_> = event
                                 .paths
                                 .into_iter()
-                                .filter(|p| !p.ancestors().any(skip))
+                                .filter(|p| !ignored(&base, p))
                                 .collect();
                             if !paths.is_empty() {
                                 let _ = handle.emit_to("main", "files-changed", paths);
@@ -361,6 +432,10 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
                 w.watch(&root, RecursiveMode::Recursive).map_err(err)?;
                 a.watchers.insert(root, w);
             }
+        }
+        "write" => {
+            let p = a.writable(Path::new(arg(0)?))?;
+            return write(&p, arg(1)?, args.get(2).unwrap_or(&Value::Null));
         }
         _ => {
             let p = a.allowed(Path::new(arg(0)?))?;
@@ -382,7 +457,6 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
                     });
                     return Ok(Value::Array(list));
                 }
-                "write" => return write(&p, arg(1)?, args.get(2).unwrap_or(&Value::Null)),
                 "create" => {
                     let to = p.join(checked_name(arg(1)?)?);
                     if args.get(2) == Some(&Value::Bool(true)) {
@@ -398,7 +472,9 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
                     }
                     let to = if op == "rename" {
                         let to = p.with_file_name(checked_name(arg(1)?)?);
-                        if to.symlink_metadata().is_ok() {
+                        // The same file under another case is a rename Windows and macOS allow.
+                        let same = dunce::canonicalize(&to).is_ok_and(|real| real == p);
+                        if !same && to.symlink_metadata().is_ok() {
                             return Err("Already exists".into());
                         }
                         fs::rename(&p, &to).map_err(err)?;
@@ -444,11 +520,39 @@ mod tests {
         );
         assert!(grants.allowed(&out).is_err());
         assert!(checked_name("../other").is_err());
+        // Deleted while open: it can be saved back, but nothing outside can be made.
+        fs::remove_file(&p).unwrap();
+        assert!(grants.allowed(&p).is_err());
+        assert!(grants.writable(&p).is_ok());
+        assert!(grants.writable(&dir.path().join("new")).is_err());
+        assert!(grants.writable(&root.join("../new")).is_err());
         #[cfg(unix)]
         {
             let link = root.join("leak");
             std::os::unix::fs::symlink(&out, &link).unwrap();
             assert!(grants.allowed(&link).is_err());
         }
+    }
+    #[test]
+    fn encodings_survive_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.txt");
+        let mut utf16 = vec![255, 254];
+        utf16.extend("ş ğ\r\nİ".encode_utf16().flat_map(u16::to_le_bytes));
+        for bytes in [vec![0xFE, b' ', 0xF0, b'\r', b'\n', 0xDD], utf16] {
+            fs::write(&p, &bytes).unwrap();
+            let doc = read(&p).unwrap();
+            assert_eq!(doc["text"], "ş ğ\nİ");
+            write(&p, "ş ğ\nİ", &doc).unwrap();
+            assert_eq!(fs::read(&p).unwrap(), bytes);
+        }
+        let old = json!({"encoding": TURKISH});
+        assert!(write(&p, "日本", &old).is_err());
+    }
+    #[test]
+    fn folders_left_out() {
+        let root = Path::new("/build/project");
+        assert!(!ignored(root, &root.join("src/a.txt")));
+        assert!(ignored(root, &root.join("dist/a.txt")));
     }
 }

@@ -3,6 +3,7 @@ import './budgets.css';
 import { t } from './i18n';
 import { activeBudgets, budgetProgress, cleanEntries, dayKey, newAlert, TOTAL, within, type Level, type Progress } from './budget-math';
 import { EXPENSE, INCOME, isIncome } from './food';
+import { parseMoney } from './money';
 import { currentPeriod, periodBoundary, periodDay } from './period';
 import { currentUid, defaultSpace, draft, remove, save, snapshot, spacesFor, type Doc } from './sync';
 import { background, esc, formDialog, money, toast, val } from './ui';
@@ -78,9 +79,9 @@ export function editBudgets(budgets: Budget[], fallbackCurrency = 'TRY') {
       const code = (val(form, 'currency') || 'TRY').toUpperCase();
       const amounts = new Map<string, number | null>();
       for (const key of keys) {
-        const raw = val(form, `b_${key}`).replace(/\s/g, '').replace(',', '.');
-        const amount = raw === '' ? null : Number(raw);
-        if (amount !== null && !(Number.isFinite(amount) && amount >= 0)) {
+        const raw = val(form, `b_${key}`);
+        const amount = parseMoney(raw);
+        if (raw && amount === null) {
           const input = form.elements.namedItem(`b_${key}`) as HTMLInputElement;
           input.setCustomValidity(t('budgets.gecerli_tutar'));
           input.reportValidity();

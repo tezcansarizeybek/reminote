@@ -33,6 +33,7 @@ export function moduleLabel(name: Collection): { label: string; icon: string } {
     docs: [t('nav.dosyalar'), icons.fileText],
     focus: [t('trash.odak'), icons.timer],
     trash: [t('nav.cop_kutusu'), icons.trash],
+    comments: [t('comments.yorumlar'), icons.comment],
   };
   const [label, icon] = map[name] ?? [name, icons.file];
   return { label, icon };

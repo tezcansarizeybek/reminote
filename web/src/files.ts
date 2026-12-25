@@ -34,6 +34,7 @@ type Doc = {
   state: unknown | null; // CodeMirror state while open
   mtime: number;
   bom: boolean;
+  encoding?: string; // as read from the disk, and written back the same; UTF-8 when missing
   eol: '\n' | '\r\n';
   preview: boolean;
   language?: string | null; // chosen by the user; otherwise from the name or the text
@@ -97,6 +98,7 @@ function keepSession() {
       return {
         key: d.key, kind: d.kind, path: d.path, id: d.id, space: d.space, name: d.name, preview: d.preview, language: d.language,
         text: unsaved ? d.text : undefined, saved: unsaved && d.kind !== 'untitled' ? d.saved : undefined, mtime: d.mtime,
+        bom: d.bom, eol: d.eol, encoding: d.encoding,
       };
     });
     try {
@@ -124,9 +126,18 @@ async function restoreSession() {
     if (kind === 'local') {
       if (!desktop || !doc.path) continue;
       const disk = await desktop.files.read(doc.path).catch(() => null);
-      if (!disk) continue;
+      if (!disk) {
+        // Deleted, or its drive is away: unsaved text is kept, as is how the file was written.
+        if (o.text === undefined) continue;
+        doc.bom = !!o.bom;
+        doc.eol = o.eol ?? '\n';
+        doc.encoding = o.encoding;
+        docs.set(doc.key, doc);
+        continue;
+      }
       if (disk.text === undefined) doc.problem = disk.binary ? t('files.ikili_dosya') : t('files.dosya_cok_buyuk');
       doc.bom = !!disk.bom;
+      doc.encoding = disk.encoding;
       doc.eol = disk.eol ?? '\n';
       doc.mtime = disk.mtime ?? 0;
       if (o.text === undefined) { doc.saved = doc.text = disk.text ?? ''; }
@@ -154,7 +165,7 @@ export async function openPath(path: string, group = focused) {
   if (!disk) return;
   const doc: Doc = {
     key: path, kind: 'local', path, name: base(path), saved: disk.text ?? '', text: disk.text ?? '', state: null,
-    mtime: disk.mtime ?? 0, bom: !!disk.bom, eol: disk.eol ?? '\n', preview: false,
+    mtime: disk.mtime ?? 0, bom: !!disk.bom, encoding: disk.encoding, eol: disk.eol ?? '\n', preview: false,
     problem: disk.text === undefined ? (disk.binary ? t('files.ikili_dosya') : t('files.dosya_cok_buyuk')) : undefined,
   };
   docs.set(path, doc);
@@ -205,19 +216,21 @@ async function save(key: string | null, as = false) {
   const doc = key ? docs.get(key) : null;
   if (!doc || doc.problem || doc.loading) return;
   if (doc.kind === 'cloud') return cloudSave(doc);
+  // Typing goes on while the dialog is open or the disk is slow: only this text is saved.
+  const text = doc.text;
   try {
     if (doc.kind === 'untitled' && !desktop) return void saveToCloud(doc);
     if (!desktop) return;
     if (doc.kind === 'untitled' || as || !doc.path) {
-      const target = await desktop.files.saveAs(doc.path ? base(doc.path) : `${doc.name}.txt`, doc.eol === '\r\n' ? doc.text.replace(/\n/g, '\r\n') : doc.text);
+      const target = await desktop.files.saveAs(doc.path ? base(doc.path) : `${doc.name}.txt`, doc.eol === '\r\n' ? text.replace(/\n/g, '\r\n') : text);
       if (!target) return;
       rekey(doc, target);
-      Object.assign(doc, { kind: 'local', path: target, name: base(target), saved: doc.text });
+      Object.assign(doc, { kind: 'local', path: target, name: base(target), saved: text, bom: false, encoding: undefined });
       ownWrites.set(target, Date.now());
     } else {
       ownWrites.set(doc.path, Date.now());
-      doc.mtime = await desktop.files.write(doc.path, doc.text, { bom: doc.bom, eol: doc.eol });
-      doc.saved = doc.text;
+      doc.mtime = await desktop.files.write(doc.path, text, { bom: doc.bom, eol: doc.eol, encoding: doc.encoding });
+      doc.saved = text;
     }
     keepSession();
     render?.();
@@ -230,11 +243,12 @@ async function save(key: string | null, as = false) {
 async function saveToCloud(doc: Doc) {
   const name = await askName(t('files.dosya_adi'), `${doc.name}.txt`);
   if (!name) return;
-  const id = await cloudCreate({ scope: null, path: '', dir: true }, name, false, doc.text);
+  const text = doc.text;
+  const id = await cloudCreate({ scope: null, path: '', dir: true }, name, false, text);
   if (!id) return;
   const rec = recordById(id);
   rekey(doc, cloudKey(id));
-  Object.assign(doc, { kind: 'cloud', id, path: rec ? normalizePath(rec.path) : name, space: null, name: baseName(rec?.path ?? name), saved: doc.text, status: 'saved' });
+  Object.assign(doc, { kind: 'cloud', id, path: rec ? normalizePath(rec.path) : name, space: null, name: baseName(rec?.path ?? name), saved: text, status: 'saved' });
   keepSession();
   render?.();
 }
@@ -545,7 +559,7 @@ async function changedOnDisk(list: string[]) {
     if (!doc || Date.now() - (ownWrites.get(p) ?? 0) < 1500) continue;
     const disk = await desktop!.files.read(p).catch(() => null);
     if (!disk || disk.text === undefined || disk.text === doc.saved) continue;
-    if (!dirty(doc)) { doc.saved = doc.text = disk.text; doc.mtime = disk.mtime ?? 0; if (!replaceInView?.(doc)) doc.state = null; }
+    if (!dirty(doc)) { doc.saved = doc.text = disk.text; doc.mtime = disk.mtime ?? 0; doc.encoding = disk.encoding; doc.bom = !!disk.bom; if (!replaceInView?.(doc)) doc.state = null; }
     else { doc.saved = disk.text; toast(t('files.dosya_disarida_degisti', { p0: doc.name })); }
     render?.();
   }
@@ -927,7 +941,7 @@ routes.files = (host) => {
         <button type="button" class="status-btn" data-act="problems" data-problems hidden></button>
         <span data-pos></span>
         <button type="button" class="status-btn" data-act="language" data-lang title="${esc(t('files.dil'))}"></button>
-        ${active.kind === 'local' ? `<span class="hide-narrow">${active.eol === '\r\n' ? 'CRLF' : 'LF'}</span><span class="hide-narrow">UTF-8${active.bom ? ' BOM' : ''}</span>` : ''}</div>` : ''}
+        ${active.kind === 'local' ? `<span class="hide-narrow">${active.eol === '\r\n' ? 'CRLF' : 'LF'}</span><span class="hide-narrow">${active.encoding ?? 'UTF-8'}${active.bom ? ' BOM' : ''}</span>` : ''}</div>` : ''}
     </section>`;
     }).join('');
     groups.forEach((g, i) => {

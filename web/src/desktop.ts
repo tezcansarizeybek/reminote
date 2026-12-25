@@ -2,7 +2,7 @@ import './tauri';
 // The desktop app (Electron or Tauri) adds window.reminoteDesktop; on the web and the phone it is missing.
 
 export type FileEntry = { name: string; path: string; dir: boolean };
-export type FileRead = { text?: string; bom?: boolean; eol?: '\n' | '\r\n'; mtime?: number; size?: number; binary?: boolean; tooBig?: boolean };
+export type FileRead = { text?: string; bom?: boolean; eol?: '\n' | '\r\n'; encoding?: string; mtime?: number; size?: number; binary?: boolean; tooBig?: boolean };
 
 export type Desktop = {
   kind: 'main' | 'quick' | 'today';
@@ -34,7 +34,7 @@ export type Desktop = {
     list(dir: string): Promise<FileEntry[]>;
     all(): Promise<string[]>;
     read(file: string): Promise<FileRead>;
-    write(file: string, text: string, opts?: { bom?: boolean; eol?: string }): Promise<number>;
+    write(file: string, text: string, opts?: { bom?: boolean; eol?: string; encoding?: string }): Promise<number>;
     create(dir: string, name: string, folder: boolean): Promise<string>;
     rename(from: string, name: string): Promise<string>;
     trash(file: string): Promise<void>;

@@ -3,7 +3,17 @@
 // wait in an outbox. Nothing here is readable without the account key.
 
 export type SealedRecord = { scope: string; coll: string; id: string; sealed: unknown };
-export type Write = { scope: string; coll: string; id: string; sealed: unknown };
+export type Write = {
+  scope: string; coll: string; id: string; sealed: unknown;
+  /** The second half of a move: this delete only goes out when the copy written to that scope was accepted. */
+  after?: string;
+  /** The server's copy this one was made from: when the server has another by then, the two are merged. Null: replaces any. */
+  base?: unknown;
+  /** The window that wrote it, and sends it: windows of one account share this outbox. */
+  by?: string;
+  /** Deleted for good: the server drops the earlier versions too. */
+  forget?: boolean;
+};
 
 const VERSION = 1;
 
@@ -75,6 +85,19 @@ export async function openCache(uid: string) {
       const store = tx.objectStore('outbox');
       const [keys, values] = await Promise.all([request(store.getAllKeys()), request(store.getAll())]);
       return keys.map((k, i) => ({ key: Number(k), write: values[i] as Write }));
+    },
+    /** Hands what closed windows left behind to this one, and returns all that is now its own. */
+    async adopt(tab: string, open: Set<string>): Promise<{ key: number; write: Write }[]> {
+      const tx = db.transaction('outbox', 'readwrite');
+      const store = tx.objectStore('outbox');
+      const [keys, values] = await Promise.all([request(store.getAllKeys()), request(store.getAll())]);
+      const own = keys.map((k, i) => ({ key: Number(k), write: values[i] as Write })).filter(({ write: w }) => !w.by || !open.has(w.by));
+      for (const { key, write: w } of own) {
+        w.by = tab;
+        store.put(w, key);
+      }
+      await done(tx);
+      return own;
     },
     async unqueue(keys: number[]) {
       const tx = db.transaction('outbox', 'readwrite');

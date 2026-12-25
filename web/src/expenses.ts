@@ -4,12 +4,13 @@ import { icons } from './icons';
 // Expenses: a month at a time, totals, spending by category, add and edit entries.
 
 import { EXPENSE, guessExpenseCategory, INCOME, isIncome, options } from './food';
+import { parseMoney } from './money';
 import { currentPeriod, periodBoundary, periodDay, setPeriodDay } from './period';
 import { routes } from './routes';
 import { currentUid, draft, remove, save, watch, type Doc } from './sync';
 import { readSpaceField, spaceBadge, spaceField } from './sharing';
 import { checkBudgetAfterSave, editBudgets, progressFor, progressHtml, type Budget } from './budgets';
-import { background, esc, fmtDay, formDialog, money, num, toLocalInput, val } from './ui';
+import { background, esc, fmtDay, formDialog, money, toLocalInput, val } from './ui';
 
 export type Expense = Doc & { amount: number; currency: string; category: string; note: string; spent_at: string };
 
@@ -22,7 +23,7 @@ export function editExpense(existing: Expense | null, income = false, preset: Pa
   formDialog({
     title: existing ? t("expenses.kaydi_duzenle") : asIncome ? t("expenses.gelir_ekle") : t("create.harcama_ekle"),
     body: `<div class="form-grid">
-      <label class="field">${t("expense-import.tutar")} <input name="amount" inputmode="decimal" required value="${e.amount ?? ''}" placeholder="0,00"></label>
+      <label class="field">${t("expense-import.tutar")} <input name="amount" inputmode="decimal" required value="${e.amount == null ? '' : Math.round(e.amount * 100) / 100}" placeholder="0,00"></label>
       <label class="field">${t("expenses.para_birimi")} <input name="currency" maxlength="3" pattern="[A-Za-z]{3}" value="${esc(e.currency ?? 'TRY')}"></label>
       <label class="field full">${t("expense-import.aciklama")} <input name="note" value="${esc(e.note ?? '')}" placeholder="${esc(t("expenses.or_migros_kira"))}"></label>
       <label class="field">${t("expense-import.kategori")} <select name="category">${options(EXPENSE, e.category, asIncome ? incomeKeys : spendingKeys)}</select></label>
@@ -31,7 +32,7 @@ export function editExpense(existing: Expense | null, income = false, preset: Pa
     </div>`,
     onDelete: existing ? () => background(remove('expenses', existing.id, existing), t("expenses.silinemedi")) : undefined,
     onSubmit: (f) => {
-      const amount = num(f, 'amount');
+      const amount = parseMoney(val(f, 'amount'));
       if (amount == null || amount < 0.01) {
         const input = f.elements.namedItem('amount') as HTMLInputElement;
         input.setCustomValidity(t("expenses.0_01_veya_daha_buyuk_bir"));

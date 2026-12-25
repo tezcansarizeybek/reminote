@@ -1,15 +1,20 @@
 import { bindRecordMenu, deleteAction, recordMenuButton, type MenuAction } from './record-menu';
 import { focusAction } from './focus';
 import { locale, t } from './i18n';
-import { asRemind, asRepeat, nextOccurrence, REMINDS, remindLabel, repeatChip, REPEATS, repeatLabel, selectOptions } from './tasks';
+import { asRemind, asRepeat, nextOccurrence, repeatDay, REMINDS, remindLabel, repeatChip, REPEATS, repeatLabel, selectOptions } from './tasks';
 import { wireDictation } from './dictation';
 import { haptic } from './native';
 import { asColor, colorClass, pickColor, readSwatch, swatches } from './colors';
+import { isAllDay, overdue } from './due';
 import { icons } from './icons';
-import { attachmentIds } from './attachments';
+import { liveUpdates } from './api';
+import { commentChip, mountComments } from './comments';
+import { openNoteHistory } from './note-history';
+import { attachmentIds, mergeNote, sameNote } from './note-merge';
 import { byPosition, enableReorder, positionsFor } from './reorder';
 import { hydrate, markdownHtml, plainText, toggleTask } from './preview';
-import { currentUid, draft, openSpaces, remove, save, setViewingSpace, snapshot, spaceName, spacesFor, watch, type NoteDoc } from './sync';
+import { currentUid, draft, openSpaces, remove, removeForever, save, setViewingSpace, snapshot, spaceName, spacesFor, watch, type NoteDoc } from './sync';
+import { nextOccasion } from './occasions';
 import { onSpaces } from './spaces';
 import { folderIcon, folderName, folderOf, foldersIn, isBuiltIn, pickFolder, storedFolder } from './folders';
 import { readSpaceField, spaceBadge, spaceField } from './sharing';
@@ -43,7 +48,7 @@ export const autoTitle = (text: string) => {
 export const noteTitle = (n: NoteDoc) => n.title.trim() || autoTitle(n.content) || t("notes.basliksiz");
 
 export function noteCard(n: NoteDoc): string {
-  const late = n.kind === 'todo' && !n.is_done && n.due_at && new Date(n.due_at) < new Date();
+  const late = n.kind === 'todo' && !n.is_done && n.due_at && overdue(n.due_at, isAllDay(n));
   return `<article class="card note ${n.is_done ? 'done' : ''} ${n.is_pinned ? 'pinned' : ''} ${colorClass(n.color)}" data-id="${n.id}" tabindex="0"
       aria-label="${esc(noteTitle(n))}">
     <h3>${n.kind === 'todo' ? `<input type="checkbox" class="todo-box" data-done ${n.is_done ? 'checked' : ''} title="${esc(t("notes.tamamlandi"))}">` : ''}
@@ -57,7 +62,7 @@ export function noteCard(n: NoteDoc): string {
       ${n.has_audio ? `<span title="${esc(t("notes.telefondaki_ses_kaydi"))}">🎙</span>` : ''}
       ${n.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join('')}
       ${folderOf(n) ? `<span class="folder-chip">${folderIcon(folderOf(n))}${esc(folderName(folderOf(n)))}</span>` : ''}
-      ${spaceBadge(n)}
+      ${spaceBadge(n)}${commentChip(n.id)}
       <span style="margin-left:auto">${fmtDate(n.updated_at)}</span>
     </div>
   </article>`;
@@ -247,10 +252,12 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
   // Private notes and each shared space's notes are kept apart: one tab each.
   const tabs = field<HTMLElement>(host, '.scope-tabs');
   const SCOPE_KEY = 'remi.notes.scope';
-  let scope: string = localStorage.getItem(SCOPE_KEY) ?? 'personal';
+  let chosen: string = localStorage.getItem(SCOPE_KEY) ?? 'personal';
+  let scope = 'personal';
   const drawTabs = () => {
     const spaces = openSpaces().filter((sp) => sp.modules.notes);
-    if (scope !== 'personal' && scope !== 'all' && !spaces.some((sp) => sp.id === scope)) scope = 'personal';
+    // The chosen space may not be loaded yet: personal until it is.
+    scope = chosen === 'all' || spaces.some((sp) => sp.id === chosen) ? chosen : 'personal';
     if (primary) setViewingSpace('notes', scope === 'all' ? undefined : scope === 'personal' ? null : scope);
     tabs.hidden = !spaces.length;
     const count = (id: string | null) => notes.filter((n) => (n._space ?? null) === id && matchesFilter(n)).length;
@@ -265,8 +272,8 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     if (!b) return;
     endSelect();
     currentFolder = null;
-    scope = b.dataset.scope!;
-    if (primary) localStorage.setItem(SCOPE_KEY, scope);
+    chosen = b.dataset.scope!;
+    if (primary) localStorage.setItem(SCOPE_KEY, chosen);
     drawTabs();
     render();
   });
@@ -520,10 +527,20 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     saveOrder(notes, card.dataset.id!, order, grid.dataset.group ?? 'rest');
   });
   let focusAfterRender = '';
+  const redraw = () => { drawTabs(); render(); };
   const stopNotes = watch<NoteDoc>('notes', (docs) => {
     notes = docs.filter((n) => n.kind === kind);
-    drawTabs();
-    render();
+    if (editorsOpen) return void drawLater.add(redraw);
+    redraw();
+  });
+  // Counted on the cards.
+  let counted = '';
+  const stopComments = watch('comments', (docs) => {
+    const now = docs.map((c) => c.record_id).sort().join();
+    if (now === counted) return;
+    counted = now;
+    if (editorsOpen) drawLater.add(redraw);
+    else redraw();
   });
   const stopSpaces = onSpaces(() => { drawTabs(); render(); });
   drawTabs();
@@ -532,6 +549,8 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     refresh: render,
     stop: () => {
       stopNotes();
+      stopComments();
+      drawLater.delete(redraw);
       stopSpaces();
       if (primary) {
         activeFolder = null;
@@ -543,17 +562,43 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
   };
 }
 
-/** `preset` prefills a new note (from a template). */
+/** Lists wait with drawing while a note is being written: every save would draw them again behind it. */
+let editorsOpen = 0;
+const drawLater = new Set<() => void>();
+
+const SAVE_AFTER = 800;
+/** Somebody who never pauses is saved this often. */
+const SAVE_AT_LEAST = 3000;
+/** A sealed record may be 1.4 MB, a third of which is encoding. */
+const MAX_NOTE_BYTES = 1_000_000;
+/** What the editor changes; the rest of a note stays as it is. */
+const EDITED = ['title', 'content', 'kind', 'is_pinned', 'is_done', 'due_at', 'repeat', 'remind', 'tags', 'color', 'folder', '_space'] as const;
+const differs = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+
+/**
+ * The note editor. It saves by itself while you write; what others (or your other devices) change in the
+ * same note meanwhile appears in it, merged with what you are writing.
+ */
 export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 'todo' = 'note', preset: Partial<NoteDoc> | null = null) {
   const uid = currentUid();
-  const module = await import('./editor').catch(() => null);
+  if (!uid) return;
+  const module = await import('./editor').catch((e) => {
+    console.error(e);
+    return null;
+  });
   if (!module) {
     toast(t("notes.not_duzenleyicisi_acilamadi_sayfayi_yenileyip_tekrar"));
     return;
   }
   if (!uid || currentUid() !== uid) return;
-  let currentKind = existing?.kind ?? preset?.kind ?? kind;
+  // The card may be older than what has arrived since.
+  if (existing) existing = snapshot<NoteDoc>('notes').find((n) => n.id === existing!.id) ?? existing;
   const fresh = existing ? null : preset;
+  /** The record as this device has it; what is typed is compared with, and saved on top of, this. */
+  let base: NoteDoc = existing ?? draft<NoteDoc>('notes');
+  let created = !!existing;
+  let gone = false;
+  let currentKind = existing?.kind ?? preset?.kind ?? kind;
   const currentFolder = activeFolder?.kind === currentKind ? activeFolder.name : null;
   let pinned = existing?.is_pinned ?? false;
   const dlg = dialog(
@@ -562,8 +607,10 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
         <div class="seg"><button type="button" data-kind="note">${t("notes.not")}</button><button type="button" data-kind="todo">${t("notes.gorev")}</button></div>
         <span style="flex:1"></span>
         ${existing || preset ? '' : `<button type="button" class="btn small" id="templateBtn" title="${esc(t('templates.sablondan_not'))}">${icons.layout}<span class="hide-narrow">${t('templates.sablondan')}</span></button>`}
+        <button type="button" class="icon-btn comments-btn" id="commentsBtn" title="${esc(t('comments.yorumlar'))}" aria-label="${esc(t('comments.yorumlar'))}">${icons.comment}<span class="n"></span></button>
+        <button type="button" class="icon-btn" id="historyBtn" title="${esc(t('notes.duzenleme_gecmisi'))}" aria-label="${esc(t('notes.duzenleme_gecmisi'))}">${icons.history}</button>
         <button type="button" class="icon-btn pin-toggle" id="pinBtn" title="${esc(t("notes.sabitle"))}" aria-label="${esc(t("notes.sabitle"))}">${icons.pin}</button>
-        <button type="button" class="icon-btn" id="closeBtn" title="${esc(t("notes.kapat_esc"))}">✕</button>
+        <button type="button" class="icon-btn" id="closeBtn" title="${esc(t("notes.kapat_esc"))}" aria-label="${esc(t("notes.kapat_esc"))}">✕</button>
       </div>
       <div class="content">
         <input class="title-input" id="title" aria-label="${esc(t("editor.baslik"))}" placeholder="${esc(t("editor.baslik"))}" value="${esc(existing?.title ?? fresh?.title ?? '')}">
@@ -576,23 +623,26 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
           <label class="todo-only">${t('tasks.hatirlatici')} <select id="remind">${selectOptions(REMINDS, asRemind(existing?.remind), remindLabel, (v) => (v === null ? '' : String(v)))}</select></label>
           <label class="todo-only">${t('tasks.tekrar')} <select id="repeat">${selectOptions(REPEATS, asRepeat(existing?.repeat), repeatLabel)}</select></label>
           <label class="todo-only"><input type="checkbox" id="done" ${existing?.is_done ? 'checked' : ''}> ${t("notes.tamamlandi")}</label>
-          <label>${t('folders.klasor')} <input type="text" id="folder" list="folderNames" maxlength="60" placeholder="${esc(t('folders.klasorsuz'))}" value="${esc(existing ? (folderOf(existing) ? folderName(folderOf(existing)) : '') : typeof fresh?.folder === 'string' && fresh.folder ? folderName(fresh.folder) : currentFolder ? folderName(currentFolder) : '')}">
+          <label>${t('folders.klasor')} <input type="text" id="folder" list="folderNames" maxlength="60" placeholder="${esc(t('folders.klasorsuz'))}" value="${esc(existing ? shownFolder(existing) : typeof fresh?.folder === 'string' && fresh.folder ? folderName(fresh.folder) : currentFolder ? folderName(currentFolder) : '')}">
             <datalist id="folderNames">${foldersIn(snapshot<NoteDoc>('notes')).map((f) => `<option value="${esc(folderName(f))}">`).join('')}</datalist></label>
           <label>${t("notes.etiketler")} <input type="text" id="tags" placeholder="${esc(t("notes.is_ev"))}" value="${esc((existing?.tags ?? fresh?.tags)?.join(', ') ?? '')}"></label>
-          ${spaceField('notes', existing ?? draft<NoteDoc>('notes'))}
+          ${spaceField('notes', base)}
           <div class="opts-wide"><span class="opts-label">${t('colors.renk')}</span>${swatches(existing?.color)}</div>
         </div>
+        <section id="comments"></section>
       </div>
       <div class="foot">
-        ${existing ? `<button type="button" class="btn danger" id="del">${t("notes.sil")}</button>` : ''}
+        <button type="button" class="btn danger" id="del">${t("notes.sil")}</button>
+        <span class="save-state" role="status"></span>
         <span class="spacer"></span>
-        <button type="button" class="btn" id="cancel">${t("ai.vazgec")}</button>
-        <button type="submit" class="btn primary">${t("ai.kaydet")}</button>
+        <button type="submit" class="btn primary">${t("create.kapat")}</button>
       </div>
     </form>`,
     'wide',
   );
   const $ = <T extends HTMLElement>(s: string) => field<T>(dlg, s);
+  const form = $<HTMLFormElement>('form');
+  const input = (id: string) => $<HTMLInputElement>(`#${id}`);
   dlg.setAttribute('aria-label', existing ? t("expenses.kaydi_duzenle") : t("notes.not_veya_gorev_ekle"));
   // The editor takes the chosen colour as you pick it.
   const tint = () => {
@@ -602,20 +652,174 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
   };
   tint();
   dlg.addEventListener('change', (e) => (e.target as HTMLInputElement).name === 'color' && tint());
-  const rich = module.createEditor($('#body'), existing?.content ?? fresh?.content ?? '');
-  const readDraft = () => JSON.stringify({
-    title: $<HTMLInputElement>('#title').value,
-    content: rich.markdown(),
-    kind: currentKind,
-    pinned,
-    due: $<HTMLInputElement>('#due').value,
-    done: $<HTMLInputElement>('#done').checked,
-    tags: $<HTMLInputElement>('#tags').value,
-    repeat: $<HTMLSelectElement>('#repeat').value,
-    remind: $<HTMLSelectElement>('#remind').value,
-    color: readSwatch(dlg),
+  const chosenSpace = () => readSpaceField(form, base);
+  const rich = module.createEditor($('#body'), existing?.content ?? fresh?.content ?? '', { onChange: () => touched(), space: chosenSpace });
+  /** Text saved elsewhere can read a little differently once this editor writes it: untouched, it stays as it was. */
+  let untouched = { markdown: rich.markdown(), content: existing?.content ?? fresh?.content ?? '' };
+
+  /** The note as the form shows it. */
+  const current = (): NoteDoc => {
+    const markdown = rich.markdown();
+    const content = markdown === untouched.markdown ? untouched.content : markdown;
+    const todo = currentKind === 'todo';
+    const due = todo ? input('due').value : '';
+    const remind = $<HTMLSelectElement>('#remind').value;
+    return {
+      ...base,
+      title: input('title').value.trim(),
+      content,
+      kind: currentKind,
+      is_pinned: pinned,
+      is_done: todo && input('done').checked,
+      due_at: !due ? null : due === toLocalInput(base.due_at) ? base.due_at : new Date(due).toISOString(),
+      repeat: todo ? asRepeat($<HTMLSelectElement>('#repeat').value) : 'none',
+      remind: remind === '' ? null : Number(remind),
+      tags: input('tags').value.split(',').map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean),
+      attachments: attachmentIds(content),
+      color: readSwatch(dlg),
+      ...folderField(created ? base : null, input('folder').value),
+      _space: chosenSpace(),
+    };
+  };
+  /** The form as it was when it last matched `base`: what differs from this was changed here. */
+  let settled = current();
+  const edited = (now: NoteDoc) => EDITED.filter((k) => differs(now[k], settled[k]));
+
+  const state = $<HTMLElement>('.save-state');
+  const say = (text: string, problem = false) => {
+    state.textContent = text;
+    state.classList.toggle('problem', problem);
+  };
+
+  // Saving
+  let timer = 0;
+  let unsavedSince = 0;
+  let typed = 0;
+  let saves = 0;
+  let discarded = false;
+  function touched() {
+    typed = Date.now();
+    unsavedSince ||= typed;
+    clearTimeout(timer);
+    timer = window.setTimeout(saveNow, Math.max(0, Math.min(SAVE_AFTER, unsavedSince + SAVE_AT_LEAST - typed)));
+  }
+  /** Saves what changed here; false when it cannot be. */
+  function saveNow(last = false): boolean {
+    clearTimeout(timer);
+    if (discarded || currentUid() !== uid) return true;
+    // What has arrived goes in first: saving without it would undo it.
+    if (!takeIn(last)) {
+      timer = window.setTimeout(saveNow, 300);
+      return true;
+    }
+    unsavedSince = 0;
+    const now = current();
+    if (created ? !edited(now).length : !now.title && !now.content) return true;
+    const finishing = now.is_done && !settled.is_done;
+    const doc: NoteDoc = { ...now, ...todoTiming(finishing, now.due_at, asRepeat(now.repeat), now.is_done, created ? base : null) };
+    if (new TextEncoder().encode(JSON.stringify(doc)).length > MAX_NOTE_BYTES) {
+      say(t('notes.not_cok_uzun'), true);
+      return false;
+    }
+    // Its space was left or stopped sharing notes: another place has to be chosen.
+    if (typeof doc._space === 'string' && !spacesFor('notes').some((s) => s.id === doc._space)) {
+      say(t('files.kaydedilemedi'), true);
+      return false;
+    }
+    const before = { base, settled, untouched, created };
+    untouched = { markdown: rich.markdown(), content: doc.content };
+    base = doc;
+    created = true;
+    gone = false;
+    // A repeating to-do ticked here has moved on to its next time.
+    if (doc.is_done !== now.is_done) input('done').checked = doc.is_done;
+    if (doc.due_at !== now.due_at) input('due').value = toLocalInput(doc.due_at);
+    settled = current();
+    paint();
+    const turn = ++saves;
+    say(t('files.kaydediliyor'));
+    // The new copy comes back through watch() before save() returns.
+    save<NoteDoc>('notes', doc).then(
+      () => turn === saves && say(t(navigator.onLine ? 'files.kaydedildi' : 'files.cevrimdisi_kaydedildi')),
+      (e) => {
+        console.error(e);
+        if (turn !== saves) return;
+        ({ base, settled, untouched, created } = before);
+        if (dlg.open) say(t('files.kaydedilemedi'), true);
+        else toast(t('files.kaydedilemedi'));
+      },
+    );
+    return true;
+  }
+
+  // What others change meanwhile
+  let arrived: NoteDoc | null = null;
+  let retry = 0;
+  /** Brings what has arrived into the form; false while that would disturb a word being composed (phone keyboards). */
+  function takeIn(force = false): boolean {
+    clearTimeout(retry);
+    if (!arrived) return true;
+    if (!force && rich.editor.view.composing && Date.now() - typed < 2000) {
+      retry = window.setTimeout(takeIn, 300);
+      return false;
+    }
+    const theirs = arrived;
+    arrived = null;
+    const mine = current();
+    const here = edited(mine);
+    const merged = mergeNote(settled, mine, theirs);
+    if (merged.content !== mine.content) rich.patch(mine.content, merged.content);
+    if (merged.title !== mine.title) input('title').value = merged.title;
+    currentKind = merged.kind;
+    pinned = merged.is_pinned;
+    if (merged.is_done !== mine.is_done) input('done').checked = merged.is_done;
+    if (merged.due_at !== mine.due_at) input('due').value = toLocalInput(merged.due_at);
+    if (differs(merged.repeat, mine.repeat)) $<HTMLSelectElement>('#repeat').value = asRepeat(merged.repeat);
+    if (differs(merged.remind, mine.remind)) $<HTMLSelectElement>('#remind').value = String(asRemind(merged.remind) ?? '');
+    if (differs(merged.tags, mine.tags)) input('tags').value = merged.tags.join(', ');
+    if (differs(merged.folder, mine.folder)) input('folder').value = shownFolder(merged);
+    if (differs(merged.color, mine.color)) {
+      dlg.querySelectorAll<HTMLInputElement>('input[name=color]').forEach((o) => (o.checked = o.value === asColor(merged.color)));
+      tint();
+    }
+    const place = form.querySelector<HTMLSelectElement>('select[name=_space]');
+    if (place && !here.includes('_space')) place.value = typeof theirs._space === 'string' ? theirs._space : '';
+    if (theirs.title !== base.title || theirs.content !== base.content) say(t('notes.baskasinin_degisikligi_eklendi'));
+    base = theirs;
+    untouched = { markdown: rich.markdown(), content: merged.content };
+    settled = current();
+    for (const k of here) (settled as Record<string, unknown>)[k] = theirs[k];
+    paint();
+    if (here.length) touched();
+    return true;
+  }
+  // Before the watch: what it brings in is painted, the comments included.
+  const comments = mountComments($('#comments'), {
+    on: 'notes', id: base.id, button: $<HTMLButtonElement>('#commentsBtn'),
+    space: () => (created ? (typeof base._space === 'string' ? base._space : null) : undefined),
   });
-  const initialDraft = readDraft();
+  const stopWatch = watch<NoteDoc>('notes', (docs) => {
+    const record = docs.find((n) => n.id === base.id);
+    if (!record) {
+      if (created && !discarded && !gone) {
+        gone = true;
+        say(t('notes.baska_yerde_silindi'), true);
+      }
+      return;
+    }
+    gone = false;
+    if (!arrived && sameNote(record, base) && !differs(record._space, base._space)) base = record;
+    else {
+      arrived = record;
+      takeIn();
+    }
+  });
+  const stopLive = liveUpdates();
+  const compositionEnd = () => takeIn();
+  $('#body').addEventListener('compositionend', () => setTimeout(compositionEnd));
+  const onHide = () => document.visibilityState === 'hidden' && saveNow();
+  document.addEventListener('visibilitychange', onHide);
+
   $('#dictation').addEventListener('click', () => {
     const sheet = formDialog({
       title: t("notes.notu_dikte_et"),
@@ -633,9 +837,8 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
     });
     wireDictation(sheet, sheet.querySelector('textarea')!, sheet.querySelector('[data-dictate]')!, sheet.querySelector('[role=status]')!);
   });
-  dlg.addEventListener('close', () => rich.destroy());
 
-  const sync = () => {
+  function paint() {
     dlg.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => {
       const selected = b.dataset.kind === currentKind;
       b.classList.toggle('on', selected);
@@ -644,81 +847,100 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
     dlg.querySelectorAll<HTMLElement>('.todo-only').forEach((el) => el.classList.toggle('hidden', currentKind !== 'todo'));
     $('#pinBtn').classList.toggle('on', pinned);
     $('#pinBtn').setAttribute('aria-pressed', String(pinned));
-  };
+    // Nothing to delete or look back on before the first save.
+    $('#del').classList.toggle('hidden', !created);
+    $('#historyBtn').classList.toggle('hidden', !created);
+    comments.refresh();
+  }
   dlg.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) =>
     b.addEventListener('click', () => {
       currentKind = b.dataset.kind as 'note' | 'todo';
-      sync();
+      paint();
+      touched();
     }),
   );
   $('#pinBtn').addEventListener('click', () => {
     pinned = !pinned;
-    sync();
+    paint();
+    touched();
   });
+  for (const type of ['input', 'change']) {
+    form.addEventListener(type, (e) => {
+      if (!(e.target as Element).closest('#body, #comments')) touched();
+    });
+  }
+  $('#historyBtn').addEventListener('click', () => {
+    saveNow();
+    openNoteHistory(base.id, typeof base._space === 'string' ? base._space : null, (version) => {
+      if (!dlg.open) return;
+      input('title').value = version.title;
+      rich.editor.commands.setContent(version.content, { contentType: 'markdown' });
+      touched();
+      saveNow();
+    });
+  });
+
+  // Closing keeps everything. What cannot be kept (a recording, an upload, a note too long) is said once first.
+  let warned = false;
   const close = () => {
-    if (readDraft() !== initialDraft && !confirm(t("notes.kaydedilmemis_degisiklikler_silinsin_mi"))) return;
+    const busy = rich.isBusy();
+    if (busy) $<HTMLElement>('.rich-status').textContent = t("notes.once_ses_kaydini_bitirin_veya_ekin");
+    if ((busy || !saveNow(true)) && !warned) {
+      warned = true;
+      return;
+    }
     dlg.close();
   };
   $('#closeBtn').addEventListener('click', close);
-  dlg.querySelector('#templateBtn')?.addEventListener('click', () => {
-    if (readDraft() !== initialDraft && !confirm(t("notes.kaydedilmemis_degisiklikler_silinsin_mi"))) return;
-    dlg.close();
-    void import('./templates').then((m) => m.openTemplatePicker());
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    close();
   });
-  $('#cancel').addEventListener('click', close);
   dlg.addEventListener('cancel', (e) => {
     e.preventDefault();
     close();
   });
-  dlg.querySelector('#del')?.addEventListener('click', () => {
-    if (!existing || !confirm(t("notes.bu_not_silinsin_mi"))) return;
-    background(remove('notes', existing.id, existing), t("expenses.silinemedi"));
+  dlg.querySelector('#templateBtn')?.addEventListener('click', () => {
+    close();
+    if (!dlg.open) void import('./templates').then((m) => m.openTemplatePicker());
+  });
+  $('#del').addEventListener('click', () => {
+    if (!confirm(t("notes.bu_not_silinsin_mi"))) return;
+    const now = current();
+    discarded = true;
+    background(remove('notes', base.id, now), t("expenses.silinemedi"));
     dlg.close();
   });
-  $<HTMLFormElement>('form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (rich.isBusy()) {
-      $<HTMLElement>('.rich-status').textContent = t("notes.once_ses_kaydini_bitirin_veya_ekin");
-      return;
-    }
-    const title = $<HTMLInputElement>('#title').value.trim();
-    const content = rich.markdown();
-    if (!title && !content) {
-      dlg.close();
-      return;
-    }
-    const due = $<HTMLInputElement>('#due').value;
-    const base = existing ?? draft<NoteDoc>('notes');
-    background(
-      save<NoteDoc>('notes', {
-        ...base,
-        _space: readSpaceField($<HTMLFormElement>('form'), base),
-        title,
-        content,
-        kind: currentKind,
-        is_pinned: pinned,
-        ...todoTiming(
-          currentKind === 'todo' && $<HTMLInputElement>('#done').checked && !existing?.is_done,
-          currentKind === 'todo' && due ? new Date(due).toISOString() : null,
-          currentKind === 'todo' ? asRepeat($<HTMLSelectElement>('#repeat').value) : 'none',
-          currentKind === 'todo' && $<HTMLInputElement>('#done').checked,
-        ),
-        repeat: currentKind === 'todo' ? asRepeat($<HTMLSelectElement>('#repeat').value) : 'none',
-        remind: $<HTMLSelectElement>('#remind').value === '' ? null : Number($<HTMLSelectElement>('#remind').value),
-        tags: $<HTMLInputElement>('#tags')
-          .value.split(',')
-          .map((t) => t.trim().replace(/^#/, ''))
-          .filter(Boolean),
-        attachments: attachmentIds(content),
-        color: readSwatch(dlg),
-        ...folderField(existing, $<HTMLInputElement>('#folder').value),
-      }),
-    );
-    dlg.close();
+  editorsOpen++;
+  dlg.addEventListener('close', () => {
+    saveNow(true);
+    // Started here and emptied again: there is no note.
+    if (!discarded && !existing && created && !base.title && !base.content && currentUid() === uid) background(removeForever('notes', base.id, base));
+    discarded = true;
+    clearTimeout(timer);
+    clearTimeout(retry);
+    stopWatch();
+    stopLive();
+    comments.stop();
+    document.removeEventListener('visibilitychange', onHide);
+    rich.destroy();
+    editorsOpen--;
+    if (editorsOpen) return;
+    const waiting = [...drawLater];
+    drawLater.clear();
+    waiting.forEach((draw) => draw());
   });
-  sync();
+  paint();
+  // Text handed over by a template or a tool is kept without having to type first.
+  if (fresh?.title || fresh?.content) touched();
   if (existing || fresh?.content) rich.editor.commands.focus('end');
-  else $<HTMLInputElement>('#title').focus();
+  else input('title').focus();
+}
+
+/** A note's folder as the form shows it. */
+function shownFolder(n: NoteDoc) {
+  const f = folderOf(n);
+  return f ? folderName(f) : '';
 }
 
 /** The `folder` to store from the editor's text: unchanged when the shown name was left alone. */
@@ -732,12 +954,22 @@ function folderField(existing: NoteDoc | null, typed: string): { folder?: string
   return { folder: name };
 }
 
+/** What changes when a repeating to-do moves on, or null when it does not repeat. */
+function nextTime(due: string, repeat: ReturnType<typeof asRepeat>, note: NoteDoc | null): Partial<NoteDoc> | null {
+  // A birthday goes by its own day and says the new age.
+  const occasion = repeat === 'yearly' && note?.due_at === due ? nextOccasion(note) : null;
+  if (occasion) return occasion;
+  const next = nextOccurrence(due, repeat, new Date(), note?.repeat_day);
+  if (!next) return null;
+  return repeat === 'monthly' || repeat === 'yearly' ? { due_at: next, repeat_day: repeatDay(due, note?.repeat_day) } : { due_at: next };
+}
+
 /** Done and due for a saved to-do: finishing a repeating one moves it to its next time instead. */
-function todoTiming(finishing: boolean, due: string | null, repeat: ReturnType<typeof asRepeat>, done: boolean) {
-  const next = finishing && due ? nextOccurrence(due, repeat) : null;
-  if (next) {
-    toast(t('tasks.sonraki_tekrar', { p0: fmtDate(next) }));
-    return { is_done: false, due_at: next };
+function todoTiming(finishing: boolean, due: string | null, repeat: ReturnType<typeof asRepeat>, done: boolean, note: NoteDoc | null): Partial<NoteDoc> {
+  const moved = finishing && due ? nextTime(due, repeat, note) : null;
+  if (moved) {
+    toast(t('tasks.sonraki_tekrar', { p0: fmtDate(moved.due_at!) }));
+    return { is_done: false, ...moved };
   }
   return { is_done: done, due_at: due };
 }
@@ -745,10 +977,10 @@ function todoTiming(finishing: boolean, due: string | null, repeat: ReturnType<t
 /** Marks a to-do done (or open again); a repeating one moves on to its next time. */
 export function completeTodo(n: NoteDoc, done: boolean) {
   if (done) haptic();
-  const next = done && n.due_at ? nextOccurrence(n.due_at, asRepeat(n.repeat)) : null;
-  if (next) {
-    toast(t('tasks.sonraki_tekrar', { p0: fmtDate(next) }));
-    return void background(save('notes', { ...n, is_done: false, due_at: next }));
+  const moved = done && n.due_at ? nextTime(n.due_at, asRepeat(n.repeat), n) : null;
+  if (moved) {
+    toast(t('tasks.sonraki_tekrar', { p0: fmtDate(moved.due_at!) }));
+    return void background(save('notes', { ...n, is_done: false, ...moved }));
   }
   void background(save('notes', { ...n, is_done: done }));
 }

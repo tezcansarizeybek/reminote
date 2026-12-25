@@ -98,11 +98,17 @@ export const unitLabel = (u: unknown) => {
 
 const fractions: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, yarım: 0.5, çeyrek: 0.25 };
 
+/** "2-3 " at the start of a line. */
+export const RANGE = /^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)(?![\d/])\s*/;
+
 /** "2 kg domates", "1,5 l süt", "yarım demet maydanoz" → name, quantity, unit. */
 export function parseFood(text: string): { name: string; quantity: number | null; unit: string | null } {
   let rest = text.trim();
   let quantity: number | null = null;
-  const num = rest.match(/^(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½¼¾⅓⅔]|yarım|çeyrek)\s*/i);
+  // "1 1/2" and "1½" are one amount; of a range ("2-3") the larger one is kept.
+  const mixed = rest.match(/^(\d+)(?:\s+(\d+)\s*\/\s*(\d+)|\s*([½¼¾⅓⅔]))\s*/);
+  const range = rest.match(RANGE);
+  const num = mixed || range ? null : rest.match(/^(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½¼¾⅓⅔]|yarım|çeyrek)\s*/i);
   if (num) {
     const raw = num[1].toLowerCase();
     if (raw in fractions) quantity = fractions[raw];
@@ -111,6 +117,12 @@ export function parseFood(text: string): { name: string; quantity: number | null
       quantity = b ? a / b : null;
     } else quantity = Number(raw.replace(',', '.'));
     rest = rest.slice(num[0].length);
+  } else if (mixed && (mixed[4] || Number(mixed[3]))) {
+    quantity = Number(mixed[1]) + (mixed[4] ? fractions[mixed[4]] : Number(mixed[2]) / Number(mixed[3]));
+    rest = rest.slice(mixed[0].length);
+  } else if (range) {
+    quantity = Number(range[2].replace(',', '.'));
+    rest = rest.slice(range[0].length);
   }
   let unit: string | null = null;
   const aliases = Object.keys(UNIT_ALIASES).sort((a, b) => b.length - a.length);
@@ -150,8 +162,15 @@ const FOOD_WORDS: [string, string[]][] = [
 
 export function guessFoodCategory(name: string): string {
   const words = ` ${foodKey(name)} `;
-  for (const [cat, list] of FOOD_WORDS) if (list.some((w) => words.includes(` ${w}`))) return cat;
-  return 'other';
+  // The most specific word decides ("zeytinyağı" over "zeytin"), a whole word before the start of one.
+  let best = 'other', most = 0;
+  for (const [cat, list] of FOOD_WORDS) {
+    for (const w of list) {
+      const fit = words.includes(` ${w} `) ? w.length + 0.5 : words.includes(` ${w}`) ? w.length : 0;
+      if (fit > most) [best, most] = [cat, fit];
+    }
+  }
+  return best;
 }
 
 /** Same unit, or g↔kg and ml↔l: the sum in the first unit; otherwise null. */

@@ -3,17 +3,19 @@
 // are sealed and never reach it.
 
 import { api } from './api';
-import { locale } from './i18n';
+import { locale, t } from './i18n';
 import { isNative } from './native';
 
 const TOKEN_KEY = 'remi.push.token';
 
-export function notifyAssigned(space: unknown, uids: string[]) {
+function notify(kind: 'assigned' | 'mentioned', space: unknown, uids: string[]) {
   if (typeof space !== 'string' || !space || !uids.length) return;
-  void api('POST', '/api/notify', { space, uids, kind: 'assigned' }).catch(() => {
-    // Offline or not allowed: the app still shows the card when they open it.
+  void api('POST', '/api/notify', { space, uids, kind }).catch(() => {
+    // Offline or not allowed: the app still shows the card or comment when they open it.
   });
 }
+export const notifyAssigned = (space: unknown, uids: string[]) => notify('assigned', space, uids);
+export const notifyMentioned = (space: unknown, uids: string[]) => notify('mentioned', space, uids);
 
 let started = false;
 
@@ -24,6 +26,7 @@ export async function startPush() {
   try {
     const { PushNotifications } = await import('@capacitor/push-notifications');
     await PushNotifications.createChannel({ id: 'assignments', name: 'Görev atamaları', importance: 4, visibility: 1 }).catch(() => {});
+    await PushNotifications.createChannel({ id: 'mentions', name: t('comments.bahsetmeler'), importance: 4, visibility: 1 }).catch(() => {});
     await PushNotifications.addListener('registration', ({ value }) => {
       localStorage.setItem(TOKEN_KEY, value);
       void api('PUT', '/api/push/token', { token: value, locale: locale() }).catch((e) => console.warn('Push token', e));

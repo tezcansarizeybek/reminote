@@ -5,6 +5,7 @@
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { desktopFetch, isTauri } from './tauri';
+import { requestClose } from './ui';
 
 export const isNative = () => Capacitor.isNativePlatform();
 
@@ -74,8 +75,9 @@ export async function syncNativeReminders(items: NativeReminder[]) {
   // The focus timer schedules its own phone alarm; leave it alone.
   const stale = pending.filter((p) => !ids.has(p.id) && !p.extra?.focus);
   if (stale.length) await LocalNotifications.cancel({ notifications: stale.map((p) => ({ id: p.id })) });
-  const have = new Set(pending.map((p) => p.id));
-  const fresh = wanted.filter((w) => !have.has(idOf(w.key)));
+  // One with a new title is scheduled again, which replaces it.
+  const have = new Map(pending.map((p) => [p.id, `${p.title}\n${p.body}`]));
+  const fresh = wanted.filter((w) => have.get(idOf(w.key)) !== `${w.title}\n${w.body}`);
   if (!fresh.length) return;
   await LocalNotifications.schedule({
     notifications: fresh.map((w) => ({
@@ -108,7 +110,7 @@ export async function installNativeShell() {
   const { App } = await import('@capacitor/app');
   await App.addListener('backButton', () => {
     const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
-    if (dialogs.length) return dialogs.at(-1)!.close();
+    if (dialogs.length) return requestClose(dialogs.at(-1)!);
     const menu = document.querySelector('.record-menu');
     if (menu) return void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     if (location.hash && location.hash !== '#/' && location.hash !== '#') history.back();

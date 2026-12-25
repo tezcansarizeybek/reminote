@@ -3,6 +3,9 @@
 // collection, told apart by `type`, and are linked by `board_id` / `milestone_id`.
 
 import { t } from './i18n';
+import { checklistItems } from './checklist';
+import { commentChip, mountComments } from './comments';
+import { isNoon, overdue } from './due';
 import { icons } from './icons';
 import { hydrate, markdownHtml, plainText, toggleTask } from './preview';
 import { bindRecordMenu, recordMenuButton, type MenuAction } from './record-menu';
@@ -50,7 +53,8 @@ export type Plan = Doc & {
 /** Whether I may hand out cards on this board: always on a private one, else only its maker. */
 export const canAssign = (board: Plan | undefined) => !board || !board._space || !board.owner || board.owner === myUid();
 
-const isLate = (c: Plan) => !c.done && !!c.due_at && new Date(c.due_at) < new Date();
+// Cards and milestones without a time are stored at noon: late only once the day is over.
+const isLate = (c: Plan) => !c.done && !!c.due_at && overdue(c.due_at, isNoon(c.due_at));
 const isMine = (c: Plan) => isAssigned(c, myUid());
 
 /** Sets done and keeps the time it happened (and stops a running timer). */
@@ -76,10 +80,7 @@ const boardCards = (all: Plan[], boardId: string) => all.filter((p) => p.type ==
 
 /** `- [ ]` / `- [x]` lines of a card's Markdown, in order (same count as toggleTask). */
 export function checklist(content = ''): { text: string; done: boolean }[] {
-  return [...content.matchAll(/^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$/gm)].map((m) => ({
-    done: m[1] !== ' ',
-    text: plainText(m[2]).trim(),
-  }));
+  return checklistItems(content).map((i) => ({ done: i.done, text: plainText(i.text).trim() }));
 }
 
 const percent = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
@@ -94,9 +95,8 @@ const bar = (pct: number, color = 'var(--brand)') =>
 
 const dueChip = (iso: string | null | undefined, done = false) => {
   if (!iso) return '';
-  const late = !done && new Date(iso) < new Date();
-  const d = new Date(iso);
-  const timed = d.getHours() !== 12 || d.getMinutes() !== 0;
+  const timed = !isNoon(iso);
+  const late = !done && overdue(iso, !timed);
   return `<span class="due ${late ? 'late' : ''}">⏰ ${fmtDate(iso, timed)}</span>`;
 };
 
@@ -220,13 +220,18 @@ export async function editCard(existing: Plan) {
         </div>
         ${!board?._space ? `<p class="hint share-hint">${icons.users} ${esc(t('tasks.kisilere_atamak_icin_paylas'))} <button type="button" class="link" id="shareBoard">${esc(t('tasks.panoyu_paylas'))}</button></p>`
           : assignable ? '' : `<p class="hint">${esc(t('tasks.yalnizca_pano_sahibi_atayabilir'))}</p>`}
+        <section id="comments"></section>
       </div>
       <div class="foot"><button type="button" class="btn danger" id="del">${t('notes.sil')}</button><span class="spacer"></span>
         <button type="button" class="btn" data-close>${t('ai.vazgec')}</button><button type="submit" class="btn primary">${t('ai.kaydet')}</button></div>
     </form>`, 'wide');
   const $ = <T extends HTMLElement>(s: string) => field<T>(dlg, s);
-  const rich = module.createEditor($('#body'), existing.content ?? '');
-  dlg.addEventListener('close', () => rich.destroy());
+  const rich = module.createEditor($('#body'), existing.content ?? '', { space: () => (typeof existing._space === 'string' ? existing._space : null) });
+  const comments = mountComments($('#comments'), { on: 'plans', id: existing.id, space: () => (typeof existing._space === 'string' ? existing._space : null) });
+  dlg.addEventListener('close', () => {
+    rich.destroy();
+    comments.stop();
+  });
   dlg.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => dlg.close()));
   dlg.querySelector('#shareBoard')?.addEventListener('click', () => {
     dlg.close();
@@ -384,7 +389,7 @@ function boardList(host: HTMLElement, query: string) {
       const { done, total, pct } = progressOf(cards);
       const ms = milestonesOf(all, b.id);
       const next = ms.filter((m) => !m.done && m.due_at).sort((x, y) => x.due_at!.localeCompare(y.due_at!))[0];
-      return `<article class="board-tile" data-id="${b.id}" tabindex="0" style="--c:${b.color ?? COLORS[0]}">
+      return `<article class="board-tile" data-id="${b.id}" tabindex="0" style="--c:${esc(b.color ?? COLORS[0])}">
         <h3><span class="title">${esc(b.title)}</span>${recordMenuButton()}</h3>
         ${b.description ? `<p>${esc(b.description)}</p>` : ''}
         ${spaceBadge(b)}
@@ -434,6 +439,7 @@ function cardMeta(c: Plan, items: { done: boolean }[]) {
     difficultyChip(c.difficulty),
     timeChip(c.estimate_min, c.spent_min, c.timer_started),
     items.length ? `<span class="tree-count">☑ ${items.filter((i) => i.done).length}/${items.length}</span>` : '',
+    commentChip(c.id),
   ].join('');
   const who = whoButton(c, all.find((b) => b.id === c.board_id));
   return parts || who ? `<div class="meta">${parts}<span class="grow"></span>${who}</div>` : '';
@@ -446,7 +452,7 @@ function boardView(host: HTMLElement, board: Plan, query: string, mode: 'board' 
   const ms = milestonesOf(all, board.id);
   const { done, total, pct } = progressOf(boardCards(all, board.id));
   const matches = (c: Plan) => !q || `${c.title} ${plainText(c.content ?? '')}`.toLocaleLowerCase().includes(q);
-  const head = `<div class="plan-head" style="--c:${board.color ?? COLORS[0]}">
+  const head = `<div class="plan-head" style="--c:${esc(board.color ?? COLORS[0])}">
       <a class="btn" href="#/planning" aria-label="${esc(t('planning.panolar'))}">←</a>
       <div class="grow"><h2>${esc(board.title)}</h2>${board.description ? `<p>${esc(board.description)}</p>` : ''}
         <div class="plan-progress">${bar(pct, 'var(--c)')}<span>${t('planning.kart_sayisi', { p0: done, p1: total })} · %${pct}</span></div></div>
@@ -469,7 +475,7 @@ function boardView(host: HTMLElement, board: Plan, query: string, mode: 'board' 
         <ul>${cards.map((c) => {
           const items = checklist(c.content);
           return `<li data-id="${c.id}" tabindex="0"><div class="tree-card"><input type="checkbox" data-card-done ${c.done ? 'checked' : ''} aria-label="${esc(t('planning.tamamlandi'))}">
-              <button type="button" class="link tree-open ${c.done ? 'done' : ''}">${esc(c.title)}</button>${dueChip(c.due_at, c.done)}${priorityChip(c.priority)}${avatars(assigneesOf(c))}
+              <button type="button" class="link tree-open ${c.done ? 'done' : ''}">${esc(c.title)}</button>${dueChip(c.due_at, c.done)}${priorityChip(c.priority)}${avatars(assigneesOf(c))}${commentChip(c.id)}
               ${items.length ? `<span class="tree-count">${items.filter((i) => i.done).length}/${items.length}</span>` : ''}${recordMenuButton()}</div>
             ${items.length ? `<ul class="tree-tasks">${items.map((i, n) => `<li><label><input type="checkbox" data-task="${n}" ${i.done ? 'checked' : ''}> <span class="${i.done ? 'done' : ''}">${esc(i.text)}</span></label></li>`).join('')}</ul>` : ''}
           </li>`;
@@ -518,8 +524,32 @@ routes.planning = (host, ctx) => {
       host.innerHTML = `<div class="empty">${t('planning.pano_bulunamadi')} <a href="#/planning">${t('planning.panolar')}</a></div>`;
       return;
     }
-    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-id]')?.dataset.id;
-    if (board) boardView(host, board, ctx.query(), mode, filter);
+    const active = document.activeElement as HTMLElement | null;
+    const typing = active instanceof HTMLInputElement && host.contains(active) && active.closest('.quick-card') ? active : null;
+    const selection = typing && [typing.selectionStart, typing.selectionEnd] as const;
+    const typingIn = typing?.form?.dataset.milestone;
+    const focused = typing ? undefined : active?.closest<HTMLElement>('[data-id]')?.dataset.id;
+    // A save or someone else's change draws the board again: what is being typed, the scroll
+    // position and the closed branches stay as they were.
+    const typed = new Map([...host.querySelectorAll<HTMLFormElement>('.quick-card')].map((f) => [f.dataset.milestone, val(f, 'title') && (f.elements.namedItem('title') as HTMLInputElement).value]));
+    const scrolled = host.querySelector('.board')?.scrollLeft ?? 0;
+    const closed = [...host.querySelectorAll<HTMLElement>('.tree > li')].filter((li) => li.querySelector('details:not([open])')).map((li) => li.dataset.id);
+    if (board) {
+      boardView(host, board, ctx.query(), mode, filter);
+      const columns = host.querySelector('.board');
+      if (columns) columns.scrollLeft = scrolled;
+      host.querySelectorAll<HTMLElement>('.tree > li').forEach((li) => {
+        if (closed.includes(li.dataset.id)) li.querySelector('details')!.open = false;
+      });
+      host.querySelectorAll<HTMLFormElement>('.quick-card').forEach((f) => {
+        const input = f.elements.namedItem('title') as HTMLInputElement;
+        input.value = typed.get(f.dataset.milestone) ?? '';
+        if (selection && f.dataset.milestone === typingIn) {
+          input.focus({ preventScroll: true });
+          input.setSelectionRange(...selection);
+        }
+      });
+    }
     else boardList(host, ctx.query());
     if (focused) host.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus({ preventScroll: true });
   };
@@ -607,6 +637,7 @@ routes.planning = (host, ctx) => {
     ready = true;
     render();
   });
+  const stopComments = watch('comments', render);
   // Running timers and late marks move on with the clock.
   const tick = window.setInterval(() => {
     if (all.some((p) => p.timer_started) && !host.contains(document.activeElement)) render();
@@ -614,6 +645,7 @@ routes.planning = (host, ctx) => {
   return {
     stop: () => {
       stop();
+      stopComments();
       clearInterval(tick);
     },
     refresh: render,

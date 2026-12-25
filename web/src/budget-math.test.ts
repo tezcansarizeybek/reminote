@@ -106,3 +106,11 @@ test('focus minutes land on their local day', () => {
   ], start);
   assert.deepEqual(days, [50, 0, 0, 0, 0, 0, 50]);
 });
+
+test('habit rate follows the schedule and the daily target', () => {
+  const start = new Date(2026, 11, 21), today = new Date(2026, 11, 27);
+  const created_at = at(2026, 11, 1);
+  assert.equal(habitRate([{ created_at, schedule: 'weekdays', days: [1], done: { '2026-12-21': 1 } }], start, today), 100);
+  assert.equal(habitRate([{ created_at, schedule: 'weekly', times: 3, done: { '2026-12-21': 1, '2026-12-22': 1, '2026-12-23': 1 } }], start, today), 100);
+  assert.equal(habitRate([{ created_at, target: 8, done: { '2026-12-21': 1 } }], start, today), 0);
+});

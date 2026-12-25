@@ -1,7 +1,8 @@
-import { t } from './i18n';
+import { locale, t } from './i18n';
 import { documentText } from './document-text';
 import { editExpense } from './expenses';
 import { readReceipt, readStatement, type Transaction } from './expense-parser';
+import { parseMoney } from './money';
 import { EXPENSE, guessExpenseCategory, options } from './food';
 import { currentUid, draft, save, snapshot } from './sync';
 import { dialog, esc, fmtDay, money, toast } from './ui';
@@ -38,7 +39,7 @@ export function openExpenseImport() {
       if (!dlg.open) return;
       if (!input.trim()) throw new Error(t("expense-import.belgede_okunabilir_metin_bulunamadi"));
       if (statement) {
-        const rows = readStatement(input);
+        const rows = readStatement(input, /^\s$/.test(new Intl.NumberFormat(locale()).formatToParts(12345).find((p) => p.type === 'group')?.value ?? ''));
         if (!rows.length) throw new Error(t("expense-import.tarihi_ve_tutari_olan_islem_satiri"));
         if (rows.length > 500) throw new Error(t("expense-import.bir_seferde_en_fazla_500_islem"));
         await reviewStatement(rows, dlg);
@@ -115,7 +116,7 @@ async function reviewStatement(transactions: Transaction[], source: HTMLDialogEl
       const description = form.elements.namedItem(`description-${index}`) as HTMLInputElement;
       const amount = form.elements.namedItem(`amount-${index}`) as HTMLInputElement;
       const category = form.elements.namedItem(`category-${index}`) as HTMLSelectElement;
-      const parsed = Number(amount.value.trim().replace(',', '.'));
+      const parsed = parseMoney(amount.value) ?? NaN;
       return { index, row, box, description, amount, category, parsed };
     });
     const invalid = edits.find(({ description, parsed }) => !description.value.trim() || !Number.isFinite(parsed) || parsed < 0.01 || parsed > 9_999_999_999.99);

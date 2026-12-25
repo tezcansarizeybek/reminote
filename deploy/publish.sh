@@ -37,18 +37,22 @@ case "${1:-}" in
     ;;
   apps)
     # Android: web/android/app/build/outputs/apk/release/app-release.apk (npm run android:release)
-    # Windows: desktop/release/Reminote-Setup-<version>.exe (npm run dist:win)
+    # Windows: target/release/bundle/nsis/Reminote_<version>_x64-setup.exe (tauri build)
     version=$(node -p "require('$ROOT/web/package.json').version")
     mkdir "$TMP/files"
     apk="$ROOT/web/android/app/build/outputs/apk/release/app-release.apk"
-    exe="$ROOT/desktop/release/Reminote-Setup-$version.exe"
+    exe="$ROOT/target/release/bundle/nsis/Reminote_${version}_x64-setup.exe"
     if [ -f "$apk" ]; then
       cp "$apk" "$TMP/files/reminote-$version.apk"
       printf '{"version":"%s","url":"/downloads/reminote-%s.apk"}\n' "$version" "$version" > "$TMP/files/android.json"
+    else
+      echo "No Android build of $version; leaving it as it is" >&2
     fi
     if [ -f "$exe" ]; then
       cp "$exe" "$TMP/files/Reminote-Setup-$version.exe"
       printf '{"version":"%s","url":"/downloads/Reminote-Setup-%s.exe"}\n' "$version" "$version" > "$TMP/files/windows.json"
+    else
+      echo "No Windows build of $version; leaving it as it is" >&2
     fi
     [ -n "$(ls "$TMP/files")" ] || { echo "Nothing built for $version" >&2; exit 1; }
     tar -C "$TMP/files" -czf "$TMP/apps.tgz" .

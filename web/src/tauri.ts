@@ -54,8 +54,10 @@ function adapt(tauri: Shell): Desktop {
     return () => { void off.then((stop) => stop()); };
   };
   const go = (hash: string | null) => { if (hash?.startsWith('#/')) location.hash = hash; };
-  void tauri.event.listen<string>('navigate', ({ payload }) => go(payload))
-    .then(() => (kind === 'main' ? action<string | null>('ready').then(go) : undefined));
+  // Tauri hands every window's events to a plain listener, so the small windows must not have one.
+  if (kind === 'main') {
+    void tauri.event.listen<string>('navigate', ({ payload }) => go(payload)).then(() => action<string | null>('ready')).then(go);
+  }
   // The browser's own reload keys, which the web view leaves out.
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r')) {

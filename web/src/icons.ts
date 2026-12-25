@@ -25,6 +25,7 @@ import copy from 'lucide-static/icons/copy.svg?raw';
 import clipboard from 'lucide-static/icons/clipboard-copy.svg?raw';
 import check from 'lucide-static/icons/circle-check.svg?raw';
 import undo from 'lucide-static/icons/undo-2.svg?raw';
+import history from 'lucide-static/icons/history.svg?raw';
 import grip from 'lucide-static/icons/grip-vertical.svg?raw';
 import keyboard from 'lucide-static/icons/keyboard.svg?raw';
 import users from 'lucide-static/icons/users.svg?raw';
@@ -71,9 +72,13 @@ import layout from 'lucide-static/icons/layout-template.svg?raw';
 import flame from 'lucide-static/icons/flame.svg?raw';
 import code from 'lucide-static/icons/code.svg?raw';
 import cloud from 'lucide-static/icons/cloud.svg?raw';
+import comment from 'lucide-static/icons/message-square.svg?raw';
+import send from 'lucide-static/icons/send.svg?raw';
+import at from 'lucide-static/icons/at-sign.svg?raw';
 export const icons = Object.fromEntries(Object.entries({
+  comment, send, at,
   overview, camera, house, refrigerator, cart, book, wallet, plus, more, edit, trash, headphones, note, chevron, search, mic, ai, image, document, menu, close,
-  pin, pinOff, copy, clipboard, check, undo, grip, keyboard, users, lock, kanban, tree, todo,
+  pin, pinOff, copy, clipboard, check, undo, history, grip, keyboard, users, lock, kanban, tree, todo,
   calendar, bell, timer, user, flag, play, stop, repeat, palette, grid, settings, userPlus,
   folder, folderOpen, file, fileText, folderPlus, filePlus, save, columns, command, eye, refresh, external,
   select, back, moveTo,

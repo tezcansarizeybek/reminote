@@ -31,6 +31,13 @@ PRAGMA journal_mode = WAL;
       token TEXT PRIMARY KEY, uid TEXT NOT NULL, locale TEXT NOT NULL, updated TEXT NOT NULL
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS push_tokens_uid ON push_tokens (uid);
+    -- Earlier versions of notes, still sealed: `uid` wrote it, between `first` and `at` (ms).
+    CREATE TABLE IF NOT EXISTS history (
+      scope TEXT NOT NULL, id TEXT NOT NULL, ver INTEGER NOT NULL,
+      sealed TEXT NOT NULL, uid TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL,
+      PRIMARY KEY (scope, id, ver)
+    ) WITHOUT ROWID;
+    -- `uid` is the owner: an account, or "s:<space>" for what a shared space holds.
     CREATE TABLE IF NOT EXISTS attachments (
       uid TEXT NOT NULL, id TEXT NOT NULL, part TEXT NOT NULL, size INTEGER NOT NULL,
       PRIMARY KEY (uid, id, part)

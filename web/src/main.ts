@@ -2,7 +2,8 @@ import { enterView, installPullToRefresh, leaveView } from './feel';
 import { desktop, desktopWindow } from './desktop';
 import './files';
 import { openPalette, setCommands, type PickItem } from './palette';
-import { snapshot, type NoteDoc as SyncNote } from './sync';
+import { snapshot, watch, type NoteDoc as SyncNote } from './sync';
+import { myMentions } from './comments';
 import { installNativeShell, isNative, onAppLink } from './native';
 import { loadCore } from './core';
 import { startFreshness } from './freshness';
@@ -20,12 +21,13 @@ import { capture, openCreate, openQuickAdd } from './create';
 import { mountNotes, openNoteEditor } from './notes';
 import { openShoppingEditor } from './shopping';
 import { startWidgets, stopWidgets } from './widgets';
-import { clearAttachmentCache } from './attachments';
+import { clearAttachmentCache, shareAttachments } from './attachments';
 import './admin';
 import { isAdmin } from './ai';
 import { routes, type Route } from './routes';
 import { installShortcuts, showShortcuts } from './shortcuts';
 import './sharing';
+import './mentions';
 import './agenda';
 import './calendar';
 import './habits';
@@ -49,10 +51,11 @@ import {
   signInEmail,
   signInGoogle,
   signOut,
+  unsent,
   stopAllFeeds,
   unlockWithRecoveryKey,
 } from './sync';
-import { dialog, esc, toast } from './ui';
+import { dialog, esc, requestClose, toast } from './ui';
 
 const app = document.getElementById('app')!;
 let user: User | null = null;
@@ -147,6 +150,15 @@ function renderSignIn() {
   app.querySelector('#google')!.addEventListener('click', () => void busy(signInGoogle));
 }
 
+/** Signs out, asking first when records written here have not reached the server: they go with the device's copy. */
+async function leave() {
+  const waiting = await unsent().catch(() => 1);
+  if (waiting && !confirm(t('main.gonderilmemis_kayitlar', { p0: waiting }))) return;
+  await signOut();
+}
+
+window.addEventListener('reminote:refused', (e) => toast(t('sync.kayitlar_reddedildi', { p0: (e as CustomEvent<number>).detail })));
+
 function renderMessage(title: string, text: string, withSignOut = false) {
   app.innerHTML = `<div class="center"><div class="panel">
     <img class="logo" src="/icon.png" alt=""><h1>${esc(title)}</h1><p>${esc(text)}</p>
@@ -235,7 +247,20 @@ routes.notes = (host, ctx) => mountNotes(host, ctx.query, 'note');
 routes.tasks = (host, ctx) => mountNotes(host, ctx.query, 'todo');
 
 let stopFocusPill: (() => void) | null = null;
+let stopMentions: (() => void) | null = null;
 let trashPurged = false;
+
+/** Invitations and unseen mentions, counted in the account menu; a dot on its button says there are some. */
+function paintCounts() {
+  const paint = (id: string, n: number) => {
+    const count = document.getElementById(id);
+    if (count) count.textContent = String(n);
+    count?.classList.toggle('hidden', !n);
+    return n;
+  };
+  const waiting = paint('inviteCount', pendingInvitations().length) + paint('mentionCount', myMentions().filter((m) => !m.seen).length);
+  document.getElementById('menuBtn')?.classList.toggle('has-badge', waiting > 0);
+}
 
 function focusSearch() {
   const input = app.querySelector<HTMLInputElement>('#q');
@@ -265,6 +290,7 @@ function renderShell() {
         ${languagePicker()}
         ${isAdmin() ? `<a href="#/admin" class="menu-link">${t("main.yonetim")}</a>` : ''}
         <a href="#/sharing" class="menu-link" id="sharingLink">${t("sharing.ortak_alanlar")}<span class="badge-count hidden" id="inviteCount"></span></a>
+        <a href="#/mentions" class="menu-link" id="mentionsLink">${t('comments.bahsetmeler')}<span class="badge-count hidden" id="mentionCount"></span></a>
         ${notificationsAsk() ? `<button id="allowNotifications">${t('tasks.bildirimleri_ac')}</button>` : ''}
         <button id="showShortcuts">${t("shortcuts.kisayollar")} <kbd>?</kbd></button>
         <a href="#/trash" class="menu-link">${t('nav.cop_kutusu')}</a>
@@ -306,7 +332,7 @@ function renderShell() {
       (menuButton as HTMLElement).focus();
     }
   };
-  app.querySelector('#logout')!.addEventListener('click', () => void signOut());
+  app.querySelector('#logout')!.addEventListener('click', () => void leave());
   app.querySelector('#openBackup')!.addEventListener('click', () => {
     setMenu(false);
     void import('./backup').then((m) => m.openBackup());
@@ -315,8 +341,10 @@ function renderShell() {
   stopFocusPill = mountFocusPill(app.querySelector<HTMLElement>('#focusSlot')!);
   if (!trashPurged) {
     trashPurged = true;
-    purgeOldTrash();
+    // Once the shared spaces are open too.
+    setTimeout(purgeOldTrash, 15_000);
   }
+  shareAttachments();
   app.querySelector('#showShortcuts')!.addEventListener('click', () => {
     setMenu(false);
     showShortcuts();
@@ -345,7 +373,10 @@ function renderShell() {
       if (!desktop || desktop.kind === 'main') u.watchForUpdates();
     });
   }
-  app.querySelector('#sharingLink')!.addEventListener('click', () => setMenu(false));
+  app.querySelectorAll('#sharingLink, #mentionsLink').forEach((link) => link.addEventListener('click', () => setMenu(false)));
+  stopMentions?.();
+  stopMentions = watch('comments', paintCounts);
+  paintCounts();
   app.querySelector('#showKey')!.addEventListener('click', () => {
     const key = recoveryKey();
     if (key) prompt(t("main.kurtarma_anahtariniz_guvenli_bir_yerde_saklayin"), key);
@@ -375,6 +406,7 @@ function installCommands() {
     const items: PickItem[] = [
       ...navItems().map(([p, icon, label, group]) => ({ id: `go:${p}`, label, icon, group: group ?? t('palette.git'), run: go(p) })),
       { id: 'go:sharing', label: t('sharing.ortak_alanlar'), icon: icons.users, group: t('palette.git'), run: go('sharing') },
+      { id: 'go:mentions', label: t('comments.bahsetmeler'), icon: icons.at, group: t('palette.git'), run: go('mentions') },
       { id: 'new:note', label: t('shortcuts.yeni_not'), icon: icons.note, hint: 'N', group: t('admin.ekle'), run: () => void openNoteEditor(null, 'note') },
       { id: 'new:template', label: t('templates.sablondan_not'), icon: icons.layout, group: t('admin.ekle'), run: () => void import('./templates').then((m) => m.openTemplatePicker()) },
       { id: 'go:backup', label: t('trash.yedekleme'), icon: icons.save, group: t('palette.git'), run: () => void import('./backup').then((m) => m.openBackup()) },
@@ -521,7 +553,8 @@ function runLink(url: string) {
     return;
   }
   if (link.host !== 'create') return;
-  document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close());
+  document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(requestClose);
+  if (document.querySelector('dialog[open]')) return; // Unsaved text there, and it stays.
   const kind = link.pathname.replace(/^\//, '');
   if (kind === 'note' || kind === 'todo') void openNoteEditor(null, kind);
   else if (kind === 'item') {
@@ -554,7 +587,7 @@ function route() {
   const titled = primary ?? moreItems().find((item) => holds(item, path));
   const tabs = titled?.[3];
   const title = document.getElementById('topTitle');
-  if (title) title.textContent = titled ? titled[2] : path === 'sharing' ? t('sharing.ortak_alanlar') : path === 'admin' ? t('main.yonetim') : 'Reminote';
+  if (title) title.textContent = titled ? titled[2] : path === 'sharing' ? t('sharing.ortak_alanlar') : path === 'mentions' ? t('comments.bahsetmeler') : path === 'admin' ? t('main.yonetim') : 'Reminote';
   document.querySelector('header.top')?.classList.remove('searching');
   document.getElementById('navMore')?.classList.toggle('on', !primary && !!titled);
   document.querySelectorAll<HTMLAnchorElement>('.nav a').forEach((a) => {
@@ -615,12 +648,7 @@ startFreshness();
 const seenInvites = new Set<string>();
 onSpaces(() => {
   const invites = pendingInvitations();
-  const count = document.getElementById('inviteCount');
-  if (count) {
-    count.textContent = String(invites.length);
-    count.classList.toggle('hidden', !invites.length);
-    document.getElementById('menuBtn')?.classList.toggle('has-badge', invites.length > 0);
-  }
+  paintCounts();
   for (const s of invites) {
     if (seenInvites.has(s.id)) continue;
     seenInvites.add(s.id);

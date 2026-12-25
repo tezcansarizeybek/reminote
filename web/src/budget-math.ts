@@ -2,6 +2,7 @@
 // so it runs under plain node tests.
 
 import { budgetRank } from './core.ts';
+import { isDone, isScheduled, timesOf, type HabitPlan } from './streaks.ts';
 
 export type Entry = { id: string; amount: number; currency: string; category: string; spent_at: string; note?: string };
 export type BudgetLike = { id: string; category: string; amount: number; currency: string; updated_at?: string; _space?: unknown };
@@ -125,20 +126,28 @@ export const countBetween = (docs: Record<string, unknown>[], field: string, sta
   docs.filter((d) => within(d[field], start, end)).length;
 
 /**
- * Share of habit-days done from `start` through `today` (inclusive), counting each habit only
- * from the day it was created. Null when no habit-day is due yet.
+ * Share of the expected habit-days kept from `start` through `today` (inclusive), counting each habit
+ * only from the day it was created: its scheduled days, or its times a week in proportion to the days
+ * gone by. Null when nothing is due yet.
  */
 export function habitRate(habits: Record<string, unknown>[], start: Date, today: Date): number | null {
   let due = 0;
   let done = 0;
   for (const h of habits) {
-    const marks = h.done && typeof h.done === 'object' ? (h.done as Record<string, unknown>) : {};
+    const plan = { schedule: 'daily', times: 3, ...h, done: h.done && typeof h.done === 'object' ? h.done : {} } as HabitPlan;
+    let days = 0;
+    let kept = 0;
     const born = time(h.created_at);
     for (let day = start; day <= today; day = addDays(day, 1)) {
       if (Number.isFinite(born) && addDays(day, 1).getTime() <= born) continue;
-      due++;
-      if (Number(marks[dayKey(day)]) > 0) done++;
+      const key = dayKey(day);
+      if (plan.schedule !== 'weekly' && !isScheduled(plan, key)) continue;
+      days++;
+      if (isDone(plan, key)) kept++;
     }
+    const expected = plan.schedule === 'weekly' ? (timesOf(plan) * days) / 7 : days;
+    due += expected;
+    done += Math.min(kept, expected);
   }
   return due ? Math.round((done / due) * 100) : null;
 }

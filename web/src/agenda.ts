@@ -2,6 +2,7 @@
 // cards (and those on my private boards) and milestones — so the day can be
 // planned in one place.
 
+import { isAllDay, isNoon } from './due';
 import { icons } from './icons';
 import { completeTodo, openNoteEditor } from './notes';
 import { editCard, withDone, type Plan } from './planning';
@@ -20,6 +21,8 @@ export type AgendaItem = {
   kind: 'todo' | 'card' | 'milestone';
   title: string;
   due: string | null;
+  /** Due on the day, not at a time of it. */
+  wholeDay: boolean;
   done: boolean;
   where: string;
   extra: string;
@@ -32,13 +35,14 @@ type Item = AgendaItem;
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-function group(due: string | null, now: Date) {
+function group({ due, done, wholeDay }: Item, now: Date) {
+  if (done) return 'done';
   if (!due) return 'undated';
   const d = new Date(due);
   const today = startOfDay(now).getTime();
   const day = startOfDay(d).getTime();
   if (d < now && day < today) return 'late';
-  if (day === today) return d < now ? 'late' : 'today';
+  if (day === today) return d < now && !wholeDay ? 'late' : 'today';
   if (day === today + 86400000) return 'tomorrow';
   if (day < today + 7 * 86400000) return 'week';
   return 'later';
@@ -62,6 +66,7 @@ const GROUPS: [string, () => string][] = [
   ['week', () => t('tasks.bu_hafta')],
   ['later', () => t('tasks.daha_sonra')],
   ['undated', () => t('tasks.tarihsiz')],
+  ['done', () => t('notes.tamamlanan')],
 ];
 
 const timeOf = (iso: string, kind: string) => {
@@ -84,7 +89,7 @@ export function agendaItems(notes: NoteDoc[], plans: Plan[], showDone: boolean):
     const f = folderOf(n);
     out.push({
       id: n.id, kind: 'todo', sort: f === BIRTHDAYS ? 'occasions' : f === CALENDAR ? 'calendar' : 'todos',
-      title: n.title || t('notes.gorev'), due: n.due_at, done: n.is_done,
+      title: n.title || t('notes.gorev'), due: n.due_at, wholeDay: isAllDay(n), done: n.is_done,
       where: f ? folderName(f) : t('notes.gorev'), extra: repeatChip(n.repeat), rank: 2, estimate: 0, repeat: String(n.repeat ?? 'none'),
     });
   }
@@ -94,13 +99,13 @@ export function agendaItems(notes: NoteDoc[], plans: Plan[], showDone: boolean):
     if (!board) continue;
     if (p.type === 'milestone') {
       if (!p.due_at) continue;
-      out.push({ id: p.id, kind: 'milestone', sort: 'plans', title: p.title, due: p.due_at, done: !!p.done, where: board.title, extra: `<span class="pill">${icons.flag}${esc(t('planning.kilometre_tasi'))}</span>`, rank: 1, estimate: 0, repeat: 'none' });
+      out.push({ id: p.id, kind: 'milestone', sort: 'plans', title: p.title, due: p.due_at, wholeDay: isNoon(p.due_at), done: !!p.done, where: board.title, extra: `<span class="pill">${icons.flag}${esc(t('planning.kilometre_tasi'))}</span>`, rank: 1, estimate: 0, repeat: 'none' });
       continue;
     }
     const mine = assigneesOf(p).length ? isAssigned(p, me) : !board._space;
     if (!mine) continue;
     out.push({
-      id: p.id, kind: 'card', sort: 'plans', title: p.title, due: p.due_at ?? null, done: !!p.done, where: board.title,
+      id: p.id, kind: 'card', sort: 'plans', title: p.title, due: p.due_at ?? null, wholeDay: !!p.due_at && isNoon(p.due_at), done: !!p.done, where: board.title,
       extra: `${priorityChip(p.priority)}${timeChip(p.estimate_min, p.spent_min, p.timer_started)}${avatars(assigneesOf(p))}`,
       rank: priorityRank(p.priority), estimate: p.done ? 0 : p.estimate_min ?? 0, repeat: 'none',
     });
@@ -145,7 +150,7 @@ routes.agenda = (host, ctx) => {
     const all = show === 'all' ? every : every.filter((i) => i.sort === show);
     const byGroup = new Map<string, Item[]>();
     for (const i of all) {
-      const g = group(i.due, now);
+      const g = group(i, now);
       byGroup.set(g, [...(byGroup.get(g) ?? []), i]);
     }
     const todayLoad = [...(byGroup.get('today') ?? []), ...(byGroup.get('late') ?? [])].reduce((s, i) => s + i.estimate, 0);

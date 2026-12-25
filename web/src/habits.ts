@@ -444,14 +444,17 @@ export function mountHabitStrip(host: HTMLElement): () => void {
   };
 }
 
-/** Reminders for today's habits that are due and not done yet, at their reminder time. */
+/** Reminder times of habits due and not done, for today and the week after: the phone rings with the app closed. */
 export function habitReminders(): { id: string; title: string; at: Date }[] {
   const now = new Date();
-  const today = dayKey(now);
+  const days = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
   return snapshot('habits').map(asHabit)
-    .filter((h) => !h.archived && h.remind_at && /^\d{2}:\d{2}$/.test(h.remind_at) && isDueOn(h, today) && !isDone(h, today))
-    .map((h) => {
+    .filter((h) => !h.archived && h.remind_at && /^\d{2}:\d{2}$/.test(h.remind_at))
+    .flatMap((h) => {
       const [hh, mm] = h.remind_at!.split(':').map(Number);
-      return { id: `habit:${h.id}:${today}`, title: `${h.emoji ? `${h.emoji} ` : ''}${h.name}`, at: new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm) };
+      const title = `${h.emoji ? `${h.emoji} ` : ''}${h.name}`;
+      return days.filter((d) => isDueOn(h, dayKey(d)) && !isDone(h, dayKey(d))).map((d) => ({
+        id: `habit:${h.id}:${dayKey(d)}`, title, at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm),
+      }));
     });
 }

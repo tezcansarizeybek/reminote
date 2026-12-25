@@ -25,12 +25,13 @@ export async function addToShopping(input: { name: string; quantity: number | nu
   name = name.trim();
   if (!name) return;
   const space = input.space === undefined ? defaultSpace('shopping') : input.space;
-  const same = snapshot<ShoppingItem>('shopping').find(
-    (s) => !s.checked && foodKey(s.name) === foodKey(name) && (s._space ?? null) === space,
-  );
-  if (same) {
-    const combined = combineAmounts(same.quantity, same.unit, quantity, unit) ?? { quantity: same.quantity, unit: same.unit };
-    return save('shopping', { ...same, ...combined });
+  for (const same of snapshot<ShoppingItem>('shopping')) {
+    if (same.checked || foodKey(same.name) !== foodKey(name) || (same._space ?? null) !== space) continue;
+    const combined = combineAmounts(same.quantity, same.unit, quantity, unit)
+      // An amount on one side only is the one to keep.
+      ?? (quantity == null ? { quantity: same.quantity, unit: same.unit } : same.quantity == null ? { quantity, unit } : null);
+    if (combined) return save('shopping', { ...same, ...combined });
+    // "2 kg" and "3 pcs" cannot be added up: they stay two items.
   }
   return save('shopping', draft<ShoppingItem>('shopping', {
       name,
@@ -53,7 +54,7 @@ export function openShoppingEditor() {
       const textarea = form.elements.namedItem('products') as HTMLTextAreaElement;
       const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       const status = form.querySelector<HTMLElement>('[role=status]')!;
-      const products = val(form, 'products').split(/[\n;]|,(?!\d)/).map((product) => product.trim()).filter(Boolean);
+      const products = val(form, 'products').split(/[\n;]|(?<!\d),|,(?!\d)/).map((product) => product.trim()).filter(Boolean);
       if (submit.disabled || !products.length) return false;
       submit.disabled = true;
       textarea.readOnly = true;

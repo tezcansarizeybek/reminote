@@ -10,7 +10,7 @@ import { esc } from './ui';
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 export type Difficulty = 1 | 2 | 3;
 import type { Repeat } from './recurrence';
-export { nextOccurrence, type Repeat } from './recurrence';
+export { nextOccurrence, repeatDay, type Repeat } from './recurrence';
 /** Minutes before the due time to remind; null means no reminder. */
 export type Remind = number | null;
 

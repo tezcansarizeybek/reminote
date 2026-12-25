@@ -1,14 +1,14 @@
 // Read-only rendering of a note's Markdown for cards and lists.
 
-import { Marked } from 'marked';
 import { renderAttachment } from './attachments';
+import { renderMarkdown } from './markdown';
 
-const marked = new Marked({ gfm: true, breaks: true });
+export { toggleTask } from './checklist';
 
 /** Markdown to HTML with raw HTML disabled; attachments become placeholders filled by hydrate(). */
 export function markdownHtml(source: string): string {
   let task = 0;
-  return (marked.parse(source.replace(/</g, '&lt;'), { async: false }) as string)
+  return renderMarkdown(source)
     .replace(/<input (checked="" )?disabled="" type="checkbox">/g, (_m, checked) =>
       `<input type="checkbox" data-task="${task++}" ${checked ? 'checked' : ''}>`,
     )
@@ -25,14 +25,6 @@ export function hydrate(root: HTMLElement) {
     delete el.dataset.src;
     renderAttachment(el, src, el.dataset.alt ?? '', el.dataset.title || null);
   });
-}
-
-/** Flips the n-th checklist item of the Markdown source. */
-export function toggleTask(source: string, index: number, checked: boolean): string {
-  let i = 0;
-  return source.replace(/^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/gm, (m, a, _v, b) =>
-    i++ === index ? `${a}${checked ? 'x' : ' '}${b}` : m,
-  );
 }
 
 /** Plain text of the Markdown, for search and auto titles. */

@@ -144,10 +144,13 @@ function spaceCard(s: Space) {
 }
 
 routes.sharing = (host) => {
-  const render = () => {
+  let shown = '';
+  // The server is asked every few seconds: only a real change draws the page again, and the
+  // new space being filled in is kept.
+  const render = (force = false) => {
     const invites = pendingInvitations();
     const list = spaces();
-    host.innerHTML = `
+    const html = `
       <div class="page-head"><h2 class="module-heading">${icons.users} ${t('sharing.ortak_alanlar')}</h2></div>
       <p class="muted sharing-intro">${t('sharing.aciklama')}</p>
       ${invites.length ? `<section class="card invitations"><h3>${t('sharing.davetler')}</h3>${invites
@@ -166,6 +169,11 @@ routes.sharing = (host) => {
         ${moduleChecks({ notes: true, fridge: true, shopping: true, expenses: true, plans: false })}
         <button class="btn primary">${t('sharing.olustur')}</button>
       </form>`;
+    if (html === shown && !force) return;
+    const fields = () => [...host.querySelectorAll<HTMLInputElement>('#newSpace input')];
+    const before = new Map(fields().map((i) => [i.name, { value: i.value, checked: i.checked }]));
+    host.innerHTML = shown = html;
+    for (const i of fields()) Object.assign(i, before.get(i.name));
   };
 
   const find = (el: Element) => spaces().find((s) => s.id === el.closest<HTMLElement>('[data-space]')?.dataset.space);
@@ -207,7 +215,8 @@ routes.sharing = (host) => {
     if (!input.name.startsWith('m_')) return;
     const space = find(input);
     const card = input.closest<HTMLElement>('[data-space]');
-    if (space && card) void background(setModules(space, readModules(card)));
+    // Drawn again even when it failed, so the tick shows what is really shared.
+    if (space && card) void background(setModules(space, readModules(card))).finally(() => render(true));
   });
 
   host.addEventListener('submit', (e) => {
@@ -219,6 +228,7 @@ routes.sharing = (host) => {
       void background(
         createSpace(name, readModules(form)).then(() => {
           toast(t('sharing.alan_olusturuldu'));
+          form.reset();
           (document.activeElement as HTMLElement | null)?.blur();
           render();
         }),
@@ -231,6 +241,7 @@ routes.sharing = (host) => {
       void invite(space, email)
         .then(() => {
           toast(t('sharing.davet_gonderildi', { p0: email.trim() }));
+          form.reset();
           (document.activeElement as HTMLElement | null)?.blur();
           render();
         })

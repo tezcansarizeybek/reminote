@@ -57,8 +57,12 @@ async fn run() -> Result<()> {
     let push = env::var("FCM_CREDENTIALS")
         .ok()
         .filter(|s| !s.is_empty())
-        .map(Sender::load)
-        .transpose()?;
+        .and_then(|path| {
+            // Notifications are optional: the API runs without them.
+            Sender::load(path)
+                .inspect_err(|e| eprintln!("Push notifications are off: {e}"))
+                .ok()
+        });
     let listener = tokio::net::TcpListener::bind(format!("{host}:{port}")).await?;
     let app = Api::router(&data, Verifier::new(project, emulator), push)?;
     println!("Reminote Rust API {}", listener.local_addr()?);

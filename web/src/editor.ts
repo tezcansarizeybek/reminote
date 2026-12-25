@@ -7,6 +7,8 @@ import { TableKit } from '@tiptap/extension-table';
 import Image from '@tiptap/extension-image';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
+import { Fragment, type Node } from '@tiptap/pm/model';
+import { commonPairs } from './note-merge';
 import { icons } from './icons';
 import { MAX_AUDIO_SECONDS, MAX_ATTACHMENT_BYTES, renderAttachment, prepareImage, uploadAttachment } from './attachments';
 
@@ -65,9 +67,56 @@ function audioMime(file: string): string {
   return types[extension] ?? 'application/octet-stream';
 }
 
-export type NoteEditor = { editor: Editor; markdown: () => string; destroy: () => void; isBusy: () => boolean };
+export type NoteEditor = {
+  editor: Editor;
+  markdown: () => string;
+  /** Turns the text from `from` (what it says now) into `to`, touching only what differs: the caret and undo stay. */
+  patch: (from: string, to: string) => void;
+  destroy: () => void;
+  isBusy: () => boolean;
+};
 
-export function createEditor(mount: HTMLElement, markdown: string, onChange?: () => void): NoteEditor {
+const blocksOf = (doc: Node) => Array.from({ length: doc.childCount }, (_, i) => doc.child(i));
+const isBlank = (node: Node) => node.type.name === 'paragraph' && !node.content.size;
+
+function patchEditor(editor: Editor, from: string, to: string) {
+  const read = (markdown: string) => blocksOf(editor.schema.nodeFromJSON(editor.markdown!.parse(markdown))).filter((b) => !isBlank(b));
+  const text = (blocks: Node[]) => blocks.map((b) => JSON.stringify(b.toJSON()));
+  const { tr } = editor.state;
+  const [was, will] = [read(from), read(to)];
+  // Empty paragraphs (the one just started, say) are not in the text and keep their place.
+  const inDoc = blocksOf(tr.doc).flatMap((b, i) => (isBlank(b) ? [] : [i]));
+  if (inDoc.length !== was.length) throw new Error('the document differs from its text');
+  const pairs = [...commonPairs(text(was), text(will)), [was.length, will.length]];
+  const changes: { a: [number, number]; b: [number, number] }[] = [];
+  let a = 0;
+  let b = 0;
+  for (const [x, y] of pairs) {
+    if (x > a || y > b) changes.push({ a: [a, x], b: [b, y] });
+    a = x + 1;
+    b = y + 1;
+  }
+  // From the end, so that earlier positions still hold.
+  for (const change of changes.reverse()) {
+    const [first, end] = change.a;
+    const at = first < inDoc.length ? inDoc[first] : inDoc.length ? inDoc[inDoc.length - 1] + 1 : 0;
+    const until = end > first ? inDoc[end - 1] + 1 : at;
+    const blocks = blocksOf(tr.doc);
+    blocks.splice(at, until - at, ...will.slice(...change.b));
+    if (!blocks.length) blocks.push(editor.schema.nodes.paragraph.create());
+    const target = tr.doc.copy(Fragment.from(blocks));
+    const start = tr.doc.content.findDiffStart(target.content);
+    const ends = tr.doc.content.findDiffEnd(target.content);
+    if (start === null || !ends) continue;
+    // Repeated letters can make the two searches overlap.
+    const overlap = Math.max(0, start - Math.min(ends.a, ends.b));
+    tr.replace(start, ends.a + overlap, target.slice(start, ends.b + overlap));
+  }
+  if (tr.docChanged) editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
+}
+
+/** `space` tells where the note is, so that what is added to it goes there. */
+export function createEditor(mount: HTMLElement, markdown: string, { onChange, space }: { onChange?: () => void; space?: () => string | null } = {}): NoteEditor {
   mount.classList.add('rich');
   const toolbar = document.createElement('div');
   toolbar.className = 'rich-toolbar';
@@ -186,7 +235,7 @@ export function createEditor(mount: HTMLElement, markdown: string, onChange?: ()
         const blob = audio && !file.type.startsWith('audio/')
           ? file.slice(0, file.size, audioMime(file.name))
           : audio ? file : await prepareImage(file);
-        const id = await uploadAttachment(blob, { name: file.name });
+        const id = await uploadAttachment(blob, { name: file.name, space: space?.() });
         if (!destroyed) insertAttachment(id, file.name.replace(/\.[^.]+$/, '').replace(/[\r\n\[\]]/g, ' '), audio);
       }
     });
@@ -261,7 +310,7 @@ export function createEditor(mount: HTMLElement, markdown: string, onChange?: ()
         const durationMs = Date.now() - started;
         const blob = new Blob(parts, { type: rec.mimeType.split(';')[0] });
         void busy(t("editor.ses_yukleniyor"), async () => {
-          const id = await uploadAttachment(blob, { name: t("editor.ses_kaydi"), durationMs });
+          const id = await uploadAttachment(blob, { name: t("editor.ses_kaydi"), durationMs, space: space?.() });
           if (!destroyed) insertAttachment(id, t("editor.ses_kaydi"), true);
         });
       };
@@ -311,6 +360,14 @@ export function createEditor(mount: HTMLElement, markdown: string, onChange?: ()
   return {
     editor,
     markdown: () => editor.getMarkdown().replace(/\n{3,}/g, '\n\n').trim(),
+    patch: (from, to) => {
+      try {
+        patchEditor(editor, from, to);
+      } catch (e) {
+        console.warn('Replacing the whole text', e);
+        editor.commands.setContent(to, { contentType: 'markdown', emitUpdate: false });
+      }
+    },
     isBusy,
     destroy: () => {
       destroyed = true;
