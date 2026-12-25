@@ -237,4 +237,4 @@ Apache License
 
 FFmpeg (https://ffmpeg.org), GNU GPL 3 or later, is not part of Reminote. With the user's consent the desktop app
 downloads it unchanged from its builders: https://www.gyan.dev/ffmpeg/builds/ for Windows and
-https://www.osxexperts.net/ for macOS. Sources: https://github.com/FFmpeg/FFmpeg
+https://github.com/eugeneware/ffmpeg-static for macOS. Sources: https://github.com/FFmpeg/FFmpeg

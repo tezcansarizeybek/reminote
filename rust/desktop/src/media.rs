@@ -32,15 +32,15 @@ const PACKAGES: &[Package] = if cfg!(windows) {
 } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
     &[
         Package {
-            url: "https://www.osxexperts.net/ffmpeg91arm.zip",
-            sha256: "f3cc9de031a39020b7285a62667b951949a0377483b7cbf708c7126234fda34f",
-            size: 25_000_000,
+            url: "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64.gz",
+            sha256: "8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa",
+            size: 19_246_198,
             files: &["ffmpeg"],
         },
         Package {
-            url: "https://www.osxexperts.net/ffprobe91arm.zip",
-            sha256: "a663dbfafcd144f441834bc4af50077ccb969b635775612e5eddb6574f2caed0",
-            size: 25_000_000,
+            url: "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-darwin-arm64.gz",
+            sha256: "d986a8ec7b030899fe66a8a288ed809a3543338705a3ce178cfb85869c5d80be",
+            size: 19_207_077,
             files: &["ffprobe"],
         },
     ]
@@ -166,13 +166,20 @@ pub async fn install(own: &Path, work: &Work, progress: impl Fn(f64)) -> Result<
         }
         let out = stage.path().join(format!("{i}"));
         std::fs::create_dir(&out).map_err(err)?;
-        let ok = command(&tar())
-            .arg("-xf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(&out)
-            .status()
-            .map_err(err)?;
+        let ok = if p.url.ends_with(".gz") {
+            // The program alone, packed.
+            let packed = out.join(format!("{}.gz", p.files[0]));
+            std::fs::rename(&archive, &packed).map_err(err)?;
+            command(Path::new("/usr/bin/gunzip")).arg(&packed).status()
+        } else {
+            command(&tar())
+                .arg("-xf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&out)
+                .status()
+        }
+        .map_err(err)?;
         if !ok.success() {
             return Err("download: archive".into());
         }
@@ -583,7 +590,7 @@ fn arguments(job: &Job, i: &Info, ext: &str) -> Result<(Vec<String>, f64)> {
                 &mut a,
                 &[
                     "-filter_complex",
-                    "[0:v:0]fps=15,scale=w='min(720,iw)':h=-1:reset_sar=1,split[p][q];[p]palettegen=stats_mode=diff[c];[q][c]paletteuse=dither=sierra2_4a",
+                    "[0:v:0]fps=15,scale=iw*sar:ih,setsar=1,scale='min(720,iw)':-1,split[p][q];[p]palettegen=stats_mode=diff[c];[q][c]paletteuse=dither=sierra2_4a",
                     "-an",
                     "-loop",
                     "0",
@@ -1236,7 +1243,7 @@ impl Engine<'_> {
         for (k, i) in infos.iter().enumerate() {
             if film {
                 graph += &format!(
-                    "[{k}:v:0]scale={w}:{h}:force_original_aspect_ratio=decrease:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{k}];"
+                    "[{k}:v:0]scale=iw*sar:ih,setsar=1,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{k}];"
                 );
                 chain += &format!("[v{k}]");
             }
@@ -1310,7 +1317,7 @@ impl Engine<'_> {
                     "-update",
                     "1",
                     "-vf",
-                    "scale='min(1920,iw)':-1:reset_sar=1",
+                    "scale=iw*sar:ih,setsar=1,scale='min(1920,iw)':-1",
                     "-q:v",
                     "3",
                 ]
