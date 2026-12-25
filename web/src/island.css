@@ -1,0 +1,53 @@
+/* Only the wheel, the card or the tools show; the window around them is transparent. */
+html.desktop-island, html.desktop-island body { height: 100%; overflow: hidden; background: transparent; }
+#island { height: 100%; display: grid; place-items: center; }
+#island .file-wheel { width: min(440px, 96vw, 96vh); filter: drop-shadow(0 4px 8px rgb(0 0 0 / .3)); animation: island-in .13s ease-out; }
+#island .file-wheel text { font-size: 10.5px; }
+#island .file-wheel.few text { font-size: 12px; }
+#island .file-wheel .wheel-name { font-size: 13.5px; }
+#island .file-wheel .wheel-files { font-size: 9px; font-weight: 500; opacity: .75; }
+@keyframes island-in { from { opacity: 0; transform: scale(.92); } }
+@media (prefers-reduced-motion: reduce) { #island .file-wheel { animation: none; } }
+
+.island-card, .island-tools { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 4px 12px rgb(0 0 0 / .3); }
+.island-card { width: calc(100vw - 28px); padding: 16px 18px; display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center; }
+.island-card > div { min-width: 0; }
+.island-card strong, .island-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.island-card small { color: var(--muted); }
+.island-card.failed small { white-space: normal; }
+.island-card nav { display: flex; gap: 6px; }
+.island-card progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: var(--brand); }
+
+.island-tools { width: calc(100vw - 28px); height: calc(100vh - 28px); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.island-tools > header { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
+.island-tools > header div { flex: 1; min-width: 0; }
+.island-tools > header small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.island-tools > header button { cursor: pointer; }
+.island-body { display: grid; grid-template-columns: minmax(0, 1fr) 250px; min-height: 0; }
+.island-stage { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 18px; background: var(--bg); overflow: auto; }
+.island-stage video { max-width: 100%; max-height: 52vh; border-radius: 10px; }
+.island-stage audio { width: 100%; }
+.island-stage textarea { width: 100%; height: 100%; resize: none; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.island-side { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-left: 1px solid var(--line); overflow: auto; }
+.island-side p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.island-side label { display: grid; gap: 5px; font-size: .88rem; color: var(--muted); }
+.island-side input { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.island-side .spacer { flex: 1; }
+.island-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.island-choices button { padding: 7px 11px; }
+.island-choices .on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.island-picture { position: relative; line-height: 0; touch-action: none; cursor: crosshair; }
+.island-picture canvas { max-width: 100%; max-height: calc(100vh - 140px); }
+.island-picture i { position: absolute; border: 2px solid #fff; outline: 1px solid rgb(0 0 0 / .6); pointer-events: none; }
+.island-picture.redact i { background: #000; }
+.island-picture.crop { overflow: hidden; }
+.island-picture.crop i { box-shadow: 0 0 0 9999px rgb(0 0 0 / .5); }
+.island-trim { width: 100%; display: grid; gap: 14px; justify-items: center; }
+.island-range { width: 100%; display: grid; gap: 4px; }
+.island-range input { width: 100%; accent-color: var(--brand); }
+.island-pages { width: 100%; align-self: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.island-pages button { position: relative; padding: 6px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); }
+.island-pages button canvas { width: 100%; display: block; }
+.island-pages button.on { border-color: var(--brand); }
+.island-pages button:not(.on) canvas { opacity: .4; }
+.island-pages b { position: absolute; top: 4px; left: 4px; min-width: 24px; padding: 2px 6px; border-radius: 8px; background: var(--brand); color: var(--surface); }

@@ -3758,6 +3758,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "percent-encoding",
  "reqwest 0.12.28",
  "rfd",
  "serde",
@@ -3775,6 +3776,8 @@ dependencies = [
  "tempfile",
  "trash",
  "url",
+ "windows-sys 0.61.2",
+ "x11rb",
  "xcap",
 ]
 

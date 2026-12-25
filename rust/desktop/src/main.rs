@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod files;
 mod google;
+mod island;
 mod settings;
 mod tools;
 
@@ -116,6 +117,7 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     let (width, height, path) = match kind {
         "quick" => (620., 640., "index.html?window=quick#/"),
         "today" => (340., 480., "index.html?window=today#/agenda"),
+        "island" => (340., 340., "desktop-island.html"),
         _ => (1280., 840., "index.html#/"),
     };
     let a = app.clone();
@@ -129,8 +131,25 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     };
     #[cfg(windows)]
     let builder = builder.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
-    let pinned =
-        kind != "main" && (kind == "quick" || app.state::<settings::Store>().get().today_pinned);
+    let pinned = matches!(kind, "quick" | "island")
+        || kind == "today" && app.state::<settings::Store>().get().today_pinned;
+    // Opening the island must not take the focus from the program the file comes from.
+    let builder = if kind == "island" {
+        builder
+            .transparent(true)
+            .shadow(false)
+            .focusable(false)
+            .focused(false)
+            .visible_on_all_workspaces(true)
+    } else {
+        builder
+    };
+    // Dragging inside pages needs the web view's own drag and drop; the island wants the paths.
+    let builder = if kind == "island" {
+        builder
+    } else {
+        builder.disable_drag_drop_handler()
+    };
     let w = builder
         .title("Reminote")
         .inner_size(width, height)
@@ -140,8 +159,6 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
         .decorations(kind == "main")
         .skip_taskbar(kind != "main")
         .always_on_top(pinned)
-        // Dragging inside pages needs the web view's own drag and drop.
-        .disable_drag_drop_handler()
         .zoom_hotkeys_enabled(true)
         // Reminders keep their timing while the window is hidden in the tray.
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
@@ -254,6 +271,11 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             }
         }
         "external" => external(app, arg.as_str().unwrap_or(""))?,
+        "island" if window.label() == "island" => {
+            return island::action(&window, &arg);
+        }
+        #[cfg(all(feature = "smoke-test", debug_assertions))]
+        "island" => island::smoke(app, &arg).map_err(err)?,
         _ => return Err("Unknown action".into()),
     }
     Ok(Value::Null)
@@ -325,6 +347,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         store.set(|s| s.autostart_set = true);
     }
     let today_open = store.get().today_open;
+    let island_on = store.get().island;
     app.manage(store);
     let labels = if turkish() {
         [
@@ -333,6 +356,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             "Dosya araçları",
             "Hızlı not",
             "Bugün penceresi",
+            "Dosya Adası",
             "Oturum açılınca başlat",
             "Çıkış",
         ]
@@ -343,6 +367,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             "File tools",
             "Quick note",
             "Today window",
+            "File Island",
             "Start at login",
             "Quit",
         ]
@@ -351,11 +376,13 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     let check = CheckMenuItem::with_id(
         app,
         "auto",
-        labels[5],
+        labels[6],
         true,
         auto.is_enabled().unwrap_or(false),
         None::<&str>,
     )?;
+    let island_item =
+        CheckMenuItem::with_id(app, "island", labels[5], true, island_on, None::<&str>)?;
     let menu = MenuBuilder::new(app)
         .text("show", labels[0])
         .item(&MenuItem::with_id(
@@ -375,9 +402,10 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         )?)
         .item(&today)
         .separator()
+        .item(&island_item)
         .item(&check)
         .separator()
-        .text("quit", labels[6])
+        .text("quit", labels[7])
         .build()?;
     app.manage(TodayItem(today));
     TrayIconBuilder::with_id("main")
@@ -402,6 +430,10 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         })
         .on_menu_event(move |app, e| match e.id().as_ref() {
             "quit" => app.exit(0),
+            "island" => {
+                let on = island_item.is_checked().unwrap_or(true);
+                app.state::<settings::Store>().set(|s| s.island = on);
+            }
             "auto" => {
                 let a = app.autolaunch();
                 let _ = if check.is_checked().unwrap_or(false) {
@@ -433,6 +465,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     if !std::env::args().any(|s| s == "--hidden") {
         main.show()?;
     }
+    island::start(handle);
     if today_open {
         show(handle, "today", &json!(true))?;
     }
@@ -455,7 +488,7 @@ fn main() {
         }))
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&["quick"])
+                .with_denylist(&["quick", "island"])
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
@@ -483,17 +516,32 @@ fn main() {
             tools::stats,
             tools::clips,
             tools::screen,
-            google::google
+            google::google,
+            island::island_read,
+            island::island_save,
+            island::island_picture
         ])
         .setup(setup)
+        .on_webview_event(|view, event| {
+            if let tauri::WebviewEvent::DragDrop(event) = event
+                && view.label() == "island"
+            {
+                island::dragged(view.app_handle(), event)
+            }
+        })
         .on_window_event(|win, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 if win.label() == "today" {
                     let _ = show(win.app_handle(), "today", &json!(false));
+                } else if win.label() == "island" {
+                    island::closed(win.app_handle());
                 } else {
                     let _ = win.hide();
                 }
+            }
+            WindowEvent::DragDrop(event) if win.label() == "island" => {
+                island::dragged(win.app_handle(), event)
             }
             WindowEvent::Focused(false) if win.label() == "quick" => {
                 let _ = win.hide();

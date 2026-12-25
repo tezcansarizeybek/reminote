@@ -5,7 +5,7 @@ export type FileEntry = { name: string; path: string; dir: boolean };
 export type FileRead = { text?: string; bom?: boolean; eol?: '\n' | '\r\n'; encoding?: string; mtime?: number; size?: number; binary?: boolean; tooBig?: boolean };
 
 export type Desktop = {
-  kind: 'main' | 'quick' | 'today';
+  kind: 'main' | 'quick' | 'today' | 'island';
   show(hash?: string): Promise<void>;
   stats?(): Promise<{ cpu: number; available: number; total: number; diskFree: number; disk: number }>;
   screenImage?(): Promise<string>;
@@ -23,6 +23,19 @@ export type Desktop = {
   /** The focus timer's countdown for the tray, or null when it is idle (missing in older desktop builds). */
   setFocusStatus?(text: string | null): Promise<void>;
   onQuick(cb: () => void): () => void;
+  /** Only in the window that opens over files dragged outside the app: the shortcut held, as bits (0: none). */
+  island?: {
+    keys(): Promise<number>;
+    onKeys(cb: (keys: number) => void): void;
+    onDrag(cb: (drag: { files?: { name: string; dir: boolean; size: number }[]; at?: [number, number]; drop?: true; leave?: true }) => void): void;
+    onClosed(cb: () => void): void;
+    tell(op: 'take' | 'card' | 'tools' | 'done' | 'close' | 'reveal' | 'paths' | 'text' | 'files', text?: string): Promise<void>;
+    /** The contents of dropped file `n`. */
+    read(n: number): Promise<ArrayBuffer>;
+    /** Saves a result next to dropped file `n` and returns its path. */
+    save(n: number, name: string, contents: Blob): Promise<string>;
+    copyPicture(image: ImageData): Promise<void>;
+  };
   pendingFiles(): Promise<string[]>;
   onOpenFiles(cb: (list: string[]) => void): () => void;
   files: {

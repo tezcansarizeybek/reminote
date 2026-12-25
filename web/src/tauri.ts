@@ -2,7 +2,7 @@
 import type { Desktop } from './desktop';
 
 type Shell = {
-  core: { invoke<T>(name: string, args?: Record<string, unknown>): Promise<T> };
+  core: { invoke<T>(name: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }): Promise<T> };
   event: { listen<T>(event: string, handler: (event: {payload: T}) => void): Promise<() => void> };
   window: { getCurrentWindow(): { label: string; startDragging(): Promise<void> } };
 };
@@ -66,7 +66,7 @@ function adapt(tauri: Shell): Desktop {
     }
   });
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar') && !e.target.closest('button')) {
+    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header') && !e.target.closest('button')) {
       void current.startDragging();
     }
   });
@@ -78,6 +78,14 @@ function adapt(tauri: Shell): Desktop {
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
     keys: () => action('keys'), version: () => action('version'), openExternal: (url) => action('external', url),
     setFocusStatus: (text) => action('focus', text), onQuick: (cb) => on('quick-note', cb),
+    ...(kind !== 'island' ? {} : { island: {
+      keys: () => action<number>('island', { op: 'state' }), tell: (op: string, text?: string) => action<void>('island', { op, text }),
+      read: (n: number) => invoke<ArrayBuffer>('island_read', { n }),
+      save: async (n: number, name: string, contents: Blob) => invoke<string>('island_save', new Uint8Array(await contents.arrayBuffer()), { headers: { file: String(n), name: encodeURIComponent(name) } }),
+      copyPicture: (image: ImageData) => invoke<void>('island_picture', new Uint8Array(image.data.buffer), { headers: { width: String(image.width), height: String(image.height) } }),
+      onDrag: (cb: (drag: { at?: [number, number] }) => void) => void on('island-drag', cb),
+      onKeys: (cb: (keys: number) => void) => void on('island-keys', cb), onClosed: (cb: () => void) => void on('island-closed', cb),
+    } }),
     pendingFiles: () => file('pending'), onOpenFiles: (cb) => on('open-files', cb),
     files: {
       roots: () => file('roots'), openFolder: () => file('folder'), openFiles: () => file('open'),

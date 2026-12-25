@@ -15,6 +15,7 @@ import {
 } from './file-wheel';
 import { locale, t } from './i18n';
 import { icons } from './icons';
+import { NOTE_CHANNEL } from './island-note';
 import { openNoteEditor } from './notes';
 import { dialog, esc, toast } from './ui';
 
@@ -53,11 +54,20 @@ function wheel(available: readonly Mode[], selected: Mode, interactive: boolean)
   </svg>`;
 }
 
+/** How the File Island works; it runs outside this window. */
+const island = () => `<h2>${L('Dosya Adası', 'File Island')}</h2>
+  <p>${L('Reminote çalışırken herhangi bir yerden dosya sürükle ve bir tuşu basılı tut. Çark imlecin üstünde açılır, dosyayı bir dilime bırakman yeter. Sonuç dosyanın yanına kaydedilir, aslı değişmez.', 'While Reminote runs, drag files from anywhere and hold a key. The wheel opens over the pointer: drop the files on a slice. The result is saved next to the file, the original stays as it is.')}</p>
+  <div class="wheel-help">
+    <div>${icons.refresh}${L('Dönüştür: görsel, ses, video, PDF, belge, tablo', 'Convert: pictures, sound, video, PDF, documents, tables')}<kbd>Shift</kbd></div>
+    <div>${icons.settings}${L('Araçlar: kırp, sıkıştır, sansürle, böl, metni oku', 'Tools: crop, compress, redact, split, read text')}<kbd>${command}</kbd></div>
+    <div>${icons.note}${L('Eylemler: not, görev, kopyala, ZIP, yol', 'Actions: note, task, copy, ZIP, path')}<kbd>Alt</kbd></div>
+  </div>`;
+
 export function mountConverter(host: HTMLElement) {
-  host.innerHTML = `<p>${L('Dosyayı Reminote penceresine sürüklerken bir kısayol basılı tut. Bırakınca işlemi gözden geçirip onaylayabilirsin.', 'Hold a shortcut while dragging files over Reminote. Review the action after dropping.')}</p>
+  host.innerHTML = `${desktop && desktop.platform !== 'linux' ? island() : `<p>${L('Dosyayı Reminote penceresine sürüklerken bir kısayol basılı tut. Bırakınca işlemi gözden geçirip onaylayabilirsin.', 'Hold a shortcut while dragging files over Reminote. Review the action after dropping.')}</p>`}
     <label class="tool-drop">${icons.upload}${L('Dosya seç veya buraya bırak', 'Choose files or drop here')}
       <input type="file" multiple></label>
-    <div class="wheel-help">${modes.map((m, i) => `<div>${symbols[i]}${labels()[m]}<kbd>${keys[i]}</kbd></div>`).join('')}</div>
+    <div class="wheel-help" ${desktop && desktop.platform !== 'linux' ? 'hidden' : ''}>${modes.map((m, i) => `<div>${symbols[i]}${labels()[m]}<kbd>${keys[i]}</kbd></div>`).join('')}</div>
     <small>${L('Dosyaların bu cihazda işlenir. Asılları korunur.', 'Files are processed locally. Originals are preserved.')} · <a href="/THIRD-PARTY-NOTICES.txt" download>${L('Lisanslar', 'Licenses')}</a></small>`;
   const input = host.querySelector('input')!;
   input.onchange = () => {
@@ -274,6 +284,15 @@ let installed = false;
 export function installFileWheel(ready: () => boolean) {
   if (installed || desktop?.kind !== 'main') return;
   installed = true;
+  const channel = new BroadcastChannel(NOTE_CHANNEL);
+  channel.onmessage = ({ data }) => {
+    if (!data?.id || !ready() || !document.getElementById('view')) return;
+    channel.postMessage({ taken: data.id });
+    void desktop!.show();
+    void openNoteEditor(null, data.kind === 'todo' ? 'todo' : 'note', { title: String(data.title), content: String(data.content) });
+  };
+  // Elsewhere the island opens over this window too.
+  if (desktop.platform !== 'linux') return;
   let overlay: HTMLElement | undefined;
   let active: Mode | undefined;
   let timeout: number | undefined;

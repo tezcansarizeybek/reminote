@@ -63,7 +63,7 @@ impl Grants {
 fn canonical(p: &Path) -> bool {
     dunce::canonicalize(p).is_ok_and(|real| real == p)
 }
-fn checked_name(name: &str) -> Result<&str> {
+pub fn checked_name(name: &str) -> Result<&str> {
     if name.trim().is_empty()
         || matches!(name, "." | "..")
         || name.contains(['<', '>', ':', '"', '|', '?', '*', '/', '\\', '\0'])

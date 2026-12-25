@@ -9,6 +9,8 @@ pub struct Settings {
     pub today_open: bool,
     pub today_pinned: bool,
     pub today_placed: bool,
+    /// The wheel opens over files dragged outside the app too.
+    pub island: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -17,6 +19,7 @@ impl Default for Settings {
             today_open: false,
             today_pinned: true,
             today_placed: false,
+            island: true,
         }
     }
 }

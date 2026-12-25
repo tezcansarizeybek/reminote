@@ -16,6 +16,24 @@ const exe = process.platform === 'win32' ? '.exe' : '';
 const built = (name) => fileURLToPath(new URL(`../../target/debug/${name}${exe}`, import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'reminote-smoke-'));
 writeFileSync(join(dir, 'deneme.txt'), 'Merhaba İzmir');
+{
+  // One second of a 440 Hz tone for the File Island.
+  const wav = Buffer.alloc(44 + 88200);
+  wav.write('RIFF');
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(44100, 24);
+  wav.writeUInt32LE(88200, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(88200, 40);
+  for (let i = 0; i < 44100; i++) wav.writeInt16LE(Math.round(9000 * Math.sin((i * 2 * Math.PI * 440) / 44100)), 44 + i * 2);
+  writeFileSync(join(dir, 'ses.wav'), wav);
+}
 
 async function api() {
   const child = spawn(built('reminote-api'), { stdio: 'ignore', env: { ...process.env, AUTH_EMULATOR: '1', FIREBASE_PROJECT: 'demo-reminote', FIRESTORE_URL: 'http://127.0.0.1:8080', REMINOTE_DATA: join(dir, 'data') } });
