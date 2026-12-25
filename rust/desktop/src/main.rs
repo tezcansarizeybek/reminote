@@ -2,6 +2,8 @@
 mod files;
 mod google;
 mod island;
+mod media;
+mod print;
 mod settings;
 mod tools;
 
@@ -519,7 +521,14 @@ fn main() {
             google::google,
             island::island_read,
             island::island_save,
-            island::island_picture
+            island::island_picture,
+            island::island_setup,
+            island::island_media,
+            island::island_look,
+            island::island_unpack,
+            island::island_printers,
+            island::island_print,
+            island::island_office
         ])
         .setup(setup)
         .on_webview_event(|view, event| {

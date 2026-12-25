@@ -13,7 +13,7 @@ import { dialog, esc, fmtDate, toast } from './ui';
 import './trash.css';
 
 /** Collections that go into a backup: the trash is a holding place, not data of its own. */
-const BACKED_UP = collections.filter((c) => c !== 'trash');
+const BACKED_UP = collections.filter((c) => c !== 'trash' && c !== 'snoozes');
 
 /** A module's name and icon, for the trash list and the backup summary. */
 export function moduleLabel(name: Collection): { label: string; icon: string } {
@@ -34,6 +34,8 @@ export function moduleLabel(name: Collection): { label: string; icon: string } {
     focus: [t('trash.odak'), icons.timer],
     trash: [t('nav.cop_kutusu'), icons.trash],
     comments: [t('comments.yorumlar'), icons.comment],
+    products: [t('barcode.urunler'), icons.barcode],
+    snoozes: [t('tasks.hatirlatici'), icons.bell],
   };
   const [label, icon] = map[name] ?? [name, icons.file];
   return { label, icon };
@@ -42,7 +44,7 @@ export function moduleLabel(name: Collection): { label: string; icon: string } {
 const stamp = () => new Date().toISOString().slice(0, 10);
 
 /** Hands a file to the user: a save dialog on the desktop, the share sheet on the phone, a download elsewhere. */
-async function offerFile(name: string, text: string, type: string) {
+export async function offerFile(name: string, text: string, type: string) {
   if (desktop) {
     if (await desktop.files.saveAs(name, text)) toast(t('trash.dosya_kaydedildi'));
     return;

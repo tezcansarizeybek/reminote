@@ -11,28 +11,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
 
 const exe = process.platform === 'win32' ? '.exe' : '';
 const built = (name) => fileURLToPath(new URL(`../../target/debug/${name}${exe}`, import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'reminote-smoke-'));
 writeFileSync(join(dir, 'deneme.txt'), 'Merhaba İzmir');
 {
-  // One second of a 440 Hz tone for the File Island.
-  const wav = Buffer.alloc(44 + 88200);
-  wav.write('RIFF');
-  wav.writeUInt32LE(wav.length - 8, 4);
-  wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(44100, 24);
-  wav.writeUInt32LE(88200, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write('data', 36);
-  wav.writeUInt32LE(88200, 40);
-  for (let i = 0; i < 44100; i++) wav.writeInt16LE(Math.round(9000 * Math.sin((i * 2 * Math.PI * 440) / 44100)), 44 + i * 2);
-  writeFileSync(join(dir, 'ses.wav'), wav);
+  // A small picture for the File Island.
+  const row = Buffer.alloc(1 + 64 * 3), part = (name, data) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length);
+    out.write(name, 4, 'latin1');
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const head = Buffer.from([0, 0, 0, 64, 0, 0, 0, 64, 8, 2, 0, 0, 0]);
+  const rows = Buffer.concat(Array.from({ length: 64 }, (_, y) => row.map((_, i) => (i ? (i * 3 + y * 2) % 256 : 0))));
+  writeFileSync(join(dir, 'resim.png'), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows)), part('IEND', Buffer.alloc(0))]));
 }
 
 async function api() {

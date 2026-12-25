@@ -1,6 +1,7 @@
 // Pictures and PDFs of the File Island, worked on in the page.
 import { PDFDocument, degrees } from 'pdf-lib';
 import { extension } from './island-catalog';
+import type { Word } from './island-private';
 
 export type Rect = { x: number; y: number; width: number; height: number };
 const isPdf = (f: File) => extension(f.name) === 'pdf';
@@ -11,9 +12,10 @@ function blank(width: number, height: number) {
   c.height = Math.max(1, Math.round(height));
   return { c, x: c.getContext('2d', { willReadFrequently: true })! };
 }
-export async function canvasOf(file: File, most = Infinity): Promise<HTMLCanvasElement> {
-  let blob: Blob = file;
-  if (extension(file.name) === 'heic') blob = await (await import('heic-to/csp')).heicTo({ blob: file, type: 'image/png' }) as Blob;
+/** Set by the island: FFmpeg opens pictures the web view cannot (TIFF, HEIC and AVIF on some systems). */
+let rescue: ((file: File) => Promise<Blob>) | null = null;
+export const setRescue = (open: typeof rescue) => { rescue = open; };
+const open = async (file: File, most: number, blob: Blob = file) => {
   // An img turns photos the right way up and reads SVG, which createImageBitmap does not.
   const image = new Image();
   const url = URL.createObjectURL(extension(file.name) === 'svg' ? new Blob([blob], { type: 'image/svg+xml' }) : blob);
@@ -27,6 +29,16 @@ export async function canvasOf(file: File, most = Infinity): Promise<HTMLCanvasE
     x.drawImage(image, 0, 0, c.width, c.height);
     return c;
   } finally { URL.revokeObjectURL(url); }
+};
+export async function canvasOf(file: File, most = Infinity): Promise<HTMLCanvasElement> {
+  try {
+    const heic = extension(file.name) === 'heic';
+    return await open(file, most, heic ? await (await import('heic-to/csp')).heicTo({ blob: file, type: 'image/png' }) as Blob : file);
+  } catch (e) {
+    const png = await rescue?.(file).catch(() => null);
+    if (!png) throw e;
+    return open(new File([png], 'a.png'), most);
+  }
 }
 const flat = (from: HTMLCanvasElement) => {
   const { c, x } = blank(from.width, from.height);
@@ -115,19 +127,64 @@ export const resized = (from: HTMLCanvasElement, width: number) => {
   x.drawImage(from, 0, 0, c.width, c.height);
   return c;
 };
+/** `r` in parts of the picture. */
 export const cropped = (from: HTMLCanvasElement, r: Rect) => {
-  const { c, x } = blank(r.width, r.height);
-  x.drawImage(from, -Math.round(r.x), -Math.round(r.y));
+  const x0 = Math.round(r.x * from.width), y0 = Math.round(r.y * from.height);
+  const { c, x } = blank(Math.min(from.width - x0, Math.round(r.width * from.width)), Math.min(from.height - y0, Math.round(r.height * from.height)));
+  x.drawImage(from, -x0, -y0);
   return c;
 };
-/** Solid black: a blur can be undone. */
-export const redacted = (from: HTMLCanvasElement, rects: Rect[]) => {
+/**
+ * Hides areas (in parts of the picture) for good: black, or so few colours that nothing can be read back.
+ * The pixels under them are replaced, not covered.
+ */
+export function hidden(from: HTMLCanvasElement, areas: Rect[], mode = 'solid') {
   const { c, x } = blank(from.width, from.height);
   x.drawImage(from, 0, 0);
-  x.fillStyle = '#000';
-  for (const r of rects) x.fillRect(Math.floor(r.x), Math.floor(r.y), Math.ceil(r.width) + 1, Math.ceil(r.height) + 1);
+  for (const r of areas) {
+    const left = Math.max(0, Math.floor(r.x * c.width)), top = Math.max(0, Math.floor(r.y * c.height));
+    const width = Math.min(c.width, Math.ceil((r.x + r.width) * c.width)) - left, height = Math.min(c.height, Math.ceil((r.y + r.height) * c.height)) - top;
+    if (width < 1 || height < 1) continue;
+    if (mode === 'solid') {
+      x.fillStyle = '#000';
+      x.fillRect(left, top, width, height);
+      continue;
+    }
+    const block = Math.max(12, Math.min(width, height) / (mode === 'blur' ? 4 : 3)), few = blank(Math.max(1, width / block), Math.max(1, height / block));
+    // Halved again and again, so that every pixel counts towards its block.
+    let part = blank(width, height);
+    part.x.drawImage(c, left, top, width, height, 0, 0, width, height);
+    while (part.c.width > few.c.width * 2 && part.c.height > few.c.height * 2) {
+      const half = blank(part.c.width / 2, part.c.height / 2);
+      half.x.drawImage(part.c, 0, 0, half.c.width, half.c.height);
+      part = half;
+    }
+    few.x.drawImage(part.c, 0, 0, few.c.width, few.c.height);
+    x.save();
+    x.beginPath();
+    x.rect(left, top, width, height);
+    x.clip();
+    x.clearRect(left, top, width, height);
+    x.imageSmoothingEnabled = mode === 'blur';
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(few.c, left, top, width, height);
+    x.restore();
+  }
   return c;
-};
+}
+/** The picture as JPEG or WebP of at most `bytes`: first with less quality, then smaller. */
+export async function fitted(from: HTMLCanvasElement, format: string, bytes: number): Promise<Blob> {
+  for (const scale of [1, 0.85, 0.7, 0.55, 0.4, 0.3, 0.2, 0.12, 0.08]) {
+    const c = scale === 1 ? from : resized(from, from.width * scale);
+    let best: Blob | null = null, low = 30, high = 92;
+    while (low <= high) {
+      const middle = Math.ceil((low + high) / 2), blob = await encode(c, format, middle / 100);
+      if (blob.size <= bytes) { best = blob; low = middle + 1; } else high = middle - 1;
+    }
+    if (best) return best;
+  }
+  throw Error('size');
+}
 /** The picture with round corners and a shadow on a soft background, for screenshots. */
 export const framed = (from: HTMLCanvasElement) => {
   const gap = Math.round(Math.max(from.width, from.height) * 0.07), { c, x } = blank(from.width + gap * 2, from.height + gap * 2);
@@ -196,8 +253,8 @@ export async function turnPdf(file: File) {
 /** A new document with the same pages has neither the author nor the other details. */
 export const stripPdf = async (file: File) => pickPages(file, Array.from({ length: await pageCount(file) }, (_, i) => i));
 
-/** Draws pages one after another; `width` in pixels, or two pixels per point. */
-export async function drawPages(file: File, width: number | null, signal: AbortSignal, each: (c: HTMLCanvasElement, index: number, count: number) => Promise<void> | void) {
+/** Draws pages one after another; `width` in pixels, or `sharp` pixels per point. `words` reads the page's own text. */
+export async function drawPages(file: File, width: number | null, signal: AbortSignal, each: (c: HTMLCanvasElement, index: number, count: number, words: () => Promise<Word[][]>) => Promise<void> | void, wanted: (index: number) => boolean = () => true, sharp = 2) {
   const [pdf, { default: worker }] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
   pdf.GlobalWorkerOptions.workerSrc = worker;
   const task = pdf.getDocument({ data: await file.arrayBuffer() });
@@ -205,12 +262,51 @@ export async function drawPages(file: File, width: number | null, signal: AbortS
     const doc = await task.promise;
     for (let i = 0; i < doc.numPages; i++) {
       signal.throwIfAborted();
+      if (!wanted(i)) continue;
       const page = await doc.getPage(i + 1), size = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: width ? width / size.width : Math.min(2, 4000 / Math.max(size.width, size.height)) });
+      const viewport = page.getViewport({ scale: width ? width / size.width : Math.min(sharp, 5000 / Math.max(size.width, size.height)) });
       const { c } = blank(viewport.width, viewport.height);
       await page.render({ viewport, canvas: c }).promise;
-      await each(c, i, doc.numPages);
+      const words = async () => {
+        const { items } = await page.getTextContent(), lines = new Map<number, Word[]>();
+        for (const item of items) {
+          if (!('str' in item) || !item.str.trim() || !item.width) continue;
+          // Text that runs across the page only; the corners go through the page's own turn.
+          const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]), [x2] = viewport.convertToViewportPoint(item.transform[4] + item.width, item.transform[5]);
+          const height = (Math.hypot(item.transform[2], item.transform[3]) || item.height) * viewport.scale, whole = x2 - x;
+          if (whole <= 0) continue;
+          const key = Math.round(y / Math.max(2, height * 0.4));
+          for (const m of item.str.matchAll(/\S+/g)) {
+            const word = { text: m[0], x: (x + (whole * m.index) / item.str.length) / c.width, y: (y - height) / c.height, width: (whole * m[0].length) / item.str.length / c.width, height: (height * 1.25) / c.height };
+            lines.set(key, [...(lines.get(key) ?? []), word]);
+          }
+        }
+        return [...lines.values()].map((line) => line.sort((a, b) => a.x - b.x));
+      };
+      await each(c, i, doc.numPages, words);
       page.cleanup();
     }
   } finally { await task.destroy(); }
+}
+
+/**
+ * A new document in which the pages with areas are pictures: a black box over the text would leave the text
+ * underneath to be copied. The other pages stay as they are, and the author and title do not come along.
+ */
+export async function redactPdf(file: File, areas: Map<number, Rect[]>, mode: string, progress: (n: number) => void, signal: AbortSignal): Promise<Blob> {
+  const from = await PDFDocument.load(await file.arrayBuffer()), out = await PDFDocument.create(), pictures = new Map<number, { bytes: ArrayBuffer; width: number; height: number }>();
+  await drawPages(file, null, signal, async (c, i, count) => {
+    const list = areas.get(i);
+    if (list?.length) pictures.set(i, { bytes: await (await encode(hidden(c, list, mode), 'jpg', 0.93)).arrayBuffer(), width: c.width, height: c.height });
+    progress(((i + 1) / count) * 0.9);
+  }, (i) => !!areas.get(i)?.length, 2.8);
+  for (let i = 0; i < from.getPageCount(); i++) {
+    const picture = pictures.get(i);
+    if (picture) {
+      const { width, height } = picture, page = from.getPage(i), turned = page.getRotation().angle % 180 !== 0, size = page.getCropBox();
+      const w = turned ? size.height : size.width, image = await out.embedJpg(picture.bytes);
+      out.addPage([w, (w * height) / width]).drawImage(image, { x: 0, y: 0, width: w, height: (w * height) / width });
+    } else out.addPage((await out.copyPages(from, [i]))[0]);
+  }
+  return pdfBlob(out);
 }

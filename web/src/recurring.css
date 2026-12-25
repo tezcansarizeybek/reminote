@@ -1,0 +1,8 @@
+.upcoming { margin-bottom: 14px; }
+.upcoming .list-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.recurring-list { display: grid; gap: 8px; margin: 12px 0; }
+.recurring-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 12px; text-align: start; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.recurring-row:hover { border-color: var(--brand); }
+.recurring-row .grow { flex: 1; min-width: 0; }
+.recurring-row small { display: block; color: var(--muted); }
+.recurring-row.paused { opacity: .6; }

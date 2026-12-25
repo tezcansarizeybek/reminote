@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSCameraUsageDescription</key>
+  <string>Reminote reads product barcodes with the camera when you start it.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Reminote records voice notes and dictation when you start them.</string>
 </dict>

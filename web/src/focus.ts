@@ -13,7 +13,7 @@ import {
 } from './focus-timer';
 import { locale, t } from './i18n';
 import { icons } from './icons';
-import { isNative, nativeNotificationState, requestNativeNotifications } from './native';
+import { exactAlarms, isNative, nativeNotificationState, requestNativeNotifications } from './native';
 import type { Plan } from './planning';
 import { bindRecordMenu, deleteAction, recordMenuButton, type MenuAction } from './record-menu';
 import { enableNotifications, notificationsAllowed, notificationsAsk } from './reminders';
@@ -232,7 +232,7 @@ function syncNativeAlarm() {
     const { title, body } = endMessage(done, { ...next, status: settings.autoStart ? 'running' : 'idle' });
     await LocalNotifications.schedule({
       notifications: [{
-        id: NATIVE_ID, title, body,
+        id: NATIVE_ID, title, body, isExactNotification: await exactAlarms(),
         schedule: { at: new Date(s.endsAt!), allowWhileIdle: true },
         extra: { href: '#/focus', focus: true },
         smallIcon: 'ic_stat_reminote',

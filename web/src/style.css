@@ -1186,3 +1186,12 @@ html[data-route="home"] .top-search:not(button), html:not([data-route="home"]) #
 }
 
 .share-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+
+/* The date read out of a new task's title. */
+.when-chip { align-self: flex-start; justify-self: start; min-height: 36px; border: 1px solid var(--brand); background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 6px 14px; margin: 0 0 8px; font-size: .9rem; }
+.shopping-tools { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.shopping-tools .btn, .fridge-camera { display: inline-flex; align-items: center; gap: 6px; }
+.fridge-camera + .fridge-camera { margin-inline-start: 0; }
+@media (max-width: 760px) { .shopping-tools .btn { min-height: 44px; } }
+.palette-list li .label small { display: block; color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; }
+.page-head [data-export] { display: inline-flex; align-items: center; gap: 6px; }

@@ -104,7 +104,19 @@ routes.shopping = (host, ctx) => {
     <div class="page-head"><h2 class="module-heading">${t("shopping.alisveris_listesi", { p0: (icons.cart) })}</h2>
       <button class="btn" id="clear">${t("shopping.alinanlari_sil")}</button>
       <button class="btn primary" id="checkout">${t("shopping.alinanlari_buzdolabina_tasi")}</button></div>
+    <div class="shopping-tools"><button type="button" class="btn small" id="barcode">${icons.barcode}${esc(t('barcode.okut'))}</button></div>
     <div id="lists"></div>`;
+  host.querySelector('#barcode')!.addEventListener('click', async () => {
+    try {
+      const { openBarcode } = await import('./barcode-scan');
+      openBarcode(({ name, category }) => {
+        void background(addToShopping({ name, quantity: 1, unit: 'pcs', category }));
+        return t('fridge.alisveris_listesine_eklendi', { p0: name });
+      });
+    } catch {
+      toast(t('scan.failed'));
+    }
+  });
   const lists = host.querySelector<HTMLElement>('#lists')!;
   const order = Object.keys(FOOD);
   const actions = host.querySelector<HTMLElement>('.page-head')!;

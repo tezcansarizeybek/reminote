@@ -1,5 +1,6 @@
 import { bindRecordMenu, deleteAction, recordMenuButton, type MenuAction } from './record-menu';
 import { focusAction } from './focus';
+import { parseWhen } from './when';
 import { locale, t } from './i18n';
 import { asRemind, asRepeat, nextOccurrence, repeatDay, REMINDS, remindLabel, repeatChip, REPEATS, repeatLabel, selectOptions } from './tasks';
 import { wireDictation } from './dictation';
@@ -614,6 +615,7 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
       </div>
       <div class="content">
         <input class="title-input" id="title" aria-label="${esc(t("editor.baslik"))}" placeholder="${esc(t("editor.baslik"))}" value="${esc(existing?.title ?? fresh?.title ?? '')}">
+        <button type="button" class="chip when-chip hidden" id="when"></button>
         <div id="body"></div>
         <div class="note-dictation"><button type="button" class="btn" id="dictation">${t("notes.dikte", { p1: (icons.mic) })}</button></div>
         ${existing?.has_audio ? `<div class="hint">${t("notes.bu_notun_sesli_notu_yalnizca_telefonda")}</div>` : ''}
@@ -838,7 +840,26 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
     wireDictation(sheet, sheet.querySelector('textarea')!, sheet.querySelector('[data-dictate]')!, sheet.querySelector('[role=status]')!);
   });
 
+  /** A day and time read out of the title of a to-do that has none yet. */
+  const readWhen = () => (currentKind === 'todo' && !input('due').value ? parseWhen(input('title').value) : null);
+  const suggestWhen = () => {
+    const found = readWhen(), chip = $('#when');
+    chip.classList.toggle('hidden', !found);
+    if (found) chip.textContent = `⏰ ${t('notes.tarihi_ayarla', { p0: fmtDate(found.due.toISOString()) })}`;
+  };
+  $('#when').addEventListener('click', () => {
+    const found = readWhen();
+    if (!found) return;
+    input('due').value = toLocalInput(found.due.toISOString());
+    // A title that is nothing but a time keeps it.
+    if (found.rest) input('title').value = found.rest;
+    suggestWhen();
+    touched();
+    input('title').focus();
+  });
+
   function paint() {
+    suggestWhen();
     dlg.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((b) => {
       const selected = b.dataset.kind === currentKind;
       b.classList.toggle('on', selected);
@@ -866,6 +887,7 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
   });
   for (const type of ['input', 'change']) {
     form.addEventListener(type, (e) => {
+      if ((e.target as Element).matches('#title, #due')) suggestWhen();
       if (!(e.target as Element).closest('#body, #comments')) touched();
     });
   }

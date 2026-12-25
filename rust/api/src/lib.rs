@@ -42,6 +42,8 @@ const PRIVATE: &[&str] = &[
     "trash",
     "focus",
     "comments",
+    "snoozes",
+    "products",
 ];
 const SHARED: &[&str] = &[
     "notes", "shopping", "fridge", "expenses", "plans", "budgets", "meals", "docs",

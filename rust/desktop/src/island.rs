@@ -1,6 +1,6 @@
 //! The file island: while a file is dragged anywhere on the desktop, holding a wheel shortcut opens
 //! the wheel over the pointer in a small window of its own, which takes the drop.
-use super::{Result, err, settings};
+use super::{Result, err, media, settings};
 use serde_json::{Value, json};
 use std::{
     io::Write,
@@ -34,8 +34,6 @@ const PATIENCE: u32 = 8;
 /// A look at the pointer every 30 ms while a button is down.
 const TICK: Duration = Duration::from_millis(30);
 const IDLE: Duration = Duration::from_millis(90);
-/// Ticks the wheel waits without a key, so that one can be let go before the next is pressed.
-const SWITCH: u32 = 8;
 
 #[derive(Default)]
 pub struct Shared {
@@ -49,6 +47,8 @@ pub struct Shared {
     coming: Mutex<Vec<PathBuf>>,
     files: Mutex<Vec<PathBuf>>,
     saved: Mutex<Vec<PathBuf>>,
+    /// FFmpeg at work for the page.
+    work: media::Work,
 }
 pub type State = Arc<Shared>;
 
@@ -79,8 +79,8 @@ struct Machine {
     /// Left with this key held: it has to change before the wheel comes back.
     left: u8,
     ticks: u32,
-    /// Ticks without a key while the wheel is up.
-    loose: u32,
+    /// Something has been dragged since the button went down.
+    dragging: bool,
     /// Ticks the switcher key has been the one that counts.
     waited: u32,
     /// Changing programs, until that key is let go.
@@ -104,17 +104,20 @@ impl Machine {
             held
         };
         // The lowest one, when several came at once.
-        self.latest = from & from.wrapping_neg();
+        self.latest = from.isolate_lowest_one();
         self.latest
     }
     fn step(&mut self, i: Input) -> Step {
         self.away = i.keys & SWITCHER != 0 && (self.away || i.keys & TAB != 0);
         let key = self.pick(if self.away { 0 } else { i.keys & !TAB });
         self.waited = if key == SWITCHER { self.waited + 1 } else { 0 };
+        // A drag lasts until the button is let go. What shows it can go away before: Windows hides the
+        // picture under the pointer over any window that does not draw it, ours too.
+        self.dragging = i.down && (self.dragging || i.drag);
         if !i.down {
             self.left = 0;
         }
-        if !i.down || !i.drag {
+        if !self.dragging {
             // The drop reaches the page a moment after the button is let go.
             self.ticks += 1;
             return if self.shown && self.ticks > 12 {
@@ -130,16 +133,16 @@ impl Machine {
             if key == 0 || key == self.left || (1..=PATIENCE).contains(&self.waited) {
                 return Step::Stay;
             }
-            (self.shown, self.key, self.ticks, self.loose) = (true, key, 0, 0);
+            (self.shown, self.key, self.ticks) = (true, key, 0);
             return Step::Show(key);
         }
         // Without files after 1.5 s this is no drag, or its program keeps the drop to itself.
         self.ticks = if i.confirmed { 0 } else { self.ticks + 1 };
-        self.loose = if key == 0 { self.loose + 1 } else { 0 };
-        if self.away || !i.near || self.ticks > 50 || self.loose > SWITCH {
+        if self.away || !i.near || self.ticks > 50 {
             self.left = key;
             return self.hide();
         }
+        // Open, it no longer needs the key: another one changes the wheel.
         if key != 0 && key != self.key {
             self.key = key;
             return Step::Keys(key);
@@ -207,7 +210,8 @@ pub fn start(app: &AppHandle) {
 }
 fn near(w: &WebviewWindow) -> tauri::Result<bool> {
     let (c, at, size) = (w.cursor_position()?, w.outer_position()?, w.outer_size()?);
-    let gap = 24. * w.scale_factor()?;
+    // Room to come back in after sliding over the edge.
+    let gap = 90. * w.scale_factor()?;
     let inside =
         |c: f64, at: i32, size: u32| c >= at as f64 - gap && c <= at as f64 + size as f64 + gap;
     Ok(inside(c.x, at.x, size.width) && inside(c.y, at.y, size.height))
@@ -374,6 +378,292 @@ pub async fn island_save(
     .await
     .map_err(err)?
 }
+/// FFmpeg for the page: whether it is there, or how many megabytes it would take to fetch.
+fn tools_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(err)?
+        .join("ffmpeg-9.0"))
+}
+fn tell_progress(app: &AppHandle) -> impl Fn(f64) + use<> {
+    let (app, last) = (app.clone(), Mutex::new(std::time::Instant::now()));
+    move |n| {
+        // Enough for a bar to move smoothly.
+        if let Ok(mut t) = last.lock()
+            && (n >= 1. || t.elapsed() > Duration::from_millis(120))
+        {
+            *t = std::time::Instant::now();
+            let _ = app.emit_to("island", "island-progress", n);
+        }
+    }
+}
+#[tauri::command]
+pub async fn island_setup(window: WebviewWindow, install: bool) -> Result<Value> {
+    only_island(&window)?;
+    let app = window.app_handle();
+    let dir = tools_dir(app)?;
+    if install {
+        let shared = app.state::<State>().inner().clone();
+        media::install(&dir, &shared.work, tell_progress(app)).await?;
+    }
+    Ok(json!({"ready": media::Tools::find(&dir).is_some(), "megabytes": media::download_size()}))
+}
+/// Runs `run` with FFmpeg, away from the threads the windows need.
+async fn with_engine<T: Send + 'static>(
+    app: &AppHandle,
+    run: impl FnOnce(&media::Engine, &AppHandle) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let tools = media::Tools::find(&tools_dir(app)?).ok_or("setup")?;
+    let (app, shared) = (app.clone(), app.state::<State>().inner().clone());
+    async_runtime::spawn_blocking(move || {
+        let progress = tell_progress(&app);
+        let engine = media::Engine {
+            tools,
+            work: &shared.work,
+            progress: &progress,
+        };
+        run(&engine, &app)
+    })
+    .await
+    .map_err(err)?
+}
+/// A file to write to, next to the original or else in Downloads. It is gone when nothing keeps it.
+fn beside(app: &AppHandle, from: &Path, ext: &str) -> Result<tempfile::NamedTempFile> {
+    let near = from.parent().map(PathBuf::from);
+    let mut last = "No folder".to_owned();
+    for dir in near.into_iter().chain(app.path().download_dir().ok()) {
+        match tempfile::Builder::new()
+            .prefix(".reminote-")
+            .suffix(&format!(".{ext}"))
+            .tempfile_in(dir)
+        {
+            Ok(f) => return Ok(f),
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(last)
+}
+/// Gives a finished file its name; nothing is ever replaced.
+fn keep(app: &AppHandle, file: tempfile::TempPath, name: &str) -> Result<String> {
+    let name = super::files::checked_name(name)?;
+    let mut file = file;
+    for _ in 0..5 {
+        let to = super::free_name(file.with_file_name(name));
+        match file.persist_noclobber(&to) {
+            Ok(()) => {
+                let shared = app.state::<State>();
+                shared.saved.lock().map_err(err)?.push(to.clone());
+                return Ok(to.to_string_lossy().into_owned());
+            }
+            // Taken a moment ago: the next free name.
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => file = e.path,
+            Err(e) => return Err(e.error.to_string()),
+        }
+    }
+    Err("No free name".into())
+}
+/// Works on dropped file `n`, or on all of them to join; `suffix` goes into the new names.
+#[tauri::command]
+pub async fn island_media(
+    window: WebviewWindow,
+    n: usize,
+    job: media::Job,
+    suffix: String,
+) -> Result<Vec<String>> {
+    only_island(&window)?;
+    let app = window.app_handle();
+    let from = given(app, n)?;
+    let all = app.state::<State>().files.lock().map_err(err)?.clone();
+    with_engine(app, move |engine, app| {
+        let stem = from.file_stem().unwrap_or_default().to_string_lossy();
+        let old = from
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        let film = engine.info(&from)?.video.is_some();
+        let own = media::own_format(&old);
+        let ext = match job.op.as_str() {
+            "convert" => job.to.as_str(),
+            // These choose their own streams.
+            "compress" | "fit" => {
+                if film {
+                    "mp4"
+                } else {
+                    "m4a"
+                }
+            }
+            "join" if film => "mp4",
+            _ => own,
+        };
+        let add = |k: &str| {
+            if suffix.is_empty() {
+                format!("{stem}{k}.{ext}")
+            } else {
+                format!("{stem}-{suffix}{k}.{ext}")
+            }
+        };
+        if job.op == "split" {
+            let parts = job.parts.unwrap_or(2);
+            let files = (0..parts.min(100))
+                .map(|_| Ok(beside(app, &from, ext)?.into_temp_path()))
+                .collect::<Result<Vec<_>>>()?;
+            engine.split(&from, parts, &|k| files[k as usize - 1].to_path_buf())?;
+            return files
+                .into_iter()
+                .enumerate()
+                .map(|(k, f)| keep(app, f, &add(&format!("-{}", k + 1))))
+                .collect();
+        }
+        // Closed first: FFmpeg opens it itself.
+        let out = beside(app, &from, ext)?.into_temp_path();
+        if job.op == "join" {
+            engine.join(&all, &out)?;
+        } else {
+            engine.apply(&job, &from, &out)?;
+        }
+        Ok(vec![keep(app, out, &add(""))?])
+    })
+    .await
+}
+/// What a tool shows of a file: what it is, a copy the page can play, a moment of it, or a picture.
+#[tauri::command]
+pub async fn island_look(
+    window: WebviewWindow,
+    n: usize,
+    what: String,
+    at: Option<f64>,
+) -> Result<tauri::ipc::Response> {
+    only_island(&window)?;
+    let app = window.app_handle();
+    let from = given(app, n)?;
+    let bytes = with_engine(app, move |engine, _| {
+        if what == "info" {
+            return serde_json::to_vec(&engine.info(&from)?).map_err(err);
+        }
+        let dir = tempfile::tempdir().map_err(err)?;
+        let film = what == "preview" && engine.info(&from)?.video.is_some();
+        let out = dir.path().join(match what.as_str() {
+            "preview" if film => "a.mp4",
+            "preview" => "a.m4a",
+            "frame" => "a.jpg",
+            _ => "a.png",
+        });
+        match what.as_str() {
+            "preview" => engine.preview(&from, &out)?,
+            "frame" => engine.frame(&from, at.unwrap_or(0.), &out)?,
+            "picture" => engine.picture(&from, &out)?,
+            _ => return Err("Unknown action".into()),
+        }
+        std::fs::read(&out).map_err(err)
+    })
+    .await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+/// Unpacks archive `n` into a new folder next to it. The system's own tar reads ZIP, RAR, 7z and tar on
+/// Windows and macOS, and keeps names with `..` or a drive from leaving that folder.
+#[tauri::command]
+pub async fn island_unpack(window: WebviewWindow, n: usize) -> Result<String> {
+    only_island(&window)?;
+    let app = window.app_handle().clone();
+    let from = given(&app, n)?;
+    async_runtime::spawn_blocking(move || {
+        let name = from.file_name().unwrap_or_default().to_string_lossy();
+        let stem = name.to_lowercase().rfind(".tar.").map_or_else(
+            || {
+                from.file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            },
+            |i| name[..i].to_owned(),
+        );
+        let parent = from.parent().ok_or("No folder")?;
+        let work = tempfile::Builder::new()
+            .prefix(".reminote-")
+            .tempdir_in(parent)
+            .or_else(|_| tempfile::tempdir())
+            .map_err(err)?;
+        let ran = media::command(&media::tar())
+            .arg("-xf")
+            .arg(&from)
+            .arg("-C")
+            .arg(work.path())
+            .output()
+            .map_err(err)?;
+        let empty = work.path().read_dir().map_err(err)?.next().is_none();
+        if !ran.status.success() || empty {
+            let said = String::from_utf8_lossy(&ran.stderr);
+            // It would wait for a password if it could ask.
+            return Err(if said.contains("ncrypt") || said.contains("assphrase") {
+                "encrypted"
+            } else {
+                "archive"
+            }
+            .into());
+        }
+        // An archive with one folder in it does not need another around it.
+        let mut inside: Vec<_> = work.path().read_dir().map_err(err)?.flatten().collect();
+        let (source, name) = if inside.len() == 1 && inside[0].path().is_dir() {
+            let one = inside.remove(0);
+            (one.path(), one.file_name().to_string_lossy().into_owned())
+        } else {
+            (work.path().to_owned(), stem)
+        };
+        for dir in [Some(parent.to_owned()), app.path().download_dir().ok()]
+            .into_iter()
+            .flatten()
+        {
+            let to = super::free_name(dir.join(&name));
+            if std::fs::rename(&source, &to).is_ok() {
+                app.state::<State>()
+                    .saved
+                    .lock()
+                    .map_err(err)?
+                    .push(to.clone());
+                return Ok(to.to_string_lossy().into_owned());
+            }
+        }
+        Err("No folder".into())
+    })
+    .await
+    .map_err(err)?
+}
+/// What can make a PDF of a document here: a browser prints our own page, LibreOffice opens the file itself.
+#[tauri::command]
+pub async fn island_printers(window: WebviewWindow) -> Result<Value> {
+    only_island(&window)?;
+    Ok(json!({"page": super::print::available(), "office": super::print::office_available()}))
+}
+#[tauri::command]
+pub async fn island_print(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response> {
+    only_island(&window)?;
+    let tauri::ipc::InvokeBody::Raw(html) = request.body() else {
+        return Err("Missing contents".into());
+    };
+    let html = String::from_utf8(html.clone()).map_err(err)?;
+    let dir = tempfile::tempdir().map_err(err)?;
+    let out = dir.path().join("out.pdf");
+    super::print::html_to_pdf(&html, &out).await?;
+    std::fs::read(&out)
+        .map(tauri::ipc::Response::new)
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn island_office(window: WebviewWindow, n: usize) -> Result<tauri::ipc::Response> {
+    only_island(&window)?;
+    let from = given(window.app_handle(), n)?;
+    let dir = tempfile::tempdir().map_err(err)?;
+    let out = dir.path().join("out.pdf");
+    super::print::office_to_pdf(&from, &out).await?;
+    std::fs::read(&out)
+        .map(tauri::ipc::Response::new)
+        .map_err(err)
+}
 fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let mut f = std::fs::File::create_new(path)?;
     if let Err(e) = f.write_all(bytes) {
@@ -397,6 +687,7 @@ pub fn action(w: &WebviewWindow, arg: &Value) -> Result<Value> {
         "take" => {
             shared.open.store(true, Relaxed);
             shared.keys.store(0, Relaxed);
+            shared.work.stop.store(false, Relaxed);
             let list = std::mem::take(&mut *shared.coming.lock().map_err(err)?);
             *shared.files.lock().map_err(err)? = list;
             shared.saved.lock().map_err(err)?.clear();
@@ -428,6 +719,12 @@ pub fn action(w: &WebviewWindow, arg: &Value) -> Result<Value> {
             let path = saved.map_or_else(|| given(app, 0), Ok)?;
             tauri_plugin_opener::reveal_item_in_dir(&path).map_err(err)?;
         }
+        // Only what the island itself has just written, and to the trash.
+        "undo" => {
+            let made = std::mem::take(&mut *shared.saved.lock().map_err(err)?);
+            trash::delete_all(made.iter().filter(|p| p.exists())).map_err(err)?;
+        }
+        "stop" => shared.work.cancel(),
         "paths" => {
             let list = shared.files.lock().map_err(err)?;
             let text: Vec<_> = list.iter().map(|p| p.to_string_lossy()).collect();
@@ -730,8 +1027,10 @@ mod tests {
         );
         assert_eq!(m.step(DRAG), Step::Stay);
         assert_eq!(m.step(held(SHIFT)), Step::Show(SHIFT));
-        assert!((0..SWITCH).all(|_| m.step(DRAG) == Step::Stay));
-        assert_eq!(m.step(DRAG), Step::Hide);
+        // Letting the key go leaves it open; letting the files go does not.
+        assert!((0..100).all(|_| m.step(DRAG) == Step::Stay));
+        assert!((0..12).all(|_| m.step(Input::default()) == Step::Stay));
+        assert_eq!(m.step(Input::default()), Step::Hide);
         // The key that also changes programs opens it a moment later.
         assert!((0..PATIENCE).all(|_| m.step(held(SWITCHER)) == Step::Stay));
         assert_eq!(m.step(held(SWITCHER)), Step::Show(SWITCHER));
@@ -768,9 +1067,31 @@ mod tests {
         let mut m = Machine::default();
         m.step(held(SHIFT));
         for key in [COMMAND, ALT, SHIFT] {
-            assert!((0..SWITCH).all(|_| m.step(DRAG) == Step::Stay));
+            assert!((0..20).all(|_| m.step(DRAG) == Step::Stay));
             assert_eq!(m.step(held(key)), Step::Keys(key));
         }
+    }
+    #[test]
+    fn stays_when_the_drag_picture_goes() {
+        let mut m = Machine::default();
+        assert_eq!(m.step(held(SHIFT)), Step::Show(SHIFT));
+        // Over the wheel Windows no longer draws what is dragged.
+        let unseen = Input {
+            drag: false,
+            ..held(SHIFT)
+        };
+        assert!((0..500).all(|_| m.step(unseen) == Step::Stay));
+        assert_eq!(
+            m.step(Input {
+                keys: ALT,
+                ..unseen
+            }),
+            Step::Keys(ALT)
+        );
+        // The next press of the button is a new drag, or none.
+        m.step(Input::default());
+        let mut m = Machine::default();
+        assert_eq!(m.step(unseen), Step::Stay);
     }
     #[test]
     fn leaving_it_needs_another_press() {

@@ -16,12 +16,14 @@
 ## Özellikler
 
 - **Notlar:** klasörler, renkler, sabitleme, şablonlar ve dosya ekleri.
-- **Planlama:** görevler, ajanda, takvim ve panolar. Tekrar, hatırlatıcı ve birden fazla kişiye atama.
-- **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı.
-- **Harcamalar:** aylık takip ve bütçeler.
+- **Planlama:** görevler, ajanda, takvim ve panolar. Tekrar, ertelenebilen hatırlatıcılar ve birden fazla kişiye atama. Başlığa yazılan “yarın 9'da” gibi zamanlar tarihe çevrilir. Ajanda takvim dosyası (`.ics`) olarak dışa aktarılır.
+- **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı. Ürünler barkodla eklenir; adı ilk seferde sorulur, sonra hatırlanır.
+- **Harcamalar:** aylık takip, bütçeler, günü gelince kendiliğinden eklenen kira, fatura ve abonelikler.
 - **Takip:** alışkanlıklar, gün sayaçları ve odak sayacı.
 - **Ortak alanlar:** aile veya ekiple paylaşılan, kendi anahtarı olan kayıtlar. Notlar birlikte düzenlenir, geçmişi tutulur; notlara ve kartlara yorum yazılır, `@` ile kişiler haberdar edilir.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
+- **Arama:** ana sayfadaki arama ve `F1` bütün kayıtların başlıklarında ve metinlerinde arar.
+- **Çevrimdışı:** site de uygulamalar gibi bağlantı olmadan açılır, tarayıcıdan uygulama olarak yüklenebilir.
 - **Android:** başka uygulamaların paylaş menüsünden kaydetme, ana ekran widget'ları, bildirimler ve uygulama içi güncelleme.
 
 Buzdolabını fotoğraftan tarama ve kişisel asistan modelleri cihazda çalışır, ilk kullanımda indirilir (tarama için yaklaşık 195 MB). Uzaktaki NVIDIA modeli ayrıca onay ister ve yalnızca yöneticinin izin verdiği hesaplara açıktır.
@@ -36,6 +38,8 @@ Anahtarın nasıl korunduğu giriş yöntemine göre değişir:
   yalnızca o hesap okuyabilir.
 
 Her iki durumda da bir kurtarma anahtarı verilir. Ortak alanların ayrı anahtarı vardır ve yalnızca üyelerle paylaşılır.
+
+İsteğe bağlı uygulama kilidi, cihazda PIN sorar; Android'de parmak izi ya da yüzle de açılır. Ekranı gizler, ek şifreleme yapmaz.
 
 Giriş için Firebase Authentication kullanılır. Firebase'e kayıt içeriği gönderilmez.
 
@@ -134,11 +138,19 @@ Kısayollar:
 | `Ctrl+\` | Yan yana görünüm |
 | `Ctrl+P` | Dosyaya git |
 
-**Dosya Adası:** Reminote çalışırken (penceresi kapalı olsa da) herhangi bir yerden dosya sürükleyip bir tuşu basılı tutunca imlecin
-üstünde, dosya türüne göre değişen bir çark açılır. Shift dönüştürür (görsel, ses, video, PDF, belge, tablo, altyazı), Cmd/Ctrl
-araçları (sıkıştırma, kırpma, sansürleme, süre kesme, PDF düzenleme, metin okuma), Alt eylemleri (not, görev, kopyalama, ZIP, yol,
-SHA-256) getirir; sürüklerken başka bir tuşa basınca onun çarkına geçilir. Sonuç dosyanın yanına kaydedilir, asıl dosya değişmez; işlem bilgisayarda yapılır. Simge menüsünden kapatılabilir.
-Linux'ta yalnızca X11 oturumlarında çalışır; Wayland'da dosya Reminote penceresinin üstüne sürüklenir.
+**Dosya Adası:** Reminote çalışırken (penceresi kapalı olsa da) herhangi bir yerden dosya sürükleyip bir tuşa basınca imlecin
+üstünde, dosya türüne göre değişen bir çark açılır. Çark, dosya bırakılana kadar açık kalır; başka bir tuşa basınca onun çarkına geçer.
+
+- **Shift, dönüştürme:** görsel, ses, video, PDF, belge, tablo, altyazı.
+- **Cmd/Ctrl, araçlar:** sıkıştırma (istenen boyuta da), kesme, kırpma, sansürleme, sesi gizleme, hız, bölme, birleştirme, metin okuma, arşiv açma.
+- **Alt, eylemler:** not, görev, kopyalama, ZIP, yol, SHA-256.
+
+Sonuç dosyanın yanına kaydedilir ve geri alınabilir, asıl dosya değişmez; işlem bilgisayarda yapılır. Sansürleme alttaki bilgiyi siler:
+PDF'te alan çizilen sayfalar resme dönüşür. "Kişisel bilgileri bul" e-posta, telefon, kart, IBAN ve T.C. kimlik numaralarını işaretler.
+
+Ses ve video [FFmpeg](https://ffmpeg.org) ile işlenir. Bilgisayarda yoksa ilk kullanımda sorularak indirilir ve özeti denetlenir
+(Windows ve Apple Silicon); Linux'ta ve Intel Mac'te paket yöneticisinden kurulur. Dosyayı ortaya bırakınca son kullanılan işlem yinelenir.
+Simge menüsünden kapatılabilir. Linux'ta yalnızca X11 oturumlarında çalışır; Wayland'da dosya Reminote penceresinin üstüne sürüklenir.
 
 ## Sürüm ve yayın
 

@@ -3,6 +3,36 @@ import type { Worker } from 'tesseract.js';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
+async function textReader(progress: (status: string) => void): Promise<Worker> {
+  progress(t("document-text.metin_tanima_hazirlaniyor"));
+  const [{ createWorker }, { default: workerPath }, { default: corePath }] = await Promise.all([
+    import('tesseract.js'),
+    import('tesseract.js/dist/worker.min.js?url'),
+    import('tesseract.js-core/tesseract-core-lstm.wasm.js?url'),
+  ]);
+  return createWorker([...new Set([ocrLocale(), 'eng'])], 1, {
+    workerPath, corePath, workerBlobURL: false,
+    logger: ({ status, progress: ratio }) => {
+      if (status === 'recognizing text') progress(t("document-text.metin_okunuyor", { p0: (Math.round(ratio * 100)) }));
+    },
+  });
+}
+
+/** The words in a picture, line by line, with their places in parts of it. */
+export async function wordsIn(image: HTMLCanvasElement, progress: (status: string) => void, signal: AbortSignal) {
+  const worker = await textReader(progress), stop = () => void worker.terminate();
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    signal.throwIfAborted();
+    const { data } = await worker.recognize(image, {}, { blocks: true });
+    return (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l) => l.words.map(({ text, bbox: { x0, y0, x1, y1 } }) => (
+      { text, x: x0 / image.width, y: y0 / image.height, width: (x1 - x0) / image.width, height: (y1 - y0) / image.height })))));
+  } finally {
+    signal.removeEventListener('abort', stop);
+    await worker.terminate();
+  }
+}
+
 export async function documentText(file: File, progress: (status: string) => void, signal: AbortSignal) {
   if (file.size > MAX_FILE_BYTES) throw new Error(t("document-text.belge_en_fazla_20_mb_olabilir"));
   const extension = file.name.split('.').at(-1)?.toLowerCase();
@@ -17,18 +47,7 @@ export async function documentText(file: File, progress: (status: string) => voi
   const recognize = async (image: File | HTMLCanvasElement) => {
     signal.throwIfAborted();
     if (!worker) {
-      progress(t("document-text.metin_tanima_hazirlaniyor"));
-      const [{ createWorker }, { default: workerPath }, { default: corePath }] = await Promise.all([
-        import('tesseract.js'),
-        import('tesseract.js/dist/worker.min.js?url'),
-        import('tesseract.js-core/tesseract-core-lstm.wasm.js?url'),
-      ]);
-      worker = await createWorker([...new Set([ocrLocale(), 'eng'])], 1, {
-        workerPath, corePath, workerBlobURL: false,
-        logger: ({ status, progress: ratio }) => {
-          if (status === 'recognizing text') progress(t("document-text.metin_okunuyor", { p0: (Math.round(ratio * 100)) }));
-        },
-      });
+      worker = await textReader(progress);
     }
     signal.throwIfAborted();
     return (await worker.recognize(image)).data.text;

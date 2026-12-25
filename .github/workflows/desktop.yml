@@ -41,6 +41,9 @@ jobs:
       - run: cd web && npm ci --no-audit --no-fund && npx vite build --mode emulator
       - run: cargo build --locked -p reminote-api
       - run: cargo test --locked -p reminote-desktop
+        env:
+          # Fetches FFmpeg as the app does and tries every conversion.
+          REMINOTE_TEST_FFMPEG: ${{ runner.os != 'Linux' && 'fetch' || '' }}
       - run: cargo build --locked -p reminote-desktop --features smoke-test
         env:
           TAURI_CONFIG: '{"identifier":"dev.reminote.smoke"}'

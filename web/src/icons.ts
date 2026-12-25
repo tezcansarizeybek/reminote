@@ -56,6 +56,24 @@ import save from 'lucide-static/icons/save.svg?raw';
 import columns from 'lucide-static/icons/columns-2.svg?raw';
 import command from 'lucide-static/icons/command.svg?raw';
 import eye from 'lucide-static/icons/eye.svg?raw';
+import barcode from 'lucide-static/icons/barcode.svg?raw';
+import film from 'lucide-static/icons/film.svg?raw';
+import music from 'lucide-static/icons/music.svg?raw';
+import scissors from 'lucide-static/icons/scissors.svg?raw';
+import cropIcon from 'lucide-static/icons/crop.svg?raw';
+import silent from 'lucide-static/icons/volume-x.svg?raw';
+import gauge from 'lucide-static/icons/gauge.svg?raw';
+import splitIcon from 'lucide-static/icons/square-split-horizontal.svg?raw';
+import combine from 'lucide-static/icons/combine.svg?raw';
+import eyeOff from 'lucide-static/icons/eye-off.svg?raw';
+import shield from 'lucide-static/icons/shield.svg?raw';
+import shrink from 'lucide-static/icons/minimize-2.svg?raw';
+import expand from 'lucide-static/icons/maximize.svg?raw';
+import rotate from 'lucide-static/icons/rotate-cw.svg?raw';
+import tableIcon from 'lucide-static/icons/table.svg?raw';
+import captions from 'lucide-static/icons/captions.svg?raw';
+import archive from 'lucide-static/icons/file-archive.svg?raw';
+import waves from 'lucide-static/icons/audio-lines.svg?raw';
 import refresh from 'lucide-static/icons/refresh-cw.svg?raw';
 import external from 'lucide-static/icons/square-arrow-out-up-right.svg?raw';
 import select from 'lucide-static/icons/list-checks.svg?raw';
@@ -82,5 +100,6 @@ export const icons = Object.fromEntries(Object.entries({
   calendar, bell, timer, user, flag, play, stop, repeat, palette, grid, settings, userPlus,
   folder, folderOpen, file, fileText, folderPlus, filePlus, save, columns, command, eye, refresh, external,
   select, back, moveTo,
+  barcode, film, music, scissors, cropIcon, silent, gauge, splitIcon, combine, eyeOff, shield, shrink, expand, rotate, tableIcon, captions, archive, waves,
   calendarDays, habit, hourglass, utensils, chart, download, upload, layout, flame, code, cloud,
 }).map(([key, svg]) => [key, svg.replace('<svg', '<svg aria-hidden="true" focusable="false"')]));

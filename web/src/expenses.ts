@@ -9,6 +9,9 @@ import { currentPeriod, periodBoundary, periodDay, setPeriodDay } from './period
 import { routes } from './routes';
 import { currentUid, draft, remove, save, watch, type Doc } from './sync';
 import { readSpaceField, spaceBadge, spaceField } from './sharing';
+import { asEvery, EVERY } from './recurring-dates';
+import { editRecurring, openRecurring, recurringIn, repeatExpense, upcomingHtml } from './recurring';
+import { repeatLabel } from './tasks';
 import { checkBudgetAfterSave, editBudgets, progressFor, progressHtml, type Budget } from './budgets';
 import { background, esc, fmtDay, formDialog, money, toLocalInput, val } from './ui';
 
@@ -29,6 +32,7 @@ export function editExpense(existing: Expense | null, income = false, preset: Pa
       <label class="field">${t("expense-import.kategori")} <select name="category">${options(EXPENSE, e.category, asIncome ? incomeKeys : spendingKeys)}</select></label>
       <label class="field">${t("expenses.tarih")} <input type="datetime-local" name="spent_at" value="${toLocalInput(e.spent_at)}"></label>
       ${spaceField('expenses', e)}
+      ${existing ? '' : `<label class="field">${t('tasks.tekrar')} <select name="every"><option value="">${t('tasks.tekrarlanmaz')}</option>${EVERY.map((v) => `<option value="${v}">${esc(repeatLabel(v))}</option>`).join('')}</select></label>`}
     </div>`,
     onDelete: existing ? () => background(remove('expenses', existing.id, existing), t("expenses.silinemedi")) : undefined,
     onSubmit: (f) => {
@@ -53,7 +57,11 @@ export function editExpense(existing: Expense | null, income = false, preset: Pa
         category,
         spent_at: when ? new Date(when).toISOString() : e.spent_at,
       };
-      background(save('expenses', record).then(() => checkBudgetAfterSave(record)));
+      const every = val(f, 'every');
+      background(save('expenses', record).then(() => {
+        checkBudgetAfterSave(record);
+        if (every) return repeatExpense(record, asEvery(every));
+      }));
     },
   });
 }
@@ -61,12 +69,13 @@ export function editExpense(existing: Expense | null, income = false, preset: Pa
 routes.expenses = (host, ctx) => {
   let rows: Expense[] = [];
   let budgets: Budget[] = [];
+  let all: Doc[] = [];
   let mainCurrency = 'TRY';
   let day = periodDay(currentUid());
   let month = currentPeriod(new Date(), day);
   host.innerHTML = `
     <div class="page-head expense-head"><h2 class="module-heading">${t("expenses.harcamalar", { p0: (icons.wallet) })}</h2>
-      <button class="btn" id="budgetsBtn">${t('budgets.butceler')}</button><button class="btn" id="income">${t("expenses.gelir")}</button><button class="btn" id="importDoc">${t("expenses.belge_aktar", { p1: (icons.document) })}</button></div>
+      <button class="btn" id="budgetsBtn">${t('budgets.butceler')}</button><button class="btn" id="recurringBtn">${t('recurring.tekrarlayanlar')}</button><button class="btn" id="income">${t("expenses.gelir")}</button><button class="btn" id="importDoc">${t("expenses.belge_aktar", { p1: (icons.document) })}</button></div>
     <div class="period-panel">
       <div class="period-nav" aria-label="${esc(t("expenses.harcama_donemi"))}">
         <button class="icon-btn" id="prev" aria-label="${esc(t("expenses.onceki_donem"))}">‹</button>
@@ -77,6 +86,7 @@ routes.expenses = (host, ctx) => {
     </div>
     <div class="stats" id="stats"></div>
     <section class="budget-panel" id="budgets" aria-label="${esc(t('budgets.butceler'))}"></section>
+    <div id="upcoming"></div>
     <div class="list" id="cats"></div>
     <div id="days" style="margin-top:14px"></div>`;
   const $ = (s: string) => host.querySelector<HTMLElement>(s)!;
@@ -180,6 +190,15 @@ routes.expenses = (host, ctx) => {
       render();
     },
   }));
+  $('#recurringBtn').addEventListener('click', openRecurring);
+  const openRule = (e: Event) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-recurring]')) return openRecurring();
+    const found = recurringIn(all).find((r) => r.id === target.closest<HTMLElement>('[data-rule]')?.dataset.rule);
+    if (found) editRecurring(found);
+  };
+  $('#upcoming').addEventListener('click', openRule);
+  $('#upcoming').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as HTMLElement).dataset.rule) openRule(e); });
   $('#income').addEventListener('click', () => editExpense(null, true));
   $('#budgetsBtn').addEventListener('click', () => editBudgets(budgets, mainCurrency));
   $('#budgets').addEventListener('click', (e) => {
@@ -190,6 +209,8 @@ routes.expenses = (host, ctx) => {
     render();
   });
   const stop = watch<Expense>('expenses', (docs) => {
+    all = docs;
+    $('#upcoming').innerHTML = upcomingHtml(docs);
     rows = docs
       .filter((d) => Number.isFinite(Number(d.amount)) && typeof d.spent_at === 'string' && Number.isFinite(Date.parse(d.spent_at)))
       .map((d) => ({ ...d, amount: Number(d.amount), currency: /^[A-Za-z]{3}$/.test(d.currency) ? d.currency.toUpperCase() : 'TRY' }));

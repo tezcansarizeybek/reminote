@@ -1,0 +1,13 @@
+/* Reminders that rang stay in the corner until they are answered. */
+#reminders { position: fixed; z-index: 55; right: calc(16px + var(--sa-r)); bottom: calc(16px + var(--sa-b)); display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 90px); overflow: auto; border: 0; padding: 0; margin: 0; inset: auto calc(16px + var(--sa-r)) calc(16px + var(--sa-b)) auto; background: none; color: inherit; }
+#reminders:empty { display: none; }
+.reminder-card { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px; background: var(--surface); border: 1px solid var(--brand); border-radius: 16px; box-shadow: 0 8px 28px rgb(0 0 0 / .25); animation: sheet-up .2s ease-out; }
+.reminder-card a { min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.reminder-card small { display: block; margin-top: 2px; color: var(--muted); }
+.reminder-card footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .88rem; color: var(--muted); }
+.reminder-card footer .btn { flex: 1; justify-content: center; text-align: center; padding: 7px 10px; color: var(--text); }
+@media (max-width: 760px) {
+  #reminders { inset: auto 12px calc(76px + var(--sa-b)) 12px; width: auto; }
+  .reminder-card footer .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .reminder-card { animation: none; } }

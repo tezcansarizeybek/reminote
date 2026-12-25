@@ -29,6 +29,7 @@ sys-locale = "0.3"
 url = "2"
 percent-encoding = "2"
 encoding_rs = "0.8"
+sha2 = "0.11"
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 xcap = "0.11"

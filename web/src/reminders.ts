@@ -1,16 +1,20 @@
 // Automatic reminders while Reminote is open: to-dos at their reminder time,
 // planning cards (mine, or on my private boards) before their due time, and a
 // note when someone gives me a card. Shown as system notifications when
-// allowed, else as a toast.
+// allowed, and as a card in the corner that stays until it is answered or put off.
 
 import { myMentions, writerName } from './comments';
 import { habitReminders } from './habits';
-import { isNative, requestNativeNotifications, syncNativeReminders } from './native';
+import { icons } from './icons';
+import { isNative, onNativeSnooze, requestNativeNotifications, syncNativeReminders } from './native';
 import { t } from './i18n';
 import type { Plan } from './planning';
-import { currentUid, currentUid as myUid, watch, type NoteDoc } from './sync';
+import { paymentReminders } from './recurring';
+import './reminder-card.css';
+import { isStale, rootKey, snoozeId, SNOOZES, snoozeUntil, withSnoozed, type Snooze, type Snoozed } from './snooze';
+import { currentUid, currentUid as myUid, draft, removeForever, save, snapshot, watch, type Doc, type NoteDoc } from './sync';
 import { asRemind, assigneesOf, isAssigned } from './tasks';
-import { fmtDate, toast } from './ui';
+import { background, esc, fmtDate, toast } from './ui';
 
 type Due = { key: string; at: number; title: string; body: string; href: string };
 
@@ -21,6 +25,8 @@ const HORIZON_MS = 24 * 3600_000;
 
 let notes: NoteDoc[] = [];
 let plans: Plan[] = [];
+let expenses: Doc[] = [];
+let snoozed: Snoozed = {};
 let timers = new Map<string, number>();
 let stops: (() => void)[] = [];
 let uid: string | null = null;
@@ -49,7 +55,8 @@ export async function enableNotifications() {
   return answer === 'granted';
 }
 
-function show(title: string, body: string, href: string, tag: string) {
+function show(title: string, body: string, href: string, tag: string, asCard = false) {
+  if (asCard) addCard(title, body, href, rootKey(tag));
   if (notificationsAllowed()) {
     try {
       const n = new Notification(title, { body, tag, icon: '/icon.png' });
@@ -60,13 +67,83 @@ function show(title: string, body: string, href: string, tag: string) {
         location.hash = href;
         n.close();
       };
-      if (document.visibilityState === 'visible') toast(`${title} · ${body}`);
+      if (!asCard && document.visibilityState === 'visible') toast(`${title} · ${body}`);
       return;
     } catch {
       // Some mobile browsers only notify through a service worker: fall back to a toast.
     }
   }
-  toast(`🔔 ${title}${body ? ` · ${body}` : ''}`);
+  if (!asCard) toast(`🔔 ${title}${body ? ` · ${body}` : ''}`);
+}
+
+const snoozeLabel = (s: Snooze) => (s === 'tomorrow' ? t('tasks.yarin') : s === '1h' ? t('tasks.sa', { p0: 1 }) : t('tasks.dk', { p0: 10 }));
+/** A habit asks again tomorrow by itself. */
+const choicesFor = (root: string) => SNOOZES.filter((s) => s !== 'tomorrow' || !root.startsWith('habit:'));
+
+function snooze(root: string, choice: Snooze) {
+  const until = snoozeUntil(choice);
+  snoozed = { ...snoozed, [root]: until };
+  const id = snoozeId(root);
+  background(save('snoozes', { ...(snapshot('snoozes').find((s) => s.id === id) ?? draft('snoozes', { id })), key: root, until }));
+  // On the phone it may have rung with the app closed.
+  fired.add(root);
+  keep('fired', fired);
+  dropCard(root);
+  schedule();
+  toast(t('reminders.ertelendi', { p0: fmtDate(new Date(until).toISOString()) }));
+}
+
+/** Put off here or on another device: it is quiet everywhere until then. */
+function takeSnoozes(docs: Doc[]) {
+  snoozed = {};
+  for (const d of docs) {
+    const key = String(d.key ?? ''), until = Number(d.until);
+    if (!key || !Number.isFinite(until)) continue;
+    if (isStale(until)) {
+      background(removeForever('snoozes', d.id, d));
+      continue;
+    }
+    snoozed[key] = until;
+    fired.add(key);
+    if (until > Date.now()) dropCard(key);
+  }
+  keep('fired', fired);
+  schedule();
+}
+
+const cardFor = (root: string) => [...document.querySelectorAll<HTMLElement>('.reminder-card')].find((c) => c.dataset.key === root);
+function dropCard(root: string) {
+  cardFor(root)?.remove();
+  const box = document.getElementById('reminders');
+  if (box && !box.childElementCount) box.remove();
+}
+function addCard(title: string, body: string, href: string, root: string) {
+  dropCard(root);
+  let box = document.getElementById('reminders');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'reminders';
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', t('tasks.hatirlatici'));
+    box.popover = 'manual';
+    document.body.append(box);
+  }
+  const card = document.createElement('section');
+  card.className = 'reminder-card';
+  card.dataset.key = root;
+  card.setAttribute('role', 'alert');
+  card.innerHTML = `<a href="${esc(href)}"><b>${esc(title)}</b><small>${esc(body)}</small></a>
+    <button type="button" class="icon-btn" data-close aria-label="${esc(t('create.kapat'))}">${icons.close}</button>
+    <footer>${esc(t('reminders.ertele'))} ${choicesFor(root).map((s) => `<button type="button" class="btn small" data-snooze="${s}">${esc(snoozeLabel(s))}</button>`).join('')}</footer>`;
+  card.addEventListener('click', (e) => {
+    const target = e.target as Element, choice = target.closest<HTMLElement>('[data-snooze]')?.dataset.snooze;
+    if (choice) snooze(root, choice as Snooze);
+    else if (target.closest('[data-close], a')) dropCard(root);
+  });
+  box.append(card);
+  // In the top layer, and again after a dialog opened: over what is on screen.
+  if (box.matches(':popover-open')) box.hidePopover();
+  box.showPopover();
 }
 
 function dueItems(): Due[] {
@@ -94,7 +171,8 @@ function dueItems(): Due[] {
     });
   }
   for (const h of habitReminders()) out.push({ key: h.id, at: h.at.getTime(), title: h.title, body: t('habits.hatirlatma'), href: '#/habits' });
-  return out;
+  out.push(...paymentReminders(expenses));
+  return withSnoozed(out, snoozed);
 }
 
 let nativeTimer = 0;
@@ -104,11 +182,15 @@ function schedule() {
   // On the phone the system keeps the alarms, so they ring with the app closed.
   if (isNative()) {
     clearTimeout(nativeTimer);
-    nativeTimer = window.setTimeout(() => void syncNativeReminders(dueItems().filter((d) => !fired.has(d.key))).catch((e) => console.warn('Reminders', e)), 800);
+    nativeTimer = window.setTimeout(() => void syncNativeReminders(dueItems().filter((d) => !fired.has(d.key)).map((d) => ({ ...d, snooze: choicesFor(rootKey(d.key)).map((id) => ({ id, title: snoozeLabel(id) })) }))).catch((e) => console.warn('Reminders', e)), 800);
   }
   const now = Date.now();
   const wanted = new Set<string>();
-  for (const d of dueItems()) {
+  const items = dueItems();
+  // Done, deleted or moved meanwhile: its card goes too.
+  const alive = new Set(items.map((d) => d.key));
+  document.querySelectorAll<HTMLElement>('.reminder-card').forEach((c) => alive.has(c.dataset.key!) || dropCard(c.dataset.key!));
+  for (const d of items) {
     if (fired.has(d.key) || d.at < now - CATCH_UP_MS || d.at > now + HORIZON_MS) continue;
     wanted.add(d.key);
     if (timers.has(d.key)) continue;
@@ -116,7 +198,7 @@ function schedule() {
       timers.delete(d.key);
       fired.add(d.key);
       keep('fired', fired);
-      show(d.title, d.body, d.href, d.key);
+      show(d.title, d.body, d.href, d.key, true);
     }, Math.max(0, d.at - now)));
   }
   // Done, deleted or moved: drop the old timer.
@@ -164,9 +246,16 @@ export function startReminders() {
   uid = now;
   if (isNative()) void requestNativeNotifications().then(schedule).catch(() => {});
   fired = load('fired');
+  onNativeSnooze((key, choice) => {
+    if (uid && (SNOOZES as readonly string[]).includes(choice)) snooze(rootKey(key), choice as Snooze);
+  });
   seenAssigned = toldMentions = null;
   stops = [
     watch('habits', () => schedule()),
+    watch('expenses', (d) => {
+      expenses = d;
+      schedule();
+    }),
     watch<NoteDoc>('notes', (d) => {
       notes = d;
       schedule();
@@ -177,6 +266,7 @@ export function startReminders() {
       checkAssignments();
     }),
     watch('comments', checkMentions),
+    watch('snoozes', takeSnoozes),
   ];
   const hourly = window.setInterval(schedule, 3600_000);
   stops.push(() => clearInterval(hourly));
@@ -190,5 +280,8 @@ export function stopReminders() {
   timers = new Map();
   notes = [];
   plans = [];
+  expenses = [];
+  snoozed = {};
+  document.getElementById('reminders')?.remove();
   uid = null;
 }

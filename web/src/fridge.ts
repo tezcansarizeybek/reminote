@@ -22,7 +22,7 @@ const expiryPill = (iso: string | null) => {
   return `<span class="pill" title="${fmtDay(iso!)}">${t("fridge.gun", { p1: (d) })}</span>`;
 };
 
-export function editFridgeItem(existing: FridgeItem | null, preset: Partial<FridgeItem> = {}) {
+export function editFridgeItem(existing: FridgeItem | null, preset: Partial<FridgeItem> = {}, saved?: (item: FridgeItem) => void) {
   const item = existing ?? draft<FridgeItem>('fridge', { quantity: 1, unit: 'pcs', category: 'other', expires_at: null, ...preset } as Partial<FridgeItem>);
   formDialog({
     title: existing ? t("fridge.urunu_duzenle") : t("fridge.buzdolabina_ekle"),
@@ -47,9 +47,23 @@ export function editFridgeItem(existing: FridgeItem | null, preset: Partial<Frid
       let category = val(f, 'category');
       if (!existing && category === 'other') category = guessFoodCategory(name);
       const date = val(f, 'expires_at');
-      background(save('fridge', { ...item, _space: readSpaceField(f, item), name, quantity: quantity ?? 1, unit, category, expires_at: date ? new Date(`${date}T23:59:00`).toISOString() : null }));
+      const record: FridgeItem = { ...item, _space: readSpaceField(f, item), name, quantity: quantity ?? 1, unit, category, expires_at: date ? new Date(`${date}T23:59:00`).toISOString() : null };
+      background(save('fridge', record));
+      saved?.(record);
     },
   });
+}
+
+/** Reads a barcode, then asks for the amount and the date; a name corrected there is remembered. */
+export async function scanBarcode() {
+  try {
+    const { openBarcode, rememberProduct } = await import('./barcode-scan');
+    openBarcode(({ code, name, category }) => {
+      editFridgeItem(null, { name, category }, (item) => rememberProduct(code, item.name, item.category));
+    });
+  } catch {
+    toast(t('scan.failed'));
+  }
 }
 
 routes.fridge = (host, ctx) => {
@@ -58,7 +72,8 @@ routes.fridge = (host, ctx) => {
   host.innerHTML = `
     <div class="page-head"><h2 class="module-heading">${t("fridge.buzdolabi", { p0: (icons.refrigerator) })}</h2>
       <button class="chip on" data-f="all">${t("fridge.tumu")}</button><button class="chip" data-f="soon">${t("fridge.tarihi_yakin")}</button>
-      <button type="button" class="btn small fridge-camera" data-scan>${icons.camera}${esc(t('scan.title'))}</button></div>
+      <button type="button" class="btn small fridge-camera" data-scan>${icons.camera}${esc(t('scan.title'))}</button>
+      <button type="button" class="btn small fridge-camera" data-barcode>${icons.barcode}${esc(t('barcode.okut'))}</button></div>
     <div id="lists"></div>`;
   let scanner: HTMLDialogElement | undefined;
   host.querySelector('[data-scan]')!.addEventListener('click', async () => {
@@ -69,6 +84,7 @@ routes.fridge = (host, ctx) => {
       toast(t('scan.failed'));
     }
   });
+  host.querySelector('[data-barcode]')!.addEventListener('click', () => void scanBarcode());
   const lists = host.querySelector<HTMLElement>('#lists')!;
 
   const render = () => {

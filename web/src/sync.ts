@@ -299,7 +299,7 @@ export const recoveryKey = () => cipher?.recoveryKey ?? null;
 
 export type Collection =
   | 'notes' | 'shopping' | 'fridge' | 'expenses' | 'recipes' | 'captures' | 'plans'
-  | 'counters' | 'habits' | 'budgets' | 'meals' | 'templates' | 'docs' | 'trash' | 'focus' | 'comments';
+  | 'counters' | 'habits' | 'budgets' | 'meals' | 'templates' | 'docs' | 'trash' | 'focus' | 'comments' | 'snoozes' | 'products';
 export type Doc = { id: string; created_at: string; updated_at: string; [field: string]: unknown };
 
 export const activeCipher = () => cipher;
@@ -329,7 +329,7 @@ export const spacesFor = (name: Collection) =>
 // Notes, tasks and plans start private; household lists (fridge, shopping, expenses, recipes) go to the
 // first space that shares them. The user can pick per module; a screen showing one space (the notes
 // tabs) sends new records there while it is open.
-const PERSONAL_FIRST = new Set<Collection>(['notes', 'plans', 'captures', 'counters', 'habits', 'templates', 'docs', 'trash', 'focus', 'comments']);
+const PERSONAL_FIRST = new Set<Collection>(['notes', 'plans', 'captures', 'counters', 'habits', 'templates', 'docs', 'trash', 'focus', 'comments', 'snoozes', 'products']);
 const placeKey = () => `remi.place.${auth.currentUser?.uid ?? ''}`;
 export type Place = 'auto' | 'personal' | string;
 
@@ -565,6 +565,15 @@ function onlineFlush() {
 
 /** Pull-to-refresh: send waiting writes and fetch what changed, now. */
 export const refreshNow = () => (engine ? pull(engine) : Promise.resolve());
+/** Asks the server for news; true once everything it had is here, false offline. */
+export async function caughtUp(): Promise<boolean> {
+  const e = engine, asked = Date.now();
+  if (!e) return false;
+  await pull(e);
+  return engine === e && (synced.get(e) ?? 0) >= asked;
+}
+/** When each engine last got to the end of a pull. */
+const synced = new WeakMap<Engine, number>();
 
 /** Sends what is waiting and tells how many records are still only on this device. */
 export async function unsent(): Promise<number> {
@@ -694,6 +703,7 @@ function pull(e: Engine): Promise<void> {
           if (page.more) more = true;
         }
       }
+      synced.set(e, Date.now());
       markReady(e);
     } while (e.again && engine === e);
   })()
@@ -1114,7 +1124,7 @@ export async function noteVersions(id: string, space: string | null, before?: nu
 
 // Trash
 
-const NOT_TRASHED = new Set<Collection>(['trash', 'captures', 'comments']);
+const NOT_TRASHED = new Set<Collection>(['trash', 'captures', 'comments', 'snoozes']);
 
 /** A deleted record kept privately for a while; its id is derived from the original so a re-delete replaces it. */
 export type TrashDoc = Doc & {
@@ -1170,6 +1180,8 @@ const DEFAULTS: Record<Collection, Record<string, unknown>> = {
   trash: {},
   focus: {},
   comments: {},
+  snoozes: {},
+  products: {},
 };
 
 /** Every collection there is. */

@@ -159,6 +159,7 @@ routes.agenda = (host, ctx) => {
         <span class="spacer"></span>
         <button type="button" class="btn small" id="addOccasion">🎂 ${t('occasions.ozel_gun_ekle')}</button>
         <button type="button" class="btn small" id="googleImport">${t('occasions.googledan_aktar')}</button>
+        <button type="button" class="btn small" data-export title="${esc(t('agenda.takvime_aktar_aciklama'))}">${icons.download} ${esc(t('agenda.takvime_aktar'))}</button>
         <label class="check-row"><input type="checkbox" id="showDone" ${showDone ? 'checked' : ''}> ${t('tasks.tamamlananlari_goster')}</label></div>
       ${notificationsAsk() ? `<div class="banner">${icons.bell}<span>${t('tasks.bildirim_aciklama')}</span><button class="btn primary" id="allow">${t('tasks.bildirimleri_ac')}</button></div>` : ''}
       ${counts.size > 2 ? `<div class="chips agenda-shows" role="tablist">${SHOWS.filter(([k]) => counts.get(k))
@@ -177,6 +178,7 @@ routes.agenda = (host, ctx) => {
   };
 
   host.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('[data-export]')) return void import('./agenda-export').then((m) => m.exportAgenda());
     const target = e.target as HTMLElement;
     if (target.id === 'allow') return void enableNotifications().then(render);
     const chip = target.closest<HTMLElement>('[data-show]');

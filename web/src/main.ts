@@ -7,6 +7,8 @@ import { myMentions } from './comments';
 import { installNativeShell, isNative, onAppLink } from './native';
 import { loadCore } from './core';
 import { startFreshness } from './freshness';
+import { startOffline } from './offline';
+import { forgetLock, lockNow, lockSet, openLockSettings, startLock } from './lock';
 import { initializeLocale, languages, locale, selectLanguage, t } from './i18n';
 import './style.css';
 import type { User } from 'firebase/auth';
@@ -15,6 +17,7 @@ import './fridge';
 import './shopping';
 import './recipes';
 import './expenses';
+import { openRecurring, startRecurring, stopRecurring } from './recurring';
 import './planning';
 import { icons } from './icons';
 import { capture, openCreate, openQuickAdd } from './create';
@@ -295,6 +298,7 @@ function renderShell() {
         <button id="showShortcuts">${t("shortcuts.kisayollar")} <kbd>?</kbd></button>
         <a href="#/trash" class="menu-link">${t('nav.cop_kutusu')}</a>
         <button id="openBackup">${t('trash.yedekleme')}</button>
+        <button id="lockSettings">${t('lock.baslik')}</button>
         <button id="showKey">${t("main.kurtarma_anahtarini_goster")}</button>
         ${isNative() || desktop ? `<button id="checkUpdate">${t('update.guncellemeleri_denetle')} <span class="hint" id="appVersion"></span></button>` : ''}
         <button id="logout">${t("main.cikis_yap")}</button>
@@ -359,6 +363,7 @@ function renderShell() {
   if (!desktop || desktop.kind === 'main') {
     startReminders();
     void import('./occasions').then((m) => m.startOccasions());
+    startRecurring();
     void import('./push').then((m) => m.startPush());
     startWidgets();
   }
@@ -377,6 +382,10 @@ function renderShell() {
   stopMentions?.();
   stopMentions = watch('comments', paintCounts);
   paintCounts();
+  app.querySelector('#lockSettings')!.addEventListener('click', () => {
+    setMenu(false);
+    openLockSettings();
+  });
   app.querySelector('#showKey')!.addEventListener('click', () => {
     const key = recoveryKey();
     if (key) prompt(t("main.kurtarma_anahtariniz_guvenli_bir_yerde_saklayin"), key);
@@ -415,6 +424,9 @@ function installCommands() {
       { id: 'new:ai', label: t('create.yapay_zekayla_ekle'), icon: icons.ai, hint: 'Y', group: t('admin.ekle'), run: capture },
       { id: 'new:here', label: t('shortcuts.bu_sayfaya_ekle'), icon: icons.plus, hint: 'E', group: t('admin.ekle'), run: () => openCreate(activePath) },
       { id: 'new:occasion', label: t('occasions.ozel_gun_ekle'), icon: icons.calendar, group: t('admin.ekle'), run: () => void import('./occasions').then((m) => m.openOccasionEditor()) },
+      ...(lockSet() ? [{ id: 'lock:now', label: t('lock.simdi_kilitle'), icon: icons.lock, group: t('palette.gorunum'), run: lockNow }] : [{ id: 'lock:set', label: t('lock.baslik'), icon: icons.lock, group: t('palette.gorunum'), run: openLockSettings }]),
+      { id: 'go:ics', label: t('agenda.takvime_aktar'), icon: icons.download, group: t('tasks.ajanda'), run: () => void import('./agenda-export').then((m) => m.exportAgenda()) },
+      { id: 'go:recurring', label: t('recurring.tekrarlayanlar'), icon: icons.repeat, group: t('home.harcamalar'), run: openRecurring },
       { id: 'import:google', label: t('occasions.googledan_aktar'), icon: icons.calendar, group: t('palette.git'), run: () => void import('./occasions').then((m) => m.openGoogleImport()) },
       { id: 'view:split', label: splitPath ? t('palette.yan_gorunumu_kapat') : t('palette.yan_yana_ac'), icon: icons.columns, hint: 'Ctrl \\', group: t('palette.gorunum'), run: () => toggleSplit() },
       ...navItems().filter(([p]) => p !== 'files').map(([p, icon, label]) => ({ id: `side:${p}`, label, icon, group: t('palette.yanda_ac'), run: () => toggleSplit(p) })),
@@ -426,14 +438,6 @@ function installCommands() {
         { id: 'desk:file', label: t('files.dosyaya_git'), icon: icons.file, hint: 'Ctrl P', group: t('files.dosyalar'), run: () => { location.hash = '#/files'; void import('./files').then((m) => m.quickOpen()); } },
       ] : []),
     ];
-    // Records too: notes, tasks and boards by title.
-    for (const n of snapshot<SyncNote>('notes').slice(0, 400)) {
-      const title = (n.title || '').trim() || String(n.content ?? '').trim().slice(0, 60);
-      if (title) items.push({ id: `note:${n.id}`, label: title, icon: n.kind === 'todo' ? icons.todo : icons.note, group: n.kind === 'todo' ? t('notes.gorev') : t('notes.not'), run: () => void openNoteEditor(n as never) });
-    }
-    for (const b of snapshot<{ id: string; type?: string; title?: string; created_at: string; updated_at: string }>('plans')) {
-      if (b.type === 'board' && b.title) items.push({ id: `board:${b.id}`, label: b.title, icon: icons.kanban, group: t('planning.pano'), run: go(`planning/${b.id}`) });
-    }
     return items;
   });
   if (commandsReady) return;
@@ -642,8 +646,10 @@ function openMore() {
 }
 
 await Promise.all([initializeLocale(), loadCore()]);
+startLock(leave);
 void installNativeShell();
 startFreshness();
+startOffline();
 
 // Invitations to shared spaces: a count in the menu and a note when a new one arrives.
 const seenInvites = new Set<string>();
@@ -664,6 +670,7 @@ onUser(async (u) => {
   stopSpaces();
   stopReminders();
   void import('./occasions').then((m) => m.stopOccasions());
+  stopRecurring();
   stopWidgets();
   seenInvites.clear();
   stopAllFeeds();
@@ -671,6 +678,7 @@ onUser(async (u) => {
   clearAttachmentCache();
   user = u;
   if (!u) {
+    forgetLock();
     renderSignIn();
     return;
   }

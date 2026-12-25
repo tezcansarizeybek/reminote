@@ -85,14 +85,14 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       await sleep(1500);
       await bridge.quick();
       await sleep(1500);
-      // A sound becomes an MP3 next to it: reading, encoding and saving. The upper petal is the first one.
+      // A picture becomes a JPEG next to it: reading, encoding and saving. The upper petal is the first one.
       const island = (arg) => window.__TAURI__.core.invoke('desktop', { op: 'island', arg });
       localStorage.removeItem('smoke.island');
-      await island({ keys: 1, file: 'ses.wav' });
+      await island({ keys: 1, file: 'resim.png' });
       await until('island page', () => localStorage.getItem('smoke.island') === 'ready');
-      await island({ keys: 0, file: 'ses.wav', x: 230, y: 90 });
+      await island({ keys: 0, file: 'resim.png', x: 230, y: 90 });
       const result = await until('island result', () => (localStorage.getItem('smoke.island') !== 'ready' && localStorage.getItem('smoke.island')));
-      if (!result.includes('ses.mp3')) throw Error('island: ' + result);
+      if (!result.includes('resim.jpg')) throw Error('island: ' + result);
       // Shift is not down any more, "new note" is.
       await island({ keys: 2, file: 'deneme.txt' });
       await sleep(500);

@@ -1,4 +1,5 @@
 import './tauri';
+import type { Job } from './island-media-tools';
 // The desktop app (Electron or Tauri) adds window.reminoteDesktop; on the web and the phone it is missing.
 
 export type FileEntry = { name: string; path: string; dir: boolean };
@@ -29,12 +30,24 @@ export type Desktop = {
     onKeys(cb: (keys: number) => void): void;
     onDrag(cb: (drag: { files?: { name: string; dir: boolean; size: number }[]; at?: [number, number]; drop?: true; leave?: true }) => void): void;
     onClosed(cb: () => void): void;
-    tell(op: 'take' | 'card' | 'tools' | 'done' | 'close' | 'reveal' | 'paths' | 'text' | 'files', text?: string): Promise<void>;
+    tell(op: 'take' | 'card' | 'tools' | 'done' | 'close' | 'reveal' | 'undo' | 'stop' | 'paths' | 'text' | 'files', text?: string): Promise<void>;
     /** The contents of dropped file `n`. */
     read(n: number): Promise<ArrayBuffer>;
     /** Saves a result next to dropped file `n` and returns its path. */
     save(n: number, name: string, contents: Blob): Promise<string>;
     copyPicture(image: ImageData): Promise<void>;
+    /** Whether FFmpeg is there; if not, how many MB `install` fetches (null: only the user can install it). */
+    setup(install: boolean): Promise<{ ready: boolean; megabytes: number | null }>;
+    /** Works on dropped file `n` on the disk; returns what was made. */
+    media(n: number, job: Job, suffix: string): Promise<string[]>;
+    look(n: number, what: 'info' | 'preview' | 'frame' | 'picture', at?: number): Promise<ArrayBuffer>;
+    /** Unpacks archive `n` into a new folder. */
+    unpack(n: number): Promise<string>;
+    /** What can make a PDF of a document: a browser for our own page, LibreOffice for the file itself. */
+    printers(): Promise<{ page: boolean; office: boolean }>;
+    print(html: string): Promise<ArrayBuffer>;
+    office(n: number): Promise<ArrayBuffer>;
+    onProgress(cb: (n: number) => void): void;
   };
   pendingFiles(): Promise<string[]>;
   onOpenFiles(cb: (list: string[]) => void): () => void;

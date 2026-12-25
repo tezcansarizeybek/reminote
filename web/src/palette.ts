@@ -2,7 +2,7 @@
 import { t } from './i18n';
 import { dialog, esc } from './ui';
 
-export type PickItem = { id: string; label: string; detail?: string; icon?: string; hint?: string; group?: string; run?: () => void };
+export type PickItem = { id: string; label: string; detail?: string; icon?: string; hint?: string; group?: string; /** The place in a text that was found, on a line of its own. */ excerpt?: string; run?: () => void };
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/ı/g, 'i');
 
@@ -29,7 +29,7 @@ export function fuzzy(text: string, query: string): number {
 }
 
 /** A searchable list in a dialog; resolves with the chosen item, or null. */
-export function pick(items: PickItem[], opts: { placeholder: string; score?: (item: PickItem, q: string) => number; limit?: number }): Promise<PickItem | null> {
+export function pick(items: PickItem[], opts: { placeholder: string; score?: (item: PickItem, q: string) => number; limit?: number; /** More to show for what is typed, after the list's own matches. */ more?: (q: string) => PickItem[] }): Promise<PickItem | null> {
   return new Promise((resolve) => {
     document.querySelector<HTMLDialogElement>('dialog.palette[open]')?.close();
     const dlg = dialog(`<div class="palette-box">
@@ -51,9 +51,10 @@ export function pick(items: PickItem[], opts: { placeholder: string; score?: (it
       const score = opts.score ?? ((item: PickItem, query: string) => Math.max(fuzzy(item.label, query), fuzzy(`${item.group ?? ''} ${item.label} ${item.detail ?? ''}`, query) * 0.6));
       shown = items.map((item) => ({ item, s: score(item, q) })).filter((x) => x.s > 0)
         .sort((x, y) => (q ? y.s - x.s : 0)).slice(0, opts.limit ?? 60).map((x) => x.item);
+      if (opts.more && q.trim()) shown = shown.slice(0, 12).concat(opts.more(q));
       at = Math.min(at, Math.max(0, shown.length - 1));
       list.innerHTML = shown.length ? shown.map((item, i) => `<li role="option" class="${i === at ? 'on' : ''}" aria-selected="${i === at}" data-i="${i}">
-        ${item.icon ?? ''}<span class="label">${item.group ? `<span class="group">${esc(item.group)}:</span> ` : ''}${esc(item.label)}</span>
+        ${item.icon ?? ''}<span class="label">${item.group ? `<span class="group">${esc(item.group)}:</span> ` : ''}${esc(item.label)}${item.excerpt ? `<small>${esc(item.excerpt)}</small>` : ''}</span>
         ${item.detail ? `<span class="detail">${esc(item.detail)}</span>` : ''}${item.hint ? `<kbd>${esc(item.hint)}</kbd>` : ''}</li>`).join('')
         : `<li class="none">${esc(t('palette.sonuc_yok'))}</li>`;
       list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
@@ -89,6 +90,7 @@ export function setCommands(fn: () => PickItem[]) {
 
 export async function openPalette() {
   if (!source) return;
-  const chosen = await pick(source(), { placeholder: t('palette.komut_ya_da_kayit_ara'), limit: 80 });
+  const { recordSearch } = await import('./search');
+  const chosen = await pick(source(), { placeholder: t('palette.komut_ya_da_kayit_ara'), limit: 80, more: recordSearch() });
   chosen?.run?.();
 }

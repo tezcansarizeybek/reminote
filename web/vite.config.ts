@@ -80,9 +80,37 @@ const buildId = (emulator: boolean): Plugin => ({
   transformIndexHtml: () => [{ tag: 'meta', attrs: { name: emulator ? 'reminote-emulator' : 'reminote-build', content: BUILD }, injectTo: 'head' }],
 });
 
+/** Big parts that need the network anyway or are rarely used; opened once, they are kept too. */
+const LATER = /ort-wasm|tesseract|worker|heic|pdf|mediabunny|island|fridge-|transcription|desktop-/i;
+/** The service worker with this build's files; other languages are kept once they are chosen. */
+const offlineCopy = (): Plugin => ({
+  name: 'reminote-offline',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const languages = new Set(readdirSync('src/locales').map((f) => f.replace(/\.json$/, '')).filter((l) => l !== 'tr'));
+    // What the page cannot start without, whatever it is called.
+    const needed = new Set<string>();
+    const need = (name: string) => {
+      const chunk = bundle[name];
+      if (needed.has(name) || chunk?.type !== 'chunk') return;
+      needed.add(name);
+      chunk.imports.forEach(need);
+      chunk.viteMetadata?.importedCss.forEach((css) => needed.add(css));
+    };
+    for (const f of Object.values(bundle)) if (f.type === 'chunk' && f.isEntry && f.facadeModuleId?.endsWith('/index.html')) need(f.fileName);
+    if (!needed.size) this.error('offline copy: the entry of index.html was not found');
+    const files = Object.values(bundle).filter((f) => needed.has(f.fileName) || (/^assets\/.*\.(js|css|wasm)$/.test(f.fileName) && !LATER.test(f.fileName)
+      && !(f.type === 'chunk' && languages.has(f.name)))).map((f) => `/${f.fileName}`);
+    const source = readFileSync('src/sw.js', 'utf8').replace('__BUILD__', BUILD)
+      .replace("['__FILES__']", JSON.stringify([...files, '/icon.png', '/icon-192.png', '/manifest.json']));
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+  },
+});
+
 export default defineConfig(({mode}) => ({
   define: { __BUILD__: JSON.stringify(BUILD) },
-  plugins: [devApi(), precompress(), buildId(mode === 'emulator')],
+  plugins: [devApi(), precompress(), buildId(mode === 'emulator'), offlineCopy()],
   server: {
     proxy: {
       // Everything else under /api goes to the API, the event stream included.
