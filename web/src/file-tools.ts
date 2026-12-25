@@ -56,7 +56,7 @@ function wheel(available: readonly Mode[], selected: Mode, interactive: boolean)
 
 /** How the File Island works; it runs outside this window. */
 const island = () => `<h2>${L('Dosya Adası', 'File Island')}</h2>
-  <p>${L('Reminote çalışırken herhangi bir yerden dosya sürükle ve bir tuşu basılı tut. Çark imlecin üstünde açılır, dosyayı bir dilime bırakman yeter. Sonuç dosyanın yanına kaydedilir, aslı değişmez.', 'While Reminote runs, drag files from anywhere and hold a key. The wheel opens over the pointer: drop the files on a slice. The result is saved next to the file, the original stays as it is.')}</p>
+  <p>${L('Reminote çalışırken herhangi bir yerden dosya sürükle ve bir tuşu basılı tut. Çark imlecin üstünde açılır, başka bir tuşa basınca onun çarkına geçer. Dosyayı bir dilime bırakman yeter. Sonuç dosyanın yanına kaydedilir, aslı değişmez.', 'While Reminote runs, drag files from anywhere and hold a key. The wheel opens over the pointer, and pressing another key switches to its wheel. Drop the files on a slice. The result is saved next to the file, the original stays as it is.')}</p>
   <div class="wheel-help">
     <div>${icons.refresh}${L('Dönüştür: görsel, ses, video, PDF, belge, tablo', 'Convert: pictures, sound, video, PDF, documents, tables')}<kbd>Shift</kbd></div>
     <div>${icons.settings}${L('Araçlar: kırp, sıkıştır, sansürle, böl, metni oku', 'Tools: crop, compress, redact, split, read text')}<kbd>${command}</kbd></div>

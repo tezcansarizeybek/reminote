@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { byMask, items, kindOf, sector, type Dropped } from './island-catalog.ts';
+import { byKey, items, kindOf, sector, type Dropped } from './island-catalog.ts';
 import { angle, point } from './file-wheel.ts';
 
 const f = (...names: string[]): Dropped[] => names.map((name) => ({ name, dir: false, size: 1 }));
@@ -22,12 +22,9 @@ test('some tools need one file, some several', () => {
   assert.ok(items('actions', f('a.exe')).includes('hash'));
   assert.deepEqual(items('actions', [{ name: 'x', dir: true, size: 0 }]), ['path', 'open']);
 });
-test('two keys choose an item that exists', () => {
-  for (const mask of [3, 5, 6]) {
-    const { wheel, item } = byMask(mask)!;
-    assert.ok(items(wheel, f('a.png')).includes(item!));
-  }
-  assert.equal(byMask(7), null);
+test('each key has its own wheel', () => {
+  assert.deepEqual([1, 4, 2].map(byKey), ['convert', 'tools', 'actions']);
+  assert.equal(byKey(0), null);
 });
 test('every petal answers to its own middle', () => {
   for (let count = 1; count <= 10; count++)

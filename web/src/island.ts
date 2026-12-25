@@ -9,7 +9,7 @@ import { NOTE_CHANNEL } from './island-note';
 import { INNER, RADIUS, angle, petal, point } from './file-wheel';
 import { initializeLocale, locale } from './i18n';
 import { icons } from './icons';
-import { byMask, common, extension, items, sector, type Dropped, type Wheel } from './island-catalog';
+import { byKey, common, extension, items, sector, type Dropped, type Wheel } from './island-catalog';
 import type { Rect } from './island-image';
 
 const host = document.getElementById('island')!;
@@ -185,43 +185,42 @@ const handOver = (kind: string, title: string, content: string) => new Promise<b
 });
 
 function start(island: NonNullable<typeof shell>) {
-  let mask = 0, over: Dropped[] = [], at: [number, number] | null = null, anchor: [number, number] | null = null;
+  let key = 0, over: Dropped[] = [], at: [number, number] | null = null, anchor: [number, number] | null = null;
   let chosen = -1, drawn = '';
   let abort = new AbortController(), leaving = 0;
 
   function draw() {
-    const which = byMask(mask);
+    const wheel = byKey(key);
     // Until files come in this may be a drag of something else, so nothing shows.
-    if (!which || !over.length) { if (drawn) { drawn = ''; host.innerHTML = ''; } return; }
-    const list = items(which.wheel, over);
+    if (!wheel || !over.length) { if (drawn) { drawn = ''; host.innerHTML = ''; } return; }
+    const list = items(wheel, over);
     const box = Math.min(440, innerWidth * 0.96, innerHeight * 0.96);
     const moved = at && anchor && Math.hypot(at[0] - anchor[0], at[1] - anchor[1]) > 14;
     chosen = moved ? sector(list.length, ((at![0] - innerWidth / 2) * 320) / box + 160, ((at![1] - innerHeight / 2) * 320) / box + 160, INNER, RADIUS + 12) : -1;
-    if (chosen < 0 && which.item) chosen = list.indexOf(which.item);
-    const next = `${mask}/${chosen}/${over.map((f) => f.name).join('/')}`;
+    const next = `${key}/${chosen}/${over.map((f) => f.name).join('/')}`;
     if (next === drawn) return;
     const fresh = !drawn;
     drawn = next;
-    host.innerHTML = wheelSvg(which.wheel, list, chosen, over);
+    host.innerHTML = wheelSvg(wheel, list, chosen, over);
     if (!fresh) host.firstElementChild!.setAttribute('style', 'animation: none');
   }
-  island.onKeys((keys) => {
-    if (keys && !mask) { clearTimeout(leaving); abort.abort(); anchor = at = null; over = []; host.innerHTML = drawn = ''; }
-    mask = keys;
+  island.onKeys((next) => {
+    if (next && !key) { clearTimeout(leaving); abort.abort(); anchor = at = null; over = []; host.innerHTML = drawn = ''; }
+    key = next;
     draw();
   });
-  void island.keys().then((keys) => { if (!mask) { mask = keys; draw(); } });
+  void island.keys().then((now) => { if (!key) { key = now; draw(); } });
   island.onDrag((drag) => {
     if (drag.leave) { over = []; at = anchor = null; return draw(); }
     if (drag.files) over = drag.files;
     if (drag.at) { at = drag.at; anchor ??= at; }
     draw();
     if (!drag.drop) return;
-    const which = byMask(mask), files = over, item = which && chosen >= 0 ? items(which.wheel, files)[chosen] : undefined;
-    mask = 0;
+    const wheel = byKey(key), files = over, item = wheel && chosen >= 0 ? items(wheel, files)[chosen] : undefined;
+    key = 0;
     over = [];
     draw();
-    if (which && item) void run(which.wheel, item, files);
+    if (wheel && item) void run(wheel, item, files);
   });
 
   function card(title: string, detail: string, more = '') {

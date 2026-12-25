@@ -22,9 +22,20 @@ const CARD: (f64, f64) = (560., 128.);
 const SHIFT: u8 = 1;
 const ALT: u8 = 2;
 const COMMAND: u8 = 4;
+const TAB: u8 = 8;
+/// Held with Tab this key changes the program in front, also in the middle of a drag.
+const SWITCHER: u8 = if cfg!(target_os = "macos") {
+    COMMAND
+} else {
+    ALT
+};
+/// Ticks that key is held before it opens the wheel, for Tab to follow.
+const PATIENCE: u32 = 8;
 /// A look at the pointer every 30 ms while a button is down.
 const TICK: Duration = Duration::from_millis(30);
 const IDLE: Duration = Duration::from_millis(90);
+/// Ticks the wheel waits without a key, so that one can be let go before the next is pressed.
+const SWITCH: u32 = 8;
 
 #[derive(Default)]
 pub struct Shared {
@@ -32,7 +43,7 @@ pub struct Shared {
     open: AtomicBool,
     /// Files came in, so this is a drag the island can take.
     confirmed: AtomicBool,
-    /// Keys of the wheel on screen, 0 without one.
+    /// Key of the wheel on screen, 0 without one.
     keys: AtomicU8,
     /// Over the wheel now, dropped on it, and made from what was dropped.
     coming: Mutex<Vec<PathBuf>>,
@@ -60,10 +71,20 @@ enum Step {
 #[derive(Default)]
 struct Machine {
     shown: bool,
-    keys: u8,
-    /// Left with these keys held: they have to change before the wheel comes back.
+    /// The wheel on screen.
+    key: u8,
+    /// Every key held at the last look, and the one of them that counts.
+    held: u8,
+    latest: u8,
+    /// Left with this key held: it has to change before the wheel comes back.
     left: u8,
     ticks: u32,
+    /// Ticks without a key while the wheel is up.
+    loose: u32,
+    /// Ticks the switcher key has been the one that counts.
+    waited: u32,
+    /// Changing programs, until that key is let go.
+    away: bool,
 }
 impl Machine {
     fn hide(&mut self) -> Step {
@@ -71,7 +92,25 @@ impl Machine {
         self.ticks = 0;
         Step::Hide
     }
+    /// The key pressed last wins; when it is let go, one still held takes over.
+    fn pick(&mut self, held: u8) -> u8 {
+        let new = held & !self.held;
+        self.held = held;
+        let from = if new != 0 {
+            new
+        } else if held & self.latest != 0 {
+            self.latest
+        } else {
+            held
+        };
+        // The lowest one, when several came at once.
+        self.latest = from & from.wrapping_neg();
+        self.latest
+    }
     fn step(&mut self, i: Input) -> Step {
+        self.away = i.keys & SWITCHER != 0 && (self.away || i.keys & TAB != 0);
+        let key = self.pick(if self.away { 0 } else { i.keys & !TAB });
+        self.waited = if key == SWITCHER { self.waited + 1 } else { 0 };
         if !i.down {
             self.left = 0;
         }
@@ -84,33 +123,26 @@ impl Machine {
                 Step::Stay
             };
         }
-        let keys = if i.keys == SHIFT | ALT | COMMAND {
-            0
-        } else {
-            i.keys
-        };
         if !self.shown {
-            if keys != self.left {
+            if key != self.left {
                 self.left = 0;
             }
-            if keys == 0 || keys == self.left {
+            if key == 0 || key == self.left || (1..=PATIENCE).contains(&self.waited) {
                 return Step::Stay;
             }
-            (self.shown, self.keys, self.ticks) = (true, keys, 0);
-            return Step::Show(keys);
+            (self.shown, self.key, self.ticks, self.loose) = (true, key, 0, 0);
+            return Step::Show(key);
         }
         // Without files after 1.5 s this is no drag, or its program keeps the drop to itself.
         self.ticks = if i.confirmed { 0 } else { self.ticks + 1 };
-        if keys == 0 {
+        self.loose = if key == 0 { self.loose + 1 } else { 0 };
+        if self.away || !i.near || self.ticks > 50 || self.loose > SWITCH {
+            self.left = key;
             return self.hide();
         }
-        if !i.near || self.ticks > 50 {
-            self.left = keys;
-            return self.hide();
-        }
-        if keys != self.keys {
-            self.keys = keys;
-            return Step::Keys(keys);
+        if key != 0 && key != self.key {
+            self.key = key;
+            return Step::Keys(key);
         }
         Step::Stay
     }
@@ -472,7 +504,7 @@ pub fn smoke(app: &AppHandle, arg: &Value) -> tauri::Result<()> {
 
 #[cfg(windows)]
 mod system {
-    use super::{ALT, COMMAND, SHIFT};
+    use super::{ALT, COMMAND, SHIFT, TAB};
     use tauri::AppHandle;
     use windows_sys::{
         Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
@@ -486,13 +518,16 @@ mod system {
         /// Button down, something dragged, keys held.
         pub fn read(&mut self) -> (bool, bool, u8) {
             let held = |key: u16| unsafe { GetAsyncKeyState(key as i32) } < 0;
+            // Also set after a press between two looks. Read every time, or an old press would count.
+            let tab = unsafe { GetAsyncKeyState(VK_TAB as i32) } != 0;
             let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
             if !held(if swapped { VK_RBUTTON } else { VK_LBUTTON }) {
                 return (false, false, 0);
             }
             let keys = SHIFT * held(VK_SHIFT) as u8
                 + ALT * held(VK_MENU) as u8
-                + COMMAND * held(VK_CONTROL) as u8;
+                + COMMAND * held(VK_CONTROL) as u8
+                + TAB * tab as u8;
             (true, dragging(), keys)
         }
         /// A drag looks for the window under the pointer only when the mouse moves.
@@ -528,7 +563,7 @@ mod system {
 
 #[cfg(target_os = "macos")]
 mod system {
-    use super::{ALT, COMMAND, SHIFT};
+    use super::{ALT, COMMAND, SHIFT, TAB};
     use objc2_app_kit::{
         NSEvent, NSEventModifierFlags, NSPasteboard, NSPasteboardNameDrag, NSPasteboardTypeFileURL,
     };
@@ -567,13 +602,20 @@ mod system {
         }
         pub fn nudge(&self) {}
     }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceKeyState(source: i32, key: u16) -> bool;
+    }
+    const HID_STATE: i32 = 1;
+    const TAB_KEY: u16 = 0x30;
     fn look() -> (bool, u8, isize, bool) {
         let down = NSEvent::pressedMouseButtons() & 1 == 1;
         let flags = NSEvent::modifierFlags_class();
         let held = |flag| flags.contains(flag) as u8;
         let keys = SHIFT * held(NSEventModifierFlags::Shift)
             + ALT * held(NSEventModifierFlags::Option)
-            + COMMAND * held(NSEventModifierFlags::Command);
+            + COMMAND * held(NSEventModifierFlags::Command)
+            + TAB * unsafe { CGEventSourceKeyState(HID_STATE, TAB_KEY) } as u8;
         let board = unsafe { NSPasteboard::pasteboardWithName(NSPasteboardNameDrag) };
         let files = down
             && board
@@ -586,7 +628,7 @@ mod system {
 /// X11 only: Wayland tells no program about drags in other windows.
 #[cfg(target_os = "linux")]
 mod system {
-    use super::{ALT, COMMAND, SHIFT};
+    use super::{ALT, COMMAND, SHIFT, TAB};
     use tauri::AppHandle;
     use x11rb::{
         connection::Connection,
@@ -597,6 +639,8 @@ mod system {
         x: RustConnection,
         root: u32,
         xdnd: u32,
+        /// Key code of Tab, 0 when the keyboard has none.
+        tab: u8,
     }
     impl System {
         pub fn new(_: &AppHandle) -> Option<Self> {
@@ -611,7 +655,18 @@ mod system {
                 .reply()
                 .ok()?
                 .atom;
-            Some(Self { x, root, xdnd })
+            let (first, last) = (x.setup().min_keycode, x.setup().max_keycode);
+            let map = x
+                .get_keyboard_mapping(first, last - first + 1)
+                .ok()?
+                .reply()
+                .ok()?;
+            let tab = map
+                .keysyms
+                .chunks(map.keysyms_per_keycode.max(1) as usize)
+                .position(|syms| syms.contains(&0xff09))
+                .map_or(0, |i| first + i as u8);
+            Some(Self { x, root, xdnd, tab })
         }
         pub fn read(&mut self) -> (bool, bool, u8) {
             let Some(mask) = self
@@ -629,7 +684,8 @@ mod system {
             let held = |flag| mask.contains(flag) as u8;
             let keys = SHIFT * held(KeyButMask::SHIFT)
                 + ALT * held(KeyButMask::MOD1)
-                + COMMAND * held(KeyButMask::CONTROL);
+                + COMMAND * held(KeyButMask::CONTROL)
+                + TAB * self.tabbed() as u8;
             let dragged = self
                 .x
                 .get_selection_owner(self.xdnd)
@@ -637,6 +693,13 @@ mod system {
                 .and_then(|c| c.reply().ok())
                 .is_some_and(|r| r.owner != 0);
             (true, dragged, keys)
+        }
+        fn tabbed(&self) -> bool {
+            self.x
+                .query_keymap()
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .is_some_and(|r| r.keys[self.tab as usize / 8] & (1 << (self.tab % 8)) != 0)
         }
         pub fn nudge(&self) {}
     }
@@ -666,11 +729,48 @@ mod tests {
             Step::Stay
         );
         assert_eq!(m.step(DRAG), Step::Stay);
-        assert_eq!(m.step(held(7)), Step::Stay);
         assert_eq!(m.step(held(SHIFT)), Step::Show(SHIFT));
-        assert_eq!(m.step(held(SHIFT | ALT)), Step::Keys(SHIFT | ALT));
+        assert!((0..SWITCH).all(|_| m.step(DRAG) == Step::Stay));
         assert_eq!(m.step(DRAG), Step::Hide);
-        assert_eq!(m.step(held(ALT)), Step::Show(ALT));
+        // The key that also changes programs opens it a moment later.
+        assert!((0..PATIENCE).all(|_| m.step(held(SWITCHER)) == Step::Stay));
+        assert_eq!(m.step(held(SWITCHER)), Step::Show(SWITCHER));
+    }
+    #[test]
+    fn stays_away_while_changing_programs() {
+        let mut m = Machine::default();
+        assert_eq!(m.step(held(SWITCHER)), Step::Stay);
+        assert_eq!(m.step(held(SWITCHER | TAB)), Step::Stay);
+        assert!((0..100).all(|_| m.step(held(SWITCHER)) == Step::Stay));
+        assert_eq!(m.step(held(SWITCHER | SHIFT)), Step::Stay);
+        assert_eq!(m.step(DRAG), Step::Stay);
+        assert_eq!(m.step(held(SHIFT)), Step::Show(SHIFT));
+        // With the wheel up it switches at once, and Tab takes the wheel down.
+        assert_eq!(m.step(held(SWITCHER)), Step::Keys(SWITCHER));
+        assert_eq!(m.step(held(SWITCHER | TAB)), Step::Hide);
+        assert!((0..100).all(|_| m.step(held(SWITCHER)) == Step::Stay));
+        // Tab alone means nothing.
+        assert_eq!(m.step(held(SHIFT | TAB)), Step::Show(SHIFT));
+    }
+    #[test]
+    fn the_key_pressed_last_wins() {
+        let mut m = Machine::default();
+        assert_eq!(m.step(held(SHIFT)), Step::Show(SHIFT));
+        assert_eq!(m.step(held(SHIFT | COMMAND)), Step::Keys(COMMAND));
+        assert_eq!(m.step(held(SHIFT | COMMAND)), Step::Stay);
+        assert_eq!(m.step(held(7)), Step::Keys(ALT));
+        // Letting go of an older one changes nothing, of the last one goes back.
+        assert_eq!(m.step(held(SHIFT | ALT)), Step::Stay);
+        assert_eq!(m.step(held(SHIFT)), Step::Keys(SHIFT));
+    }
+    #[test]
+    fn keys_can_be_changed_with_a_gap() {
+        let mut m = Machine::default();
+        m.step(held(SHIFT));
+        for key in [COMMAND, ALT, SHIFT] {
+            assert!((0..SWITCH).all(|_| m.step(DRAG) == Step::Stay));
+            assert_eq!(m.step(held(key)), Step::Keys(key));
+        }
     }
     #[test]
     fn leaving_it_needs_another_press() {
@@ -696,9 +796,9 @@ mod tests {
         assert_eq!(m.step(up), Step::Hide);
         let silent = Input {
             confirmed: false,
-            ..held(ALT)
+            ..held(SHIFT)
         };
-        assert_eq!(m.step(silent), Step::Show(ALT));
+        assert_eq!(m.step(silent), Step::Show(SHIFT));
         assert!((0..50).all(|_| m.step(silent) == Step::Stay));
         assert_eq!(m.step(silent), Step::Hide);
         assert_eq!(m.step(silent), Step::Stay);

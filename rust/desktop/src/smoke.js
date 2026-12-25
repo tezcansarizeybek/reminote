@@ -94,9 +94,9 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       const result = await until('island result', () => (localStorage.getItem('smoke.island') !== 'ready' && localStorage.getItem('smoke.island')));
       if (!result.includes('ses.mp3')) throw Error('island: ' + result);
       // Shift is not down any more, "new note" is.
-      await island({ keys: 6, file: 'deneme.txt' });
+      await island({ keys: 2, file: 'deneme.txt' });
       await sleep(500);
-      await island({ keys: 0, file: 'deneme.txt', x: 230, y: 230 });
+      await island({ keys: 0, file: 'deneme.txt', x: 230, y: 90 });
       await until('note from the island', () => [...document.querySelectorAll('dialog[open]')].some((d) =>
         (d.innerText + [...d.querySelectorAll('input, textarea')].map((i) => i.value).join(' ')).includes('Merhaba İzmir')));
       await report('note from the island');

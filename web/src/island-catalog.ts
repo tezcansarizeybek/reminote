@@ -72,11 +72,8 @@ export function items(wheel: Wheel, files: Dropped[]): string[] {
     : a === 'path' || !folders);
 }
 
-/** Shift 1, Alt 2, Ctrl or Command 4. Two keys open the wheel with one of its items chosen already. */
-export function byMask(mask: number): { wheel: Wheel; item?: string } | null {
-  return ([null, { wheel: 'convert' }, { wheel: 'actions' }, { wheel: 'tools', item: 'compress' }, { wheel: 'tools' },
-    { wheel: 'tools', item: 'ocr' }, { wheel: 'actions', item: 'note' }, null] as const)[mask] ?? null;
-}
+/** Shift 1, Alt 2, Ctrl or Command 4. Only the key pressed last arrives here. */
+export const byKey = (key: number): Wheel | null => ({ 1: 'convert', 2: 'actions', 4: 'tools' } as const)[key] ?? null;
 
 /** The item under a point of the 320 × 320 wheel, clockwise from the top; -1 on the hub or outside. */
 export function sector(count: number, x: number, y: number, inner: number, outer: number): number {

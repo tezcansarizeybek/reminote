@@ -137,7 +137,7 @@ Kısayollar:
 **Dosya Adası:** Reminote çalışırken (penceresi kapalı olsa da) herhangi bir yerden dosya sürükleyip bir tuşu basılı tutunca imlecin
 üstünde, dosya türüne göre değişen bir çark açılır. Shift dönüştürür (görsel, ses, video, PDF, belge, tablo, altyazı), Cmd/Ctrl
 araçları (sıkıştırma, kırpma, sansürleme, süre kesme, PDF düzenleme, metin okuma), Alt eylemleri (not, görev, kopyalama, ZIP, yol,
-SHA-256) getirir. Sonuç dosyanın yanına kaydedilir, asıl dosya değişmez; işlem bilgisayarda yapılır. Simge menüsünden kapatılabilir.
+SHA-256) getirir; sürüklerken başka bir tuşa basınca onun çarkına geçilir. Sonuç dosyanın yanına kaydedilir, asıl dosya değişmez; işlem bilgisayarda yapılır. Simge menüsünden kapatılabilir.
 Linux'ta yalnızca X11 oturumlarında çalışır; Wayland'da dosya Reminote penceresinin üstüne sürüklenir.
 
 ## Sürüm ve yayın
