@@ -1,0 +1,30 @@
+.budget-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; overflow: hidden; }
+.budget-panel .list-title { align-items: center; }
+.budget-panel .list-title span { flex: 1; }
+.budget-panel .list-title .btn { padding: 3px 10px; font-size: .78rem; text-transform: none; letter-spacing: 0; }
+.budget-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 4px 20px; padding: 10px 16px 12px; }
+.budget-empty { padding: 12px 16px; color: var(--muted); font-size: .88rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.budget-empty span { flex: 1; min-width: 180px; }
+
+.budget-row { padding: 6px 0; min-width: 0; }
+.budget-top { display: flex; gap: 8px; align-items: baseline; font-size: .9rem; }
+.budget-name { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-row.is-total .budget-name { font-weight: 700; }
+.budget-amount { color: var(--muted); font-size: .82rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.budget-amount b { color: var(--text); font-weight: 600; }
+.budget-bar { margin: 6px 0 4px; }
+.budget-row.is-warn .budget-bar > span { background: var(--accent); }
+.budget-row.is-over .budget-bar > span { background: var(--danger); }
+.budget-note { display: flex; justify-content: space-between; gap: 8px; font-size: .76rem; color: var(--muted); }
+.budget-row.is-warn .budget-level { color: color-mix(in srgb, var(--accent) 70%, var(--text)); font-weight: 600; }
+.budget-row.is-over .budget-level { color: var(--danger); font-weight: 600; }
+
+.budget-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.budget-input { display: flex; align-items: center; gap: 8px; font-size: .88rem; }
+.budget-input span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.budget-input input { width: 110px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); text-align: end; font-variant-numeric: tabular-nums; }
+.budget-input.is-total { grid-column: 1 / -1; font-weight: 600; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+@media (max-width: 520px) {
+  .budget-editor { grid-template-columns: minmax(0, 1fr); }
+  .budget-input input { width: 120px; }
+}

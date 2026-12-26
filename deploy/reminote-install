@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Installs a build that was copied to the server. Lives at /usr/local/sbin/reminote-install
+# (put there by setup.sh) and runs as root through sudo, so the account that uploads builds
+# needs no other rights:
+#
+#   reminote-install web <web.tgz>          static site  -> /var/www/reminote
+#   reminote-install api <api.tgz>          API binary   -> /usr/local/bin/reminote-api, then restart
+#   reminote-install downloads <files.tgz>  app installers and their .json -> /var/www/reminote-downloads
+set -euo pipefail
+
+kind=${1:-}
+archive=${2:-}
+[ -f "$archive" ] || { echo "usage: reminote-install web|api|downloads <archive.tgz>" >&2; exit 2; }
+case "$archive" in /tmp/*) ;; *) echo "archives are read from /tmp only" >&2; exit 2 ;; esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work" "$archive"' EXIT
+# Only plain files and folders: a link could point the copy at a file elsewhere on this machine.
+if tar -tvzf "$archive" | grep -qvE '^[-d]'; then
+  echo "archive holds links or special files" >&2
+  exit 1
+fi
+tar -xzf "$archive" -C "$work" --no-same-owner --no-same-permissions
+
+case "$kind" in
+  web)
+    [ -f "$work/index.html" ] || { echo "not a web build" >&2; exit 1; }
+    # The recipe index is built separately (deploy/build-recipe-index.py); keep the live one.
+    for f in recipe-index.json recipe-index.json.gz; do
+      [ -e "$work/$f" ] || [ ! -e "/var/www/reminote/$f" ] || cp -p "/var/www/reminote/$f" "$work/$f"
+    done
+    rm -rf /var/www/reminote.new /var/www/reminote.old
+    mkdir -p /var/www/reminote.new
+    cp -r "$work/." /var/www/reminote.new/
+    chmod -R u=rwX,go=rX /var/www/reminote.new
+    [ -d /var/www/reminote ] && mv /var/www/reminote /var/www/reminote.old
+    mv /var/www/reminote.new /var/www/reminote
+    restorecon -R /var/www/reminote 2>/dev/null || true
+    ;;
+  api)
+    [ -f "$work/reminote-api" ] || { echo "not an API build" >&2; exit 1; }
+    bin=/usr/local/bin/reminote-api
+    install -o root -g root -m 0755 "$work/reminote-api" "$bin.new"
+    [ -f "$bin" ] && cp -p "$bin" "$bin.old"
+    mv "$bin.new" "$bin"
+    restorecon "$bin" 2>/dev/null || true
+    systemctl restart reminote-api
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      sleep 1
+      curl -fsS http://127.0.0.1:8787/api/health >/dev/null && exit 0
+    done
+    echo "API did not come back; restoring the previous build" >&2
+    if [ -f "$bin.old" ]; then
+      mv "$bin.old" "$bin"
+      systemctl restart reminote-api
+    fi
+    exit 1
+    ;;
+  downloads)
+    for f in "$work"/*; do
+      case "$(basename "$f")" in
+        *.apk|*.exe|*.dmg|*.AppImage|*.deb|android.json|windows.json|mac.json|linux.json) install -m 0644 "$f" /var/www/reminote-downloads/ ;;
+        *) echo "skipping $(basename "$f")" >&2 ;;
+      esac
+    done
+    # Keep the last three versions of each kind.
+    for pattern in 'reminote-*.apk' 'Reminote-Setup-*.exe'; do
+      ls -t /var/www/reminote-downloads/$pattern 2>/dev/null | tail -n +4 | xargs -r rm -f
+    done
+    restorecon -R /var/www/reminote-downloads 2>/dev/null || true
+    ;;
+  *)
+    echo "unknown kind: $kind" >&2
+    exit 2
+    ;;
+esac

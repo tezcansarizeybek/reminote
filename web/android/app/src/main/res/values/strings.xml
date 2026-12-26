@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Reminote</string>
+    <string name="title_activity_main">Reminote</string>
+    <string name="package_name">dev.reminote.life_os</string>
+    <string name="custom_url_scheme">dev.reminote.life_os</string>
+    <string name="widget_today_title">Ajanda</string>
+    <string name="widget_shopping_title">Alışveriş</string>
+    <string name="widget_pinned_title">Sabitlenenler</string>
+    <string name="widget_today_desc">Geciken, bugünkü ve yarınki görevleriniz</string>
+    <string name="widget_shopping_desc">Alınacaklar listeniz</string>
+    <string name="widget_pinned_desc">Sabitlediğiniz notlar, renkleriyle</string>
+    <string name="widget_quick_desc">Tek dokunuşla not, görev, ürün ya da yapay zekâyla kayıt ekleyin</string>
+    <string name="widget_today_label">Bugün</string>
+    <string name="widget_quick_label">Hızlı ekle</string>
+    <string name="widget_note">Not</string>
+    <string name="widget_todo">Görev</string>
+    <string name="widget_item">Ürün</string>
+    <string name="widget_ai">Yapay zekâ</string>
+    <string name="widget_add">Ekle</string>
+    <string name="widget_late">Geciken</string>
+    <string name="widget_today">Bugün</string>
+    <string name="widget_tomorrow">Yarın</string>
+    <string name="widget_empty_agenda">Yaklaşan bir şey yok</string>
+    <string name="widget_empty_shopping">Liste boş</string>
+    <string name="widget_empty_pinned">Sabitlenmiş not yok</string>
+    <string name="widget_open_app">Göstermek için Reminote\'u bir kez açın</string>
+</resources>

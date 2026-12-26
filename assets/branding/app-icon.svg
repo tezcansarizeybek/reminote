@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5674ee"/><stop offset="1" stop-color="#2a41ab"/></linearGradient></defs>
+  <rect id="ground" width="1024" height="1024" rx="230" fill="url(#g)"/>
+  <!-- An r whose arm ends in a reminder dot. -->
+  <g id="mark"><path d="M352 698V326M352 520C352 396 434 330 540 330" fill="none" stroke="#fff" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/><circle cx="664" cy="338" r="70" fill="#ff8f66"/></g>
+</svg>

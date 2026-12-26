@@ -1,0 +1,47 @@
+[Unit]
+Description=Reminote API (sealed records, shared spaces)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=reminote
+Group=reminote
+WorkingDirectory=/var/lib/reminote
+Environment=REMINOTE_DATA=/var/lib/reminote
+Environment=PORT=8787
+Environment=HOST=127.0.0.1
+Environment=FCM_CREDENTIALS=/etc/reminote/fcm.json
+# FIREBASE_PROJECT and ADMIN_EMAILS (see api.env.example).
+EnvironmentFile=/etc/reminote/api.env
+ExecStart=/usr/local/bin/reminote-api
+Restart=always
+RestartSec=3
+MemoryHigh=160M
+MemoryMax=220M
+TasksMax=64
+LimitNOFILE=4096
+
+# Hardening: only its data folder is writable; no privileges, devices or other users' files.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/reminote
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,67 @@
+/* The shape of what every screen shares: header, navigation, buttons, cards. Loaded after style.css, which holds
+   the colours and the layout; without this file the app falls back to its older shapes. */
+:root {
+  --radius: 16px;
+  --control: 10px;
+  --top-h: 64px;
+  --shadow-sm: 0 1px 2px rgb(22 28 56 / .05), 0 2px 8px rgb(22 28 56 / .04);
+  --shadow-md: 0 2px 4px rgb(22 28 56 / .05), 0 10px 28px rgb(22 28 56 / .11);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --shadow-sm: 0 1px 2px rgb(0 0 0 / .35); --shadow-md: 0 10px 28px rgb(0 0 0 / .45); }
+}
+@media (max-width: 760px) { :root { --top-h: calc(56px + var(--sa-t)); } }
+body { background: var(--bg); }
+
+/* Header */
+header.top { background: var(--surface); backdrop-filter: none; }
+header.top .brand { gap: 9px; font-family: var(--font-title); font-size: 1.12rem; font-weight: 750; letter-spacing: -.025em; }
+header.top .brand img { border-radius: 9px; }
+.top-search { min-height: 40px; border-color: transparent; border-radius: var(--control); }
+.top-search:hover { border-color: var(--line); }
+@media (min-width: 761px) {
+  header.top { padding-block: 0; }
+  nav.nav { align-self: stretch; }
+  /* The current section is marked on the header's own edge. */
+  .nav a, .nav-more { position: relative; min-height: 0; border-radius: 0; font-weight: 550; }
+  .nav a:hover, .nav-more:hover { background: none; color: var(--text); }
+  .nav a.on, .nav-more.on { background: none; color: var(--brand); font-weight: 650; }
+  .nav a::after, .nav-more::after { content: ''; position: absolute; inset: auto 8px -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; transition: background .15s; }
+  .nav a:hover::after, .nav-more:hover::after { background: var(--line); }
+  .nav a.on::after, .nav-more.on::after { background: var(--brand); }
+  .nav a:focus-visible, .nav-more:focus-visible { outline-offset: -4px; border-radius: 10px; }
+}
+.top .menu > button { border-color: transparent; }
+@media (max-width: 760px) {
+  nav.nav { background: var(--surface); backdrop-filter: none; }
+  .nav a.on svg, .nav-more.on svg { background: var(--brand); color: var(--on-brand); }
+}
+
+/* Buttons and choices */
+.btn { font-weight: 550; }
+.btn.primary { border-color: transparent; font-weight: 650; box-shadow: none; }
+.btn.danger:not(:disabled):hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+.app-fab { border-radius: 999px; }
+.seg { padding: 3px; gap: 2px; border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--muted) 13%, var(--surface)); }
+.seg button { min-height: 34px; padding: 6px 13px; border-radius: 9px; }
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+@media (prefers-color-scheme: dark) { .seg button.on { background: color-mix(in srgb, var(--muted) 30%, var(--surface)); } }
+.chip.on { border-color: transparent; }
+.scope-tab { border-radius: var(--control); }
+@media (min-width: 761px) {
+  .section-nav { padding: 3px; border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--muted) 13%, var(--surface)); box-shadow: none; }
+  .section-nav a { border-radius: 9px; }
+  .section-nav a[aria-current] { background: var(--surface); box-shadow: var(--shadow-sm); }
+}
+
+/* Cards */
+.card, .module, .widget:where(:not(.bare)), .list, .stat, .agenda-group, .my-tasks, .recipe-card, .folder-tile {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent); box-shadow: var(--shadow-sm);
+}
+.folder-tile { border-radius: 14px; }
+.card.pinned::before { display: none; }
+.card.pinned { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.empty { border-style: solid; border-color: transparent; background: color-mix(in srgb, var(--muted) 7%, transparent); }
+.list-title, .section-title { color: var(--text); font-weight: 650; }
+dialog { border-radius: 20px; }
+@media (max-width: 760px) { dialog { border-radius: 20px 20px 0 0; } }

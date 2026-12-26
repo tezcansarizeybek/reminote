@@ -1,0 +1,13 @@
+.barcode-view { position: relative; overflow: hidden; border-radius: 14px; background: #000; aspect-ratio: 4 / 3; }
+.barcode-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.barcode-view::after { content: ''; position: absolute; inset: 28% 10%; border: 2px solid #fff; border-radius: 12px; box-shadow: 0 0 0 999px rgb(0 0 0 / .35); }
+.barcode-view.hit::after { border-color: var(--accent); }
+.barcode-view[hidden] { display: none; }
+.barcode-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; }
+.barcode-tools .field { flex: 1 1 180px; margin: 0; }
+.barcode-tools .btn { min-height: 42px; display: inline-flex; align-items: center; gap: 6px; }
+.barcode-new { margin-top: 12px; padding: 12px; border: 1px solid var(--brand); border-radius: 12px; }
+.barcode-new[hidden] { display: none; }
+.barcode-new p { margin: 0 0 8px; }
+.barcode-new .field { margin: 0; }
+.barcode-status { min-height: 1.4em; margin-top: 10px; }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon for reminders: the mark of assets/branding/app-icon.svg, white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.041" android:scaleY="0.041" android:translateX="-9.1" android:translateY="-8.95">
+        <path android:pathData="M352,698V326M352,520C352,396 434,330 540,330"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="112" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M594,338a70,70 0,1 1,140 0a70,70 0,1 1,-140 0z" />
+    </group>
+</vector>

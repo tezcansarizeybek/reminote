@@ -1,0 +1,17 @@
+[Unit]
+Description=Nightly copy of the Reminote database (7 kept)
+
+[Service]
+Type=oneshot
+User=reminote
+Group=reminote
+Environment=REMINOTE_DATA=/var/lib/reminote
+ExecStart=/usr/local/bin/reminote-api backup
+Nice=19
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/reminote
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077

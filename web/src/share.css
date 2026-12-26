@@ -1,0 +1,6 @@
+.share-kinds { flex-wrap: wrap; }
+.share-kinds button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+.share-form [hidden] { display: none; }
+.share-files { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 12px; padding: 0; }
+.share-files img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: var(--bg); display: block; }
+.share-audio { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; font-size: .85rem; }

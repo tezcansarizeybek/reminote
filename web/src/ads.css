@@ -1,0 +1,38 @@
+#adSlot {
+  display: flex; align-items: center; justify-content: center; gap: 6px 12px; flex-wrap: wrap;
+  width: min(728px, calc(100% - 48px)); min-height: 90px; margin: 0 auto 106px; padding: 12px 16px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--muted) 6%, var(--surface));
+  color: var(--muted); font-size: .88rem; text-align: center;
+}
+#adSlot strong { padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: .75rem; }
+#adSlot a { color: var(--brand); font-weight: 600; }
+/* The slot keeps clear of the add button and the phone's navigation bar, so the screen above needs less room. */
+main:has(+ #adSlot) { padding-bottom: 32px; }
+/* The side view is on the right in every language. */
+html.split #adSlot { width: auto; margin-left: 24px; margin-right: calc(min(46vw, 640px) + 24px); }
+@media (max-width: 760px) {
+  #adSlot { width: auto; margin: 0 14px calc(150px + var(--sa-b)); }
+  main:has(+ #adSlot) { padding-bottom: 24px; }
+}
+/* The editor fills the window and leaves no place under it; in the settings the offer itself is on the screen. */
+html[data-route='files'] #adSlot, html[data-route='settings'] #adSlot a { display: none; }
+html[data-route='files'] main:has(+ #adSlot) { padding-bottom: 0; }
+
+/* The offer and the ways to it, only while there are ads. */
+html:not(.with-ads) [data-offer] { display: none; }
+.offer-link {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding: 11px 16px; border-radius: 14px;
+  background: var(--brand-soft); color: var(--brand); text-decoration: none;
+}
+.offer-link:hover { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); }
+.offer-link span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.offer-link small { color: var(--text); font-size: .86rem; }
+.offer-link svg { flex: none; width: 19px; height: 19px; }
+.offer { display: flex; gap: 16px; margin-bottom: 28px; padding: 22px; border-radius: 20px; background: var(--brand-soft); }
+.offer h2 { margin: 0 0 6px; font-size: 1.3rem; letter-spacing: -.02em; }
+.offer p { margin: 0; line-height: 1.5; }
+.offer .btn { margin-top: 14px; }
+.offer .set-icon { background: var(--brand); color: var(--on-brand); }
+.offer .offer-state { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-weight: 600; }
+.offer-state svg { flex: none; width: 17px; height: 17px; margin-top: 3px; color: var(--accent); }
+[dir='rtl'] .offer-link > svg:last-child { transform: scaleX(-1); }

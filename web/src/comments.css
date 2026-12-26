@@ -1,0 +1,39 @@
+.comments { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.comments[hidden], .comment-write[hidden], .mention-list[hidden] { display: none; }
+.comments h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .95rem; }
+.comments h3 svg, .comment-send svg { width: 16px; height: 16px; }
+.comments h3 .comment-n { color: var(--muted); font-weight: 400; }
+.comments p { margin: 0; }
+.comment-list, .mention-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.comment-list:empty { display: none; }
+.comment-list li { display: flex; gap: 10px; align-items: flex-start; }
+.comment-main { flex: 1; min-width: 0; }
+.comment-head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; font-size: .82rem; color: var(--muted); min-height: 26px; }
+.comment-head b { color: var(--text); font-size: .88rem; overflow-wrap: anywhere; }
+.comment-acts { margin-inline-start: auto; display: inline-flex; }
+.comment-acts svg { width: 15px; height: 15px; }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.mention { color: var(--brand); font-weight: 600; }
+.mention.me { background: var(--brand-soft); border-radius: 6px; padding: 0 4px; }
+.comment-write { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.comment-write textarea { width: 100%; resize: vertical; min-height: 56px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; }
+.comment-send { display: flex; justify-content: flex-end; gap: 8px; }
+.comment-send .btn { display: inline-flex; align-items: center; gap: 6px; }
+.comment-send .btn[hidden] { display: none; }
+.comment-send .btn:disabled { opacity: .5; cursor: default; }
+/* Above the text: below it there is the keyboard on a phone, and the end of the dialog. */
+.mention-list { position: absolute; inset-inline: 0; bottom: calc(100% + 4px); z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.mention-list button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: start; cursor: pointer; }
+.mention-list button[aria-selected=true], .mention-list button:hover { background: var(--brand-soft); }
+.mention-list small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comments-btn { display: inline-flex; align-items: center; gap: 4px; }
+.comments-btn[hidden] { display: none; }
+.comments-btn .n { font-size: .8rem; }
+.comments-btn .n:empty { display: none; }
+
+/* #/mentions */
+.mention-item { display: flex; gap: 12px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; text-align: start; cursor: pointer; }
+.mention-item:hover { border-color: var(--brand); }
+.mention-item.fresh { border-inline-start: 4px solid var(--brand); }
+.mention-item .comment-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mention-new { color: var(--brand); font-weight: 600; }

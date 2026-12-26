@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_today_title">Agenda</string>
+    <string name="widget_shopping_title">Shopping</string>
+    <string name="widget_pinned_title">Pinned</string>
+    <string name="widget_today_desc">Your overdue, today\'s and tomorrow\'s tasks</string>
+    <string name="widget_shopping_desc">What is left to buy</string>
+    <string name="widget_pinned_desc">Your pinned notes, in their colours</string>
+    <string name="widget_quick_desc">Add a note, task, item or AI entry with one tap</string>
+    <string name="widget_today_label">Today</string>
+    <string name="widget_quick_label">Quick add</string>
+    <string name="widget_note">Note</string>
+    <string name="widget_todo">Task</string>
+    <string name="widget_item">Item</string>
+    <string name="widget_ai">AI</string>
+    <string name="widget_add">Add</string>
+    <string name="widget_late">Overdue</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_empty_agenda">Nothing coming up</string>
+    <string name="widget_empty_shopping">The list is empty</string>
+    <string name="widget_empty_pinned">No pinned notes</string>
+    <string name="widget_open_app">Open Reminote once to fill this in</string>
+</resources>

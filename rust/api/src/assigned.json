@@ -1,0 +1,62 @@
+{
+  "tr": {
+    "title": "Size bir görev atandı",
+    "body": "{who}, sizi “{space}” alanında bir göreve atadı."
+  },
+  "en": {
+    "title": "You have a new task",
+    "body": "{who} gave you a task in “{space}”."
+  },
+  "de": {
+    "title": "Neue Aufgabe für dich",
+    "body": "{who} hat dir in „{space}“ eine Aufgabe zugewiesen."
+  },
+  "fr": {
+    "title": "Nouvelle tâche pour vous",
+    "body": "{who} vous a confié une tâche dans « {space} »."
+  },
+  "es": {
+    "title": "Tienes una tarea nueva",
+    "body": "{who} te asignó una tarea en «{space}»."
+  },
+  "pt": {
+    "title": "Você tem uma nova tarefa",
+    "body": "{who} atribuiu a você uma tarefa em “{space}”."
+  },
+  "ru": {
+    "title": "Новая задача",
+    "body": "{who} назначил(а) вам задачу в «{space}»."
+  },
+  "ar": {
+    "title": "لديك مهمة جديدة",
+    "body": "أسند إليك {who} مهمة في «{space}»."
+  },
+  "zh-CN": {
+    "title": "你有一项新任务",
+    "body": "{who} 在“{space}”中给你分配了一项任务。"
+  },
+  "ja": {
+    "title": "新しいタスクがあります",
+    "body": "{who} さんが「{space}」であなたにタスクを割り当てました。"
+  },
+  "hi": {
+    "title": "आपको नया कार्य मिला",
+    "body": "{who} ने “{space}” में आपको एक कार्य सौंपा।"
+  },
+  "bn": {
+    "title": "আপনার নতুন কাজ",
+    "body": "{who} “{space}”-এ আপনাকে একটি কাজ দিয়েছেন।"
+  },
+  "mr": {
+    "title": "तुम्हाला नवीन काम मिळाले",
+    "body": "{who} यांनी “{space}” मध्ये तुम्हाला एक काम दिले."
+  },
+  "ur": {
+    "title": "آپ کو نیا کام ملا",
+    "body": "{who} نے “{space}” میں آپ کو ایک کام سونپا۔"
+  },
+  "id": {
+    "title": "Anda punya tugas baru",
+    "body": "{who} memberi Anda tugas di “{space}”."
+  }
+}

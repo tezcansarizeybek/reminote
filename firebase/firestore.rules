@@ -1,0 +1,250 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validEnvelope(box) {
+      return box is map
+        && box.keys().hasOnly(['v', 'nonce', 'ciphertext', 'tag'])
+        && box.v == 1
+        && box.nonce is string && box.nonce.size() == 16
+        && box.tag is string && box.tag.size() == 24
+        && box.ciphertext is string && box.ciphertext.size() > 0;
+    }
+
+    function passwordWrap(box) {
+      return box is map
+        && box.keys().hasOnly(['v', 'iterations', 'salt', 'nonce', 'ciphertext', 'tag'])
+        && box.v == 1
+        && box.iterations is int
+        && box.salt is string && box.salt.size() == 24
+        && box.nonce is string && box.nonce.size() == 16
+        && box.tag is string && box.tag.size() == 24
+        && box.ciphertext is string && box.ciphertext.size() > 0;
+    }
+
+    function encryptedRecord(data) {
+      return data.keys().hasOnly(['sealed', 'updated'])
+        && data.updated is timestamp
+        && validEnvelope(data.sealed);
+    }
+
+    // The admin decides which accounts may use the NVIDIA key; everyone else gets the free
+    // model through Firebase AI Logic. Put your own address below before deploying these rules.
+    function verifiedEmail() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isAdmin() {
+      return verifiedEmail() && request.auth.token.email.lower() == 'admin@example.com';
+    }
+
+    function aiAllowed() {
+      return isAdmin()
+        || (verifiedEmail()
+          && exists(/databases/$(database)/documents/app_config/ai_access)
+          && request.auth.token.email.lower()
+            in get(/databases/$(database)/documents/app_config/ai_access).data.emails);
+    }
+
+    match /app_config/nvidia {
+      allow get: if aiAllowed();
+    }
+
+    // {emails: [lowercase addresses]} — readable by each allowed account (to know its tier), edited by the admin.
+    match /app_config/ai_access {
+      allow get: if isAdmin() || aiAllowed();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['emails', 'updated'])
+        && request.resource.data.emails is list
+        && request.resource.data.emails.size() <= 200;
+    }
+
+    match /users/{uid} {
+      allow read, write: if owns(uid);
+
+      match /devices/{device} {
+        allow read, write: if owns(uid);
+      }
+
+      // Where the next sign-in finds the account key: sealed with the e-mail and
+      // password, and in the clear for Google sign-in (protected by these rules only).
+      match /encryption/keys {
+        allow get: if owns(uid);
+        allow create, update: if owns(uid)
+          && request.resource.data.keys().hasOnly(['password', 'account'])
+          && (!('account' in request.resource.data)
+            || (request.resource.data.account is string && request.resource.data.account.size() == 43))
+          && (!('password' in request.resource.data) || passwordWrap(request.resource.data.password));
+      }
+
+      // The account's X25519 identity for shared spaces, sealed with the account key.
+      match /encryption/identity {
+        allow get: if owns(uid);
+        allow create, update: if owns(uid)
+          && request.resource.data.keys().hasOnly(['sealed'])
+          && validEnvelope(request.resource.data.sealed);
+      }
+
+      match /encryption/config {
+        allow get: if owns(uid);
+        allow create: if owns(uid)
+          && request.resource.data.keys().hasOnly(['verifier'])
+          && validEnvelope(request.resource.data.verifier);
+      }
+
+      // Note attachments (images, audio): sealed metadata plus sealed chunks of at most 512 KB.
+      // Only for accounts with encryption set up; removal is a tombstone, like records.
+      match /attachments/{id} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid)
+          && exists(/databases/$(database)/documents/users/$(uid)/encryption/config)
+          && encryptedRecord(request.resource.data);
+
+        match /chunks/{n} {
+          allow read: if owns(uid);
+          allow create, update: if owns(uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/encryption/config)
+            && encryptedRecord(request.resource.data);
+        }
+      }
+
+      match /{collection}/{id} {
+        function syncedCollection() {
+          return collection in ['notes', 'shopping', 'fridge', 'expenses', 'recipes', 'captures', 'plans'];
+        }
+
+        allow read: if owns(uid) && syncedCollection();
+        allow create, update: if owns(uid) && syncedCollection()
+          && (!exists(/databases/$(database)/documents/users/$(uid)/encryption/config)
+            || encryptedRecord(request.resource.data));
+        allow delete: if owns(uid) && syncedCollection()
+          && !exists(/databases/$(database)/documents/users/$(uid)/encryption/config);
+      }
+    }
+
+    // ---- Shared spaces ------------------------------------------------------------
+    // Records stay end-to-end encrypted: a space key is wrapped for every member with
+    // their public key, and records are sealed with it exactly like private ones.
+
+    function signedEmail() {
+      return request.auth != null && request.auth.token.email is string;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Looked up by exact address only (get, never list), so addresses cannot be enumerated.
+    match /profiles/{email} {
+      allow get: if request.auth != null;
+      allow create, update: if signedEmail()
+        && email == myEmail()
+        && request.resource.data.keys().hasOnly(['uid', 'public_key', 'updated'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.public_key is string
+        && request.resource.data.public_key.size() == 44;
+    }
+
+    function sharedModule(name) {
+      return name in ['notes', 'shopping', 'fridge', 'expenses', 'plans'];
+    }
+
+    function validSpace(data) {
+      return data.keys().hasOnly(['name', 'owner', 'members', 'member_emails', 'invited', 'modules', 'key_version', 'created'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && data.members is list && data.members.size() <= 20
+        && data.member_emails is list && data.member_emails.size() == data.members.size()
+        && data.invited is list && data.invited.size() <= 20
+        && data.modules is map
+        && data.modules.keys().hasOnly(['notes', 'shopping', 'fridge', 'expenses', 'plans'])
+        && data.key_version is int && data.key_version >= 1;
+    }
+
+    function onlyChanged(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    match /spaces/{sid} {
+      function space() {
+        return get(/databases/$(database)/documents/spaces/$(sid)).data;
+      }
+
+      function member() {
+        return request.auth != null && request.auth.uid in space().members;
+      }
+
+      allow read: if request.auth != null
+        && (request.auth.uid in resource.data.members
+          || (signedEmail() && myEmail() in resource.data.invited));
+
+      allow create: if signedEmail()
+        && validSpace(request.resource.data)
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.member_emails == [myEmail()]
+        && request.resource.data.key_version == 1;
+
+      allow update: if request.auth != null
+        && validSpace(request.resource.data)
+        && request.resource.data.owner == resource.data.owner
+        && (
+          // The owner renames, picks modules, removes members, rotates the key.
+          (request.auth.uid == resource.data.owner
+            && resource.data.members.hasAll(request.resource.data.members)
+            && request.auth.uid in request.resource.data.members
+            && request.resource.data.key_version >= resource.data.key_version)
+          // Any member invites or withdraws an invitation.
+          || (request.auth.uid in resource.data.members && onlyChanged(['invited']))
+          // An invited person joins: their own uid and address only, and the invitation is used up.
+          || (signedEmail()
+            && myEmail() in resource.data.invited
+            && !(request.auth.uid in resource.data.members)
+            && request.resource.data.members == resource.data.members.concat([request.auth.uid])
+            && request.resource.data.member_emails == resource.data.member_emails.concat([myEmail()])
+            && request.resource.data.invited == resource.data.invited.removeAll([myEmail()])
+            && onlyChanged(['members', 'member_emails', 'invited']))
+          // An invited person declines.
+          || (signedEmail()
+            && myEmail() in resource.data.invited
+            && request.resource.data.invited == resource.data.invited.removeAll([myEmail()])
+            && onlyChanged(['invited']))
+          // A member other than the owner leaves.
+          || (signedEmail()
+            && request.auth.uid in resource.data.members
+            && request.auth.uid != resource.data.owner
+            && request.resource.data.members == resource.data.members.removeAll([request.auth.uid])
+            && request.resource.data.member_emails == resource.data.member_emails.removeAll([myEmail()])
+            && onlyChanged(['members', 'member_emails']))
+        );
+
+      allow delete: if request.auth != null && request.auth.uid == resource.data.owner;
+
+      // {email, versions: {"1": wrap, ...}}: the space key wrapped for one member (or for an
+      // invited person who already has a profile). Useless to anyone but that person.
+      match /keys/{uid} {
+        allow read: if member() || owns(uid);
+        allow create, update: if member()
+          && request.resource.data.keys().hasOnly(['email', 'versions'])
+          && request.resource.data.email is string
+          && request.resource.data.versions is map
+          && (uid in space().members
+            || (request.resource.data.email in space().invited
+              && get(/databases/$(database)/documents/profiles/$(request.resource.data.email)).data.uid == uid));
+        allow delete: if request.auth != null && (request.auth.uid == space().owner || request.auth.uid == uid);
+      }
+
+      match /{collection}/{id} {
+        allow read: if sharedModule(collection) && member();
+        allow create, update: if sharedModule(collection) && member()
+          && space().modules[collection] == true
+          && encryptedRecord(request.resource.data);
+      }
+    }
+  }
+}
