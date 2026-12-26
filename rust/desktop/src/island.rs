@@ -107,6 +107,11 @@ impl Machine {
         self.latest = from.isolate_lowest_one();
         self.latest
     }
+    /// Whether the next step needs the window and where the pointer is on it. With the wheel up a drag
+    /// that no longer shows is still one, see `step`.
+    fn watches(&self, down: bool, drag: bool) -> bool {
+        down && (drag || self.shown)
+    }
     fn step(&mut self, i: Input) -> Step {
         self.away = i.keys & SWITCHER != 0 && (self.away || i.keys & TAB != 0);
         let key = self.pick(if self.away { 0 } else { i.keys & !TAB });
@@ -177,7 +182,7 @@ pub fn start(app: &AppHandle) {
                 confirmed: shared.confirmed.load(Relaxed),
                 near: false,
             };
-            if down && drag {
+            if machine.watches(down, drag) {
                 // Made with the first drag, so that it is ready when the keys come.
                 let Ok(island) = super::window(&app, "island") else {
                     continue;
@@ -190,6 +195,15 @@ pub fn start(app: &AppHandle) {
                 eprintln!("island {step:?} files={}", input.confirmed);
             }
             match step {
+                // The web view may still be taking its drop targets away when a wheel opens early.
+                #[cfg(windows)]
+                Step::Stay if machine.shown && !input.confirmed && machine.ticks % 5 == 1 => {
+                    if let Some(w) = app.get_webview_window("island")
+                        && super::drop_target::arm(&w)
+                    {
+                        system.nudge();
+                    }
+                }
                 Step::Stay => {}
                 Step::Show(keys) => {
                     shared.confirmed.store(false, Relaxed);
@@ -255,6 +269,8 @@ fn place(app: &AppHandle, w: &WebviewWindow, size: (f64, f64), spot: Spot) -> ta
 fn show(app: &AppHandle, keys: u8) -> tauri::Result<()> {
     let w = super::window(app, "island")?;
     place(app, &w, WHEEL, Spot::Pointer)?;
+    #[cfg(windows)]
+    super::drop_target::arm(&w);
     w.emit_to("island", "island-keys", keys)?;
     w.show()
 }
@@ -267,6 +283,10 @@ fn hide(app: &AppHandle, shared: &Shared) {
 }
 /// A drag over the island itself, as the system reports it.
 pub fn dragged(app: &AppHandle, event: &DragDropEvent) {
+    #[cfg(debug_assertions)]
+    if !matches!(event, DragDropEvent::Over { .. }) {
+        eprintln!("island drag {event:?}");
+    }
     let Some(w) = app.get_webview_window("island") else {
         return;
     };
@@ -1075,7 +1095,9 @@ mod tests {
     fn stays_when_the_drag_picture_goes() {
         let mut m = Machine::default();
         assert_eq!(m.step(held(SHIFT)), Step::Show(SHIFT));
-        // Over the wheel Windows no longer draws what is dragged.
+        // Over the wheel Windows no longer draws what is dragged, but where the pointer is still counts.
+        assert!(m.watches(true, false));
+        assert!(!m.watches(false, false));
         let unseen = Input {
             drag: false,
             ..held(SHIFT)
