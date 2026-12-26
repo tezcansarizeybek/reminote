@@ -1,6 +1,6 @@
 // Choices of the desktop shell. Window sizes are kept by the window-state plugin.
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -11,6 +11,11 @@ pub struct Settings {
     pub today_placed: bool,
     /// The wheel opens over files dragged outside the app too.
     pub island: bool,
+    /// Home screen widgets on the desktop, and whether they are shown.
+    pub widgets: Vec<String>,
+    pub widgets_on: bool,
+    pub widgets_placed: Vec<String>,
+    pub widget_sizes: BTreeMap<String, (f64, f64)>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -20,6 +25,10 @@ impl Default for Settings {
             today_pinned: true,
             today_placed: false,
             island: true,
+            widgets: vec![],
+            widgets_on: true,
+            widgets_placed: vec![],
+            widget_sizes: BTreeMap::new(),
         }
     }
 }

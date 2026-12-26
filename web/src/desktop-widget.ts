@@ -1,0 +1,36 @@
+// One widget in a window of its own on the computer's desktop. Anything that needs room opens in the main window.
+
+import './home.css';
+import { desktop } from './desktop';
+import { widgets } from './home-widgets';
+import { t } from './i18n';
+import { icons } from './icons';
+import { esc } from './ui';
+import type { WidgetContext } from './widget';
+
+export function mountDesktopWidget(app: HTMLElement): () => void {
+  const w = widgets().find((x) => x.id === desktop!.widget);
+  const context: WidgetContext = { alone: true, go: (hash) => void desktop!.show(hash) };
+  app.innerHTML = `<section class="widget alone${w?.bare ? ' bare' : ''}" data-id="${esc(w?.id ?? '')}"><header class="widget-head">
+      <h2>${w ? `${w.icon}<span>${esc(w.label())}</span>` : ''}</h2><span class="widget-tools">
+      ${w?.add ? `<button type="button" class="icon-btn" data-do="add" aria-label="${esc(t('admin.ekle'))}">${icons.plus}</button>` : ''}
+      <button type="button" class="icon-btn" data-do="open" title="${esc(t('palette.reminoteu_ac'))}" aria-label="${esc(t('palette.reminoteu_ac'))}">${icons.external}</button>
+      <button type="button" class="icon-btn" data-do="close" title="${esc(t('home.masaustunden_kaldir'))}" aria-label="${esc(t('home.masaustunden_kaldir'))}">${icons.close}</button></span></header>
+    <div class="widget-body"></div></section>`;
+  const click = (e: Event) => {
+    const target = e.target as Element, act = target.closest<HTMLElement>('[data-do]')?.dataset.do;
+    if (act === 'add') w?.add?.(context);
+    else if (act === 'open') context.go(w?.href ?? '#/');
+    else if (act === 'close') void desktop!.widgets!.set(desktop!.widget!, false, [0, 0]);
+    const link = target.closest<HTMLAnchorElement>('a[href^="#/"]');
+    if (!link) return;
+    e.preventDefault();
+    context.go(link.getAttribute('href')!);
+  };
+  app.addEventListener('click', click);
+  const stop = w?.mount(app.querySelector<HTMLElement>('.widget-body')!, context);
+  return () => {
+    stop?.();
+    app.removeEventListener('click', click);
+  };
+}

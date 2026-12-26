@@ -4,6 +4,7 @@
 // allowed, and as a card in the corner that stays until it is answered or put off.
 
 import { myMentions, writerName } from './comments';
+import { counterReminders } from './counters';
 import { habitReminders } from './habits';
 import { icons } from './icons';
 import { isNative, onNativeSnooze, requestNativeNotifications, syncNativeReminders } from './native';
@@ -77,8 +78,8 @@ function show(title: string, body: string, href: string, tag: string, asCard = f
 }
 
 const snoozeLabel = (s: Snooze) => (s === 'tomorrow' ? t('tasks.yarin') : s === '1h' ? t('tasks.sa', { p0: 1 }) : t('tasks.dk', { p0: 10 }));
-/** A habit asks again tomorrow by itself. */
-const choicesFor = (root: string) => SNOOZES.filter((s) => s !== 'tomorrow' || !root.startsWith('habit:'));
+/** A habit, or a counter that rings daily, asks again tomorrow by itself. */
+const choicesFor = (root: string) => SNOOZES.filter((s) => s !== 'tomorrow' || !/^habit:|^counter:.*:daily:/.test(root));
 
 function snooze(root: string, choice: Snooze) {
   const until = snoozeUntil(choice);
@@ -170,7 +171,8 @@ function dueItems(): Due[] {
       href: `#/planning/${c.board_id}`,
     });
   }
-  for (const h of habitReminders()) out.push({ key: h.id, at: h.at.getTime(), title: h.title, body: t('habits.hatirlatma'), href: '#/habits' });
+  for (const h of habitReminders()) out.push({ key: h.id, at: h.at.getTime(), title: h.title, body: h.body, href: '#/habits' });
+  out.push(...counterReminders());
   out.push(...paymentReminders(expenses));
   return withSnoozed(out, snoozed);
 }
@@ -199,6 +201,8 @@ function schedule() {
       fired.add(d.key);
       keep('fired', fired);
       show(d.title, d.body, d.href, d.key, true);
+      // One of several a day replaces the card of the one before.
+      if (d.key.startsWith('habit:')) schedule();
     }, Math.max(0, d.at - now)));
   }
   // Done, deleted or moved: drop the old timer.
@@ -252,6 +256,7 @@ export function startReminders() {
   seenAssigned = toldMentions = null;
   stops = [
     watch('habits', () => schedule()),
+    watch('counters', () => schedule()),
     watch('expenses', (d) => {
       expenses = d;
       schedule();

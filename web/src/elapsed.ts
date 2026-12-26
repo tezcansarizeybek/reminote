@@ -81,6 +81,33 @@ export function nextMilestone(start: Date, now: Date): Milestone | null {
   return found[0] ?? null;
 }
 
+/** Days before the day itself (or a milestone), or every day; null is no reminder. */
+export type CounterRemind = number | 'daily' | null;
+export type CounterAlert = { at: Date; kind: 'daily' | 'day' | 'milestone'; milestone?: Milestone };
+
+/**
+ * When a counter rings: before the day it counts down to and, once that has passed, before each
+ * milestone; or every day at `time` for the coming week.
+ */
+export function counterAlerts(date: string, remind: CounterRemind, time: string, now: Date): CounterAlert[] {
+  const start = parseMoment(date);
+  const clock = /^(\d{2}):(\d{2})$/.exec(time ?? '') ?? ['', '09', '00'];
+  if (!start || remind === null) return [];
+  const on = (day: Date, add: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + add, +clock[1], +clock[2]);
+  if (remind === 'daily') return Array.from({ length: 8 }, (_, i): CounterAlert => ({ at: on(now, i), kind: 'daily' }));
+  // Ones from the last two days stay listed: they may have been put off until tomorrow.
+  const since = addCalendarDays(now, -2);
+  const out: CounterAlert[] = [{ at: on(start, -remind), kind: 'day' }];
+  let from = since > start ? since : start;
+  for (let i = 0; i < 4; i++) {
+    const m = nextMilestone(start, from);
+    if (!m) break;
+    out.push({ at: on(m.at, -remind), kind: 'milestone', milestone: { ...m, inDays: remind } });
+    from = addCalendarDays(m.at, 1);
+  }
+  return out.filter((a) => a.at >= since);
+}
+
 export type TimeUnit = 'year' | 'month' | 'week' | 'day' | 'hour' | 'minute' | 'second';
 
 /** "1.234 gün", "3 years": a number with its unit, pluralised the way the language does it. */

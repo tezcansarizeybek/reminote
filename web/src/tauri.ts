@@ -46,7 +46,8 @@ let granted: NotificationPermission = 'default';
 function adapt(tauri: Shell): Desktop {
   const invoke = tauri.core.invoke;
   const current = tauri.window.getCurrentWindow();
-  const kind = current.label as Desktop['kind'];
+  const widget = current.label.startsWith('widget-') ? current.label.slice(7) : undefined;
+  const kind = widget ? 'widget' : current.label as Desktop['kind'];
   const action = <T>(op: string, arg?: unknown) => invoke<T>('desktop', { op, arg: arg ?? null });
   const file = <T>(op: string, ...args: unknown[]) => invoke<T>('files', { op, args }).catch((e) => { throw new Error(String(e)); });
   const on = <T>(name: string, cb: (value: T) => void) => {
@@ -66,16 +67,20 @@ function adapt(tauri: Shell): Desktop {
     }
   });
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header') && !e.target.closest('button')) {
+    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header, .widget.alone') && !e.target.closest('button, a, input, textarea, select, label, [role=button], [data-scroll-x], dialog')) {
       void current.startDragging();
     }
   });
   const platform = /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux';
   return {
-    kind, platform, ...(platform === 'linux' ? {} : { screenImage: () => invoke<string>('screen') }),
+    kind, widget, platform, ...(platform === 'linux' ? {} : { screenImage: () => invoke<string>('screen') }),
     stats: () => invoke('stats'), clips: (op) => invoke('clips', { op }),
     show: (hash) => action('show', hash), quick: () => action('quick'), today: (open) => action('today', open),
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
+    widgets: {
+      list: () => action('widgets'), set: (id, open, size) => action('widget', { id, open, size }),
+      onChanged: (cb) => (kind === 'main' ? on('widgets', cb) : () => {}),
+    },
     keys: () => action('keys'), version: () => action('version'), openExternal: (url) => action('external', url),
     setFocusStatus: (text) => action('focus', text), onQuick: (cb) => on('quick-note', cb),
     ...(kind !== 'island' ? {} : { island: {

@@ -6,7 +6,15 @@ export type FileEntry = { name: string; path: string; dir: boolean };
 export type FileRead = { text?: string; bom?: boolean; eol?: '\n' | '\r\n'; encoding?: string; mtime?: number; size?: number; binary?: boolean; tooBig?: boolean };
 
 export type Desktop = {
-  kind: 'main' | 'quick' | 'today' | 'island';
+  kind: 'main' | 'quick' | 'today' | 'island' | 'widget';
+  /** Which widget this window shows, in a widget's own window. */
+  widget?: string;
+  /** Widgets in windows of their own behind the other programs (missing before 2.8). */
+  widgets?: {
+    list(): Promise<string[]>;
+    set(id: string, open: boolean, size: [width: number, height: number]): Promise<string[]>;
+    onChanged(cb: (list: string[]) => void): () => void;
+  };
   show(hash?: string): Promise<void>;
   stats?(): Promise<{ cpu: number; available: number; total: number; diskFree: number; disk: number }>;
   screenImage?(): Promise<string>;

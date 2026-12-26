@@ -3,6 +3,7 @@
 
 import './habits.css';
 import { asColor, colorClass, readSwatch, swatches } from './colors';
+import { clockText, minutesOf, openSlots, spreadTimes } from './daily-times';
 import { formatUnit } from './elapsed';
 import { locale, t } from './i18n';
 import { icons } from './icons';
@@ -15,6 +16,7 @@ import {
   weekStart, type HabitPlan, type Schedule,
 } from './streaks';
 import { background, esc, formDialog, num, toast, val } from './ui';
+import { empty } from './widget';
 
 export type Habit = Doc & HabitPlan & {
   name: string;
@@ -22,6 +24,8 @@ export type Habit = Doc & HabitPlan & {
   color: string;
   /** 'HH:MM' or null. */
   remind_at: string | null;
+  /** With a last time, one reminder for each of the day's `target`, spread from `remind_at` to it. */
+  remind_until?: string | null;
   archived: boolean;
   order?: number;
 };
@@ -58,6 +62,16 @@ function scheduleText(h: Habit) {
     return names.length ? names.join(', ') : t('habits.gun_secilmedi');
   }
   return t('habits.her_gun');
+}
+
+/** The day's reminder times, in minutes after midnight. */
+const remindTimes = (h: Habit) =>
+  spreadTimes(h.remind_at, h.remind_until, h.remind_until ? targetOf(h) : 1);
+
+function remindText(h: Habit) {
+  const times = remindTimes(h);
+  if (!times.length) return '';
+  return times.length === 1 ? clockText(times[0]) : `${clockText(times[0])}–${clockText(times.at(-1)!)} · ${times.length}×`;
 }
 
 const percent = (n: number) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0 }).format(n);
@@ -204,7 +218,7 @@ function card(h: Habit, today: string) {
     ${checkButton(h, today)}
     <div class="habit-main">
       <h3 class="habit-name">${h.emoji ? `<span class="habit-emoji">${esc(h.emoji)}</span>` : ''}<span>${esc(h.name)}</span></h3>
-      <div class="habit-sub">${esc(scheduleText(h))}${goal > 1 ? ` · ${esc(t('habits.gunde_n', { p0: goal }))}` : ''}${h.remind_at ? ` · ${icons.bell}${esc(h.remind_at)}` : ''}</div>
+      <div class="habit-sub">${esc(scheduleText(h))}${goal > 1 ? ` · ${esc(t('habits.gunde_n', { p0: goal }))}` : ''}${h.remind_at ? ` · ${icons.bell}${esc(remindText(h))}` : ''}</div>
       <div class="habit-stats">
         <span class="habit-stat streak${streak ? ' hot' : ''}" title="${esc(t('habits.seri'))}">${icons.flame}${esc(formatUnit(streak, unit, locale(), 'short'))}</span>
         <span class="habit-stat" title="${esc(t('habits.en_iyi_seri'))}">${esc(t('habits.en_iyi', { p0: formatUnit(best, unit, locale(), 'short') }))}</span>
@@ -242,7 +256,14 @@ export function openHabitEditor(existing?: Habit) {
       <label class="field" data-when="weekly">${t('habits.haftada_kac_gun')}<input name="times" type="number" min="1" max="7" inputmode="numeric" value="${timesOf(h)}"></label>
       <label class="field">${t('habits.gunluk_hedef')}<input name="target" type="number" min="1" max="999" inputmode="numeric" value="${targetOf(h)}">
         <span class="hint">${t('habits.gunluk_hedef_ipucu')}</span></label>
-      <label class="field">${t('habits.hatirlatma')}<input name="remind_at" type="time" value="${esc(h.remind_at ?? '')}"></label>
+      <label class="field">${t('habits.hatirlatma')}<select name="remind_mode">
+        <option value="none" ${h.remind_at ? '' : 'selected'}>${t('tasks.hatirlatma_yok')}</option>
+        <option value="once" ${h.remind_at && !h.remind_until ? 'selected' : ''}>${t('habits.gunde_bir_kez')}</option>
+        <option value="spread" ${h.remind_at && h.remind_until ? 'selected' : ''}>${t('habits.hedef_kadar_yay')}</option>
+      </select></label>
+      <label class="field" data-remind="once spread"><span data-from></span><input name="remind_at" type="time" value="${esc(h.remind_at ?? '09:00')}"></label>
+      <label class="field" data-remind="spread">${t('habits.bitis')}<input name="remind_until" type="time" value="${esc(h.remind_until ?? '21:00')}"></label>
+      <p class="hint full" data-remind="spread" data-times role="status"></p>
       <div class="field full">${t('colors.renk')}${swatches(h.color)}</div>
     </div>`,
     onSubmit: (form) => {
@@ -252,6 +273,12 @@ export function openHabitEditor(existing?: Habit) {
       const days = [...form.querySelectorAll<HTMLInputElement>('input[name=day]:checked')].map((i) => Number(i.value));
       if (schedule === 'weekdays' && !days.length) {
         toast(t('habits.en_az_bir_gun_secin'));
+        return false;
+      }
+      const mode = val(form, 'remind_mode');
+      const from = minutesOf(val(form, 'remind_at')), until = minutesOf(val(form, 'remind_until'));
+      if (mode === 'spread' && (from === null || until === null || until <= from)) {
+        toast(t('habits.bitis_sonra_olmali'));
         return false;
       }
       const list = snapshot('habits').map(asHabit);
@@ -264,7 +291,8 @@ export function openHabitEditor(existing?: Habit) {
         days: schedule === 'weekdays' ? days.sort() : [],
         times: Math.min(7, Math.max(1, Math.round(num(form, 'times') ?? 3))),
         target: Math.min(999, Math.max(1, Math.round(num(form, 'target') ?? 1))),
-        remind_at: val(form, 'remind_at') || null,
+        remind_at: mode === 'none' ? null : val(form, 'remind_at') || null,
+        remind_until: mode === 'spread' ? val(form, 'remind_until') : null,
         order: existing ? h.order : Math.max(0, ...list.map((x) => x.order ?? 0)) + 1,
       }));
     },
@@ -274,6 +302,20 @@ export function openHabitEditor(existing?: Habit) {
   const show = () => form.querySelectorAll<HTMLElement>('[data-when]').forEach((el) => el.classList.toggle('hidden', el.dataset.when !== schedule.value));
   schedule.addEventListener('change', show);
   show();
+  const times = form.querySelector<HTMLElement>('[data-times]')!;
+  const showTimes = () => {
+    const mode = val(form, 'remind_mode');
+    form.querySelectorAll<HTMLElement>('[data-remind]').forEach((el) => el.classList.toggle('hidden', !el.dataset.remind!.split(' ').includes(mode)));
+    form.querySelector('[data-from]')!.textContent = mode === 'spread' ? t('habits.baslangic') : t('habits.saat');
+    if (mode !== 'spread') return;
+    const goal = num(form, 'target') ?? 1;
+    const list = spreadTimes(val(form, 'remind_at'), val(form, 'remind_until'), goal);
+    times.textContent = goal < 2 ? t('habits.hedefi_artirin') : list.length < 2 ? t('habits.bitis_sonra_olmali')
+      : t('habits.saatler_onizleme', { p0: list.length, p1: list.map(clockText).join(', ') });
+  };
+  form.addEventListener('input', showTimes);
+  form.addEventListener('change', showTimes);
+  showTimes();
   form.addEventListener('click', (e) => {
     const pick = (e.target as Element).closest<HTMLElement>('[data-emoji]');
     if (pick) (form.elements.namedItem('emoji') as HTMLInputElement).value = pick.dataset.emoji!;
@@ -404,13 +446,13 @@ export function mountHabitStrip(host: HTMLElement): () => void {
     today = dayKey();
     const due = sorted(dueToday(habits, today));
     if (!due.length) {
-      host.innerHTML = '';
+      host.innerHTML = empty(habits.some((h) => !h.archived) ? t('habits.bugun_serbest') : t('habits.henuz_aliskanlik_yok'));
       return;
     }
     const done = due.filter((h) => isDone(h, today)).length;
     host.innerHTML = `<section class="habit-strip" data-habit-celebrate aria-label="${esc(t('nav.aliskanliklar'))}">
-      <a class="habit-strip-head" href="#/habits">${icons.habit}<span>${esc(t('nav.aliskanliklar'))}</span><b>${done}/${due.length}</b></a>
-      <div class="habit-chips" data-scroll-x>${due.map((h) => {
+      <div class="habit-strip-head"><div class="habit-bar"><span style="width:${(done / due.length) * 100}%"></span></div><b>${done}/${due.length}</b></div>
+      <div class="habit-chips">${due.map((h) => {
         const ok = isDone(h, today);
         const goal = targetOf(h);
         return `<button type="button" class="habit-chip ${colorClass(h.color)}${ok ? ' done' : ''}" data-id="${h.id}" data-check aria-pressed="${ok}">
@@ -444,17 +486,31 @@ export function mountHabitStrip(host: HTMLElement): () => void {
   };
 }
 
-/** Reminder times of habits due and not done, for today and the week after: the phone rings with the app closed. */
-export function habitReminders(): { id: string; title: string; at: Date }[] {
-  const now = new Date();
-  const days = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
-  return snapshot('habits').map(asHabit)
-    .filter((h) => !h.archived && h.remind_at && /^\d{2}:\d{2}$/.test(h.remind_at))
-    .flatMap((h) => {
-      const [hh, mm] = h.remind_at!.split(':').map(Number);
-      const title = `${h.emoji ? `${h.emoji} ` : ''}${h.name}`;
-      return days.filter((d) => isDueOn(h, dayKey(d)) && !isDone(h, dayKey(d))).map((d) => ({
-        id: `habit:${h.id}:${dayKey(d)}`, title, at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm),
-      }));
-    });
+/** Several times a day fills the phone's alarm list sooner, so those are set for fewer days ahead. */
+const DAYS_AHEAD = 7, DAYS_AHEAD_SPREAD = 3;
+
+/** Reminder times of habits due and not done, for today and the days after: the phone rings with the app closed. */
+export function habitReminders(now = new Date()): { id: string; title: string; body: string; at: Date }[] {
+  return snapshot('habits').map(asHabit).filter((h) => !h.archived).flatMap((h) => {
+    const times = remindTimes(h);
+    const title = `${h.emoji ? `${h.emoji} ` : ''}${h.name}`;
+    const goal = targetOf(h);
+    const out: { id: string; title: string; body: string; at: Date }[] = [];
+    for (let n = 0; times.length && n <= (times.length > 1 ? DAYS_AHEAD_SPREAD : DAYS_AHEAD); n++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+      const key = dayKey(d);
+      if (!isDueOn(h, key) || isDone(h, key)) continue;
+      const at = (minutes: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minutes);
+      if (times.length === 1) {
+        out.push({ id: `habit:${h.id}:${key}`, title, body: t('habits.hatirlatma'), at: at(times[0]) });
+        continue;
+      }
+      // The third reminder is for the third glass: drinking ahead of time keeps the next ones quiet.
+      const reached = Math.floor((countOn(h, key) * times.length) / goal);
+      for (const i of openSlots(times, reached, n ? null : now.getHours() * 60 + now.getMinutes())) {
+        out.push({ id: `habit:${h.id}:${key}:${i}`, title, body: `${t('habits.hatirlatma')} · ${i + 1}/${times.length}`, at: at(times[i]) });
+      }
+    }
+    return out;
+  });
 }

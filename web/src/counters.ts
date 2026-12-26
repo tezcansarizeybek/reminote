@@ -3,13 +3,14 @@
 
 import './counters.css';
 import { asColor, colorClass, readSwatch, swatches } from './colors';
-import { calendarDays, formatUnit, nextMilestone, parseMoment, span, type Milestone } from './elapsed';
+import { calendarDays, counterAlerts, formatUnit, nextMilestone, parseMoment, span, type CounterRemind, type Milestone } from './elapsed';
 import { locale, t } from './i18n';
 import { icons } from './icons';
 import { basicActions, bindRecordMenu, recordMenuButton, type MenuAction } from './record-menu';
 import { routes } from './routes';
-import { draft, save, watch, type Doc } from './sync';
+import { draft, save, snapshot, watch, type Doc } from './sync';
 import { background, esc, formDialog, toLocalInput, val } from './ui';
+import { empty } from './widget';
 
 export type Counter = Doc & {
   title: string;
@@ -20,11 +21,21 @@ export type Counter = Doc & {
   emoji: string;
   color: string;
   pinned: boolean;
+  /** Days before the day or the next milestone, or 'daily'; null (and older records): no reminder. */
+  remind?: CounterRemind;
+  /** 'HH:MM' */
+  remind_time?: string;
 };
 
 const EMOJIS = ['🎂', '💍', '❤️', '👶', '🏠', '✈️', '🎓', '💼', '🚭', '🏋️', '🎉', '🐶'];
 
 const asCounter = (d: Doc): Counter => ({ title: '', date: '', direction: 'since', emoji: '', color: 'default', pinned: false, ...d }) as Counter;
+
+const REMIND_CHOICES: CounterRemind[] = [null, 0, 1, 3, 7, 'daily'];
+const remindOf = (c: Counter): CounterRemind => (REMIND_CHOICES.includes(c.remind ?? null) ? c.remind ?? null : null);
+const remindTime = (c: Counter) => (/^\d{2}:\d{2}$/.test(c.remind_time ?? '') ? c.remind_time! : '09:00');
+const remindLabel = (r: CounterRemind) =>
+  (r === null ? t('tasks.hatirlatma_yok') : r === 'daily' ? t('tasks.her_gun') : r === 0 ? t('counters.gununde') : t('tasks.gun_once', { p0: r }));
 
 const hasTime = (c: Counter) => c.date.includes('T');
 const directionAt = (at: Date, now: Date): Counter['direction'] => (at > now ? 'until' : 'since');
@@ -96,6 +107,7 @@ function card(c: Counter, now: Date) {
     <div class="counter-head">
       ${c.emoji ? `<span class="counter-emoji" aria-hidden="true">${esc(c.emoji)}</span>` : ''}
       <h3 class="counter-title">${esc(c.title)}</h3>
+      ${remindOf(c) !== null ? `<span class="counter-bell" title="${esc(`${remindLabel(remindOf(c))} · ${remindTime(c)}`)}">${icons.bell}</span>` : ''}
       ${c.pinned ? `<span class="counter-pin" title="${esc(t('counters.sabitlendi'))}">${icons.pin}</span>` : ''}
       ${recordMenuButton()}
     </div>
@@ -137,6 +149,10 @@ export function openCounterEditor(existing?: Counter) {
       <label class="field">${t('counters.tarih')}<input name="day" type="date" required value="${esc(day ?? '')}"></label>
       <label class="field">${t('counters.saat_istege_bagli')}<input name="time" type="time" value="${esc(time ?? '')}"></label>
       <p class="hint full counter-preview" role="status"></p>
+      <label class="field">${t('tasks.hatirlatici')}<select name="remind">${REMIND_CHOICES.map((r) =>
+        `<option value="${r ?? ''}" ${r === remindOf(c) ? 'selected' : ''}>${esc(remindLabel(r))}</option>`).join('')}</select></label>
+      <label class="field" data-remind-time>${t('habits.saat')}<input name="remind_time" type="time" value="${esc(remindTime(c))}"></label>
+      <p class="hint full counter-remind-hint">${t('counters.hatirlatma_ipucu')}</p>
       <label class="full counter-pin-field"><input type="checkbox" name="pinned" ${c.pinned ? 'checked' : ''}> ${t('counters.ana_sayfaya_sabitle')}</label>
       <div class="field full">${t('colors.renk')}${swatches(c.color)}</div>
     </div>`,
@@ -151,6 +167,8 @@ export function openCounterEditor(existing?: Counter) {
         date,
         direction: directionAt(at, new Date()),
         emoji: val(form, 'emoji'),
+        remind: readRemind(form),
+        remind_time: val(form, 'remind_time') || '09:00',
         color: asColor(readSwatch(form)),
         pinned: (form.elements.namedItem('pinned') as HTMLInputElement).checked,
       }));
@@ -160,6 +178,9 @@ export function openCounterEditor(existing?: Counter) {
   const preview = form.querySelector<HTMLElement>('.counter-preview')!;
   // Both readings, so it's clear which way the counter will run.
   const update = () => {
+    const remind = readRemind(form);
+    form.querySelector('[data-remind-time]')!.classList.toggle('hidden', remind === null);
+    form.querySelector('.counter-remind-hint')!.classList.toggle('hidden', typeof remind !== 'number');
     const at = parseMoment(moment(form) ?? '');
     if (!at) {
       preview.textContent = '';
@@ -177,6 +198,11 @@ export function openCounterEditor(existing?: Counter) {
     if (pick) (form.elements.namedItem('emoji') as HTMLInputElement).value = pick.dataset.emoji!;
   });
 }
+
+const readRemind = (form: HTMLFormElement): CounterRemind => {
+  const v = val(form, 'remind');
+  return v === '' ? null : v === 'daily' ? v : Number(v);
+};
 
 function moment(form: HTMLFormElement) {
   const day = val(form, 'day');
@@ -277,7 +303,7 @@ export function mountPinnedCounters(host: HTMLElement): () => void {
           ${m ? `<span class="counter-mini-next${m.inDays === 0 ? ' today' : ''}">${esc(milestoneText(m))}</span>` : ''}
         </a>`;
       }).join('')}</section>`
-      : '';
+      : empty(t('widgets.sayac_sabitle'));
   };
   const stop = watch('counters', (docs) => {
     pinned = docs.map(asCounter).filter((c) => c.pinned);
@@ -295,4 +321,21 @@ export function mountPinnedCounters(host: HTMLElement): () => void {
     clearInterval(clock);
     host.innerHTML = '';
   };
+}
+
+/** What rings for counters with a reminder: before their day, before milestones, or every day. */
+export function counterReminders(now = new Date()): { key: string; at: number; title: string; body: string; href: string }[] {
+  return snapshot('counters').map(asCounter).flatMap((c) => {
+    const start = parseMoment(c.date);
+    const remind = remindOf(c);
+    if (!start || remind === null) return [];
+    const title = `${c.emoji ? `${c.emoji} ` : ''}${c.title}`;
+    return counterAlerts(c.date, remind, remindTime(c), now).map((a) => {
+      const days = calendarDays(start, a.at);
+      const body = a.milestone ? milestoneText(a.milestone)
+        : a.kind === 'day' ? `${new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(Number(remind), 'day')} · ${dateText(c, start)}`
+        : days === 0 ? t('tasks.bugun') : `${formatUnit(Math.abs(days), 'day', locale())} ${t(days > 0 ? 'counters.gecti' : 'counters.kaldi')}`;
+      return { key: `counter:${c.id}:${a.kind}:${a.at.getTime()}`, at: a.at.getTime(), title, body, href: '#/counters' };
+    });
+  });
 }

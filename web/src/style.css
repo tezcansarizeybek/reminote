@@ -1195,3 +1195,54 @@ html[data-route="home"] .top-search:not(button), html:not([data-route="home"]) #
 @media (max-width: 760px) { .shopping-tools .btn { min-height: 44px; } }
 .palette-list li .label small { display: block; color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; }
 .page-head [data-export] { display: inline-flex; align-items: center; gap: 6px; }
+
+/* One look for the parts every screen shares: quiet headers, soft controls, the same tick everywhere. */
+:root { --control: 12px; }
+body { background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 7%, var(--bg)), var(--bg) 340px) no-repeat var(--bg); }
+.btn { border-radius: var(--control); }
+.btn:not(.primary, .danger, .link):hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); background: color-mix(in srgb, var(--brand) 5%, var(--surface)); }
+.btn.primary { font-weight: 600; box-shadow: 0 1px 2px rgb(20 50 35 / .2); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.07); }
+.btn:active:not(:disabled), .chip:active { transform: translateY(1px); }
+.field :is(input, select, textarea), .quick-add input { border-radius: var(--control); transition: border-color .15s, box-shadow .15s; }
+:is(.field, .quick-add) :is(input, select, textarea):focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
+
+.list-title { padding: 14px 16px 8px; border-bottom: 0; background: none; color: var(--muted); font-size: .86rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.section-title { font-size: .9rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.list { box-shadow: var(--shadow-sm); }
+.item { transition: background .12s; }
+.stat { box-shadow: var(--shadow-sm); }
+.stat .v { letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+
+/* Ticks */
+:is(.item, .agenda-group li, .check-row) > input[type='checkbox'], .todo-box {
+  appearance: none; flex: none; display: grid; place-items: center; width: 21px; height: 21px; margin: 0; cursor: pointer;
+  border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent); border-radius: 7px; background: var(--surface); transition: background .15s, border-color .15s;
+}
+.todo-box { margin-top: 1px; }
+:is(.item, .agenda-group li, .check-row) > input[type='checkbox']:hover, .todo-box:hover { border-color: var(--brand); background: var(--brand-soft); }
+:is(.item, .agenda-group li, .check-row) > input[type='checkbox']:checked, .todo-box:checked { border-color: var(--brand); background: var(--brand); }
+:is(.item, .agenda-group li, .check-row, .w-list li, .w-list label) > input[type='checkbox']:checked::after, .todo-box:checked::after {
+  content: ''; width: 5px; height: 10px; margin-top: -3px; border: solid var(--surface); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+
+/* Section tabs as one soft control */
+@media (min-width: 761px) {
+  .section-nav { width: fit-content; max-width: 100%; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); }
+  .section-nav a { min-height: 38px; margin: 0; padding: 8px 15px; border: 0; border-radius: 12px; }
+  .section-nav a:hover { background: color-mix(in srgb, var(--brand) 6%, transparent); }
+  .section-nav a[aria-current] { background: var(--brand-soft); }
+}
+
+.menu-list, .record-menu { border-radius: 16px; box-shadow: 0 14px 40px rgb(15 35 25 / .18); }
+dialog { border-radius: 22px; box-shadow: 0 24px 70px rgb(10 25 18 / .28); }
+dialog::backdrop { backdrop-filter: blur(3px); }
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  dialog[open]:not(.lock-screen, .create-dialog) { animation: dialog-in .16s ease-out; }
+  html.desktop-quick dialog[open] { animation: none; }
+}
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+.agenda-group li .link.title { color: var(--text); font-weight: 550; }
+.agenda-group li .link.title:hover { color: var(--brand); }
+.agenda-group.late li .link.title { color: var(--danger); }
+.record-menu-button { border-color: transparent; background: transparent; }

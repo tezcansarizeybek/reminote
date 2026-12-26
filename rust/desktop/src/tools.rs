@@ -14,7 +14,10 @@ fn check(w: &WebviewWindow, route: &str) -> Result<()> {
 }
 #[tauri::command]
 pub async fn stats(window: WebviewWindow) -> Result<Value> {
-    check(&window, "/tools/system")?;
+    // The monitor page, the home screen's widget and that widget on the desktop.
+    if !matches!(window.label(), "main" | "widget-system") {
+        return Err("Unavailable".into());
+    }
     tauri::async_runtime::spawn_blocking(||{
  let mut s=sysinfo::System::new();s.refresh_cpu_usage();
  let disks=sysinfo::Disks::new_with_refreshed_list();

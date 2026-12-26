@@ -16,7 +16,8 @@
             "main",
             "quick",
             "today",
-            "island"
+            "island",
+            "widget-*"
           ],
           "permissions": [
             "core:event:allow-listen",

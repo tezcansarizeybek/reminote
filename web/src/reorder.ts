@@ -75,7 +75,9 @@ export function enableReorder(
       );
       if (other && other !== item && other.parentElement === container) {
         const r = other.getBoundingClientRect();
-        const horizontal = kind === 'row';
+        // In a grid the neighbour in the same row is passed sideways, one in another row up or down.
+        const mine = item.getBoundingClientRect();
+        const horizontal = kind === 'row' || (kind === 'grid' && mine.top < r.bottom && mine.bottom > r.top);
         const after = horizontal ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
         if (after) other.after(item);
         else other.before(item);

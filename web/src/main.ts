@@ -13,6 +13,7 @@ import { initializeLocale, languages, locale, selectLanguage, t } from './i18n';
 import './style.css';
 import type { User } from 'firebase/auth';
 import { mountHome } from './home';
+import { mountDesktopWidget } from './desktop-widget';
 import './fridge';
 import './shopping';
 import './recipes';
@@ -36,8 +37,6 @@ import './calendar';
 import './habits';
 import './counters';
 import './meals';
-import './summary';
-import './board';
 import './tools';
 import { purgeOldTrash } from './trash';
 import { mountFocusPill } from './focus';
@@ -207,11 +206,7 @@ type Destination = [path: string, icon: string, label: string];
 type MenuItem = [...Destination, tabs?: Destination[]];
 
 const primaryItems = (): MenuItem[] => [
-  ['', icons.overview, t('home.ana_sayfa'), [
-    ['', icons.overview, t('home.ana_sayfa')],
-    ['board', icons.layout, t('nav.board')],
-    ['summary', icons.chart, t('nav.ozet')],
-  ]],
+  ['', icons.overview, t('home.ana_sayfa')],
   ['notes', icons.note, t('recipes.notlar')],
   ['tasks', icons.todo, t('shortcuts.planlama'), [
     ['tasks', icons.todo, t('notes.gorevler')],
@@ -246,8 +241,18 @@ const navItems = (): NavItem[] =>
 /** Whether a menu entry is, or holds, the screen at `path`. */
 const holds = ([own, , , tabs]: MenuItem, path: string) => own === path || !!tabs?.some(([tab]) => tab === path);
 
-routes.notes = (host, ctx) => mountNotes(host, ctx.query, 'note');
-routes.tasks = (host, ctx) => mountNotes(host, ctx.query, 'todo');
+/** #/notes/<id> opens that note over its list and #/notes/new a new one, which is how desktop widgets hand over. */
+const noteScreen = (kind: 'note' | 'todo'): Route => (host, ctx) => {
+  const [id] = ctx.args;
+  if (id) {
+    history.replaceState(history.state, '', `#/${kind === 'note' ? 'notes' : 'tasks'}`);
+    const found = snapshot<SyncNote>('notes').find((n) => n.id === id);
+    if (found || id === 'new') void openNoteEditor(found ?? null, kind);
+  }
+  return mountNotes(host, ctx.query, kind);
+};
+routes.notes = noteScreen('note');
+routes.tasks = noteScreen('todo');
 
 let stopFocusPill: (() => void) | null = null;
 let stopMentions: (() => void) | null = null;
@@ -275,6 +280,11 @@ function focusSearch() {
 }
 
 function renderShell() {
+  if (desktop?.kind === 'widget') {
+    cleanup?.();
+    cleanup = mountDesktopWidget(app);
+    return;
+  }
   app.innerHTML = `
   <header class="top">
     <a class="brand" href="#/"><img src="/icon.png" alt="">Reminote</a>
@@ -497,7 +507,7 @@ function closeSplit(forget = true) {
 
 function restoreSplit() {
   const saved = localStorage.getItem('remi.split');
-  if (saved !== null && !desktop?.kind.match(/quick|today/) && innerWidth >= 1000 && !document.getElementById('splitSide')) openSplit(saved);
+  if (saved !== null && !desktop?.kind.match(/quick|today|widget/) && innerWidth >= 1000 && !document.getElementById('splitSide')) openSplit(saved);
 }
 
 let desktopReady = false;
@@ -585,6 +595,8 @@ function route() {
   old.replaceWith(view);
   cleanup?.();
   cleanup = refreshView = null;
+  // The dashboard and the summary are widgets of the home screen now; older links still lead there.
+  if (/^#\/(board|summary)\b/.test(location.hash)) history.replaceState(history.state, '', '#/');
   const [path, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   activePath = path;
   document.documentElement.dataset.route = path || 'home';

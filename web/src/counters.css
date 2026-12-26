@@ -20,7 +20,9 @@
 .counter-emoji { font-size: 1.5rem; line-height: 1; }
 .counter-title { flex: 1; min-width: 0; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .counter-pin { color: var(--accent); display: grid; }
-.counter-pin svg { width: 16px; height: 16px; }
+.counter-bell { color: var(--muted); display: grid; }
+.counter-remind-hint { margin: -4px 0 8px; }
+.counter-bell svg, .counter-pin svg { width: 16px; height: 16px; }
 .counter-head .record-menu-button { margin-block: -6px; }
 
 .counter-live { display: grid; gap: 6px; }

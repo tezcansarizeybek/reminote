@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addMonths, calendarDays, nextMilestone, parseMoment, span } from './elapsed.ts';
+import { addMonths, calendarDays, counterAlerts, nextMilestone, parseMoment, span } from './elapsed.ts';
 
 const d = (s: string) => parseMoment(s)!;
 const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -55,4 +55,25 @@ test('the next milestone is the closest round number, anniversary or first-year 
   assert.deepEqual([year.kind, year.n, year.inDays], ['years', 16, 0]);
   const next = nextMilestone(d('2010-12-20'), d('2026-12-22'))!;
   assert.deepEqual([next.kind, next.n, ymd(next.at)], ['years', 17, '2027-12-20']);
+});
+
+const when = (list: { at: Date; kind: string }[]) => list.map((a) => `${a.kind} ${ymd(a.at)} ${String(a.at.getHours()).padStart(2, '0')}:${String(a.at.getMinutes()).padStart(2, '0')}`);
+
+test('a countdown rings before its day, then before the milestones after it', () => {
+  assert.deepEqual(when(counterAlerts('2026-03-10', 1, '08:30', d('2026-03-01T12:00'))).slice(0, 2), ['day 2026-03-09 08:30', 'milestone 2026-04-09 08:30']);
+  assert.equal(when(counterAlerts('2026-03-10', 0, '09:00', d('2026-03-10T10:00')))[0], 'day 2026-03-10 09:00');
+});
+
+test('a counter that runs rings before round days and anniversaries', () => {
+  const list = counterAlerts('2025-01-10', 7, '09:00', d('2025-12-20T12:00'));
+  assert.deepEqual(when(list)[0], 'milestone 2026-01-03 09:00');
+  assert.equal(list[0].milestone!.inDays, 7);
+});
+
+test('every day means the coming week; no reminder means none', () => {
+  const list = when(counterAlerts('2025-01-10', 'daily', '', d('2026-02-27T12:00')));
+  assert.equal(list.length, 8);
+  assert.equal(list[2], 'daily 2026-03-01 09:00');
+  assert.deepEqual(counterAlerts('2025-01-10', null, '09:00', new Date()), []);
+  assert.deepEqual(counterAlerts('', 0, '09:00', new Date()), []);
 });

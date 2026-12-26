@@ -16,6 +16,7 @@
 ## Özellikler
 
 - **Notlar:** klasörler, renkler, sabitleme, şablonlar ve dosya ekleri.
+- **Ana sayfa:** sırası, genişliği ve içeriği düzenlenebilen widget'lar: notlar, görevler, ajanda, alışveriş, alışkanlıklar, harcama özeti, hava durumu, gün doğumu, ay evresi, döviz ve daha fazlası. Masaüstü uygulamasında her biri masaüstüne de konabilir.
 - **Planlama:** görevler, ajanda, takvim ve panolar. Tekrar, ertelenebilen hatırlatıcılar ve birden fazla kişiye atama. Başlığa yazılan “yarın 9'da” gibi zamanlar tarihe çevrilir. Ajanda takvim dosyası (`.ics`) olarak dışa aktarılır.
 - **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı. Ürünler barkodla eklenir; adı ilk seferde sorulur, sonra hatırlanır.
 - **Harcamalar:** aylık takip, bütçeler, günü gelince kendiliğinden eklenen kira, fatura ve abonelikler.
@@ -38,6 +39,9 @@ Anahtarın nasıl korunduğu giriş yöntemine göre değişir:
   yalnızca o hesap okuyabilir.
 
 Her iki durumda da bir kurtarma anahtarı verilir. Ortak alanların ayrı anahtarı vardır ve yalnızca üyelerle paylaşılır.
+
+Hava durumu için yazılan şehir ve yaklaşık konumu [Open-Meteo](https://open-meteo.com/)'ya gider. Döviz kurları
+[Frankfurter](https://frankfurter.dev/)'dan alınır. İkisine de hesap ya da kayıt bilgisi gönderilmez.
 
 İsteğe bağlı uygulama kilidi, cihazda PIN sorar; Android'de parmak izi ya da yüzle de açılır. Ekranı gizler, ek şifreleme yapmaz.
 
@@ -131,7 +135,7 @@ Kısayollar:
 
 | Kısayol | İşlev |
 | --- | --- |
-| `Ctrl+Alt+B` | Pano |
+| `Ctrl+Alt+B` | Ana sayfa |
 | `Ctrl+Alt+N` | Hızlı not |
 | `Ctrl+Alt+T` | Bugün penceresi |
 | `Ctrl+Shift+P` | Komut paleti |

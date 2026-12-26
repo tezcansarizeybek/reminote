@@ -20,7 +20,7 @@ export const SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export type Slot = typeof SLOTS[number];
 export type Meal = Doc & { date: string; slot: Slot; recipe_id: string | null; title: string; servings: number | null; note: string };
 
-const slotLabel = (s: string) =>
+export const slotLabel = (s: string) =>
   ({ breakfast: t('meals.kahvalti'), lunch: t('meals.ogle'), dinner: t('meals.aksam'), snack: t('meals.ara_ogun') })[s] ?? s;
 
 const asSlot = (s: unknown): Slot => (SLOTS.includes(s as Slot) ? (s as Slot) : 'dinner');

@@ -1,4 +1,4 @@
-// Summary: a month of spending, the current week's progress and how the budgets stand.
+// The summary widgets: a month of spending, the current week's progress and how the budgets stand.
 import './summary.css';
 import { locale, t } from './i18n';
 import { icons } from './icons';
@@ -10,9 +10,9 @@ import { editBudgets, progressFor, progressHtml, type Budget } from './budgets';
 import { editExpense, type Expense } from './expenses';
 import { EXPENSE, isIncome } from './food';
 import { currentPeriod, periodBoundary, periodDay } from './period';
-import { routes } from './routes';
-import { currentUid, watch, type Doc } from './sync';
+import { currentUid, watch, type Collection, type Doc } from './sync';
 import { esc, fmtDate, money } from './ui';
+import { once, type Widget, type WidgetContext } from './widget';
 
 type Column = { label: string; value: number; text: string; active?: boolean; key?: string };
 
@@ -60,7 +60,10 @@ function changeText(change: number | null, previous: string) {
 const stat = (key: string, value: string, sub = '') =>
   `<div class="stat"><div class="k">${esc(key)}</div><div class="v">${value}</div>${sub}</div>`;
 
-routes['summary'] = (host) => {
+type Part = 'spend' | 'week' | 'budget';
+const FEEDS: Record<Part, Collection[]> = { spend: ['expenses'], week: ['notes', 'plans', 'habits', 'focus'], budget: ['expenses', 'budgets'] };
+
+function mountPart(host: HTMLElement, part: Part, ctx: WidgetContext): () => void {
   let expenses: Doc[] = [];
   let budgets: Budget[] = [];
   let notes: Doc[] = [];
@@ -71,18 +74,12 @@ routes['summary'] = (host) => {
   let month = currentPeriod(new Date(), day);
   let currency = 'TRY';
 
-  host.innerHTML = `
-    <div class="page-head"><h2 class="module-heading">${icons.chart}<span>${esc(t('nav.ozet'))}</span></h2></div>
-    <div class="period-panel">
-      <div class="period-nav" aria-label="${esc(t('summary.ay_secimi'))}">
-        <button class="icon-btn" id="prev" aria-label="${esc(t('expenses.onceki_donem'))}">‹</button>
-        <b id="month" aria-live="polite"></b>
-        <button class="icon-btn" id="next" aria-label="${esc(t('expenses.sonraki_donem'))}">›</button>
-      </div>
-    </div>
-    <section class="sum-section" aria-labelledby="sumSpend"><h3 class="section-heading" id="sumSpend">${esc(t('summary.harcamalar'))}</h3><div id="spend"></div></section>
-    <section class="sum-section" aria-labelledby="sumWeek"><h3 class="section-heading" id="sumWeek">${esc(t('summary.haftaya_bakis'))}</h3><div id="week"></div></section>
-    <section class="sum-section" aria-labelledby="sumBudget"><h3 class="section-heading" id="sumBudget">${esc(t('summary.butce_durumu'))}</h3><div id="budget"></div></section>`;
+  host.innerHTML = `${part === 'week' ? '' : `<div class="period-nav" aria-label="${esc(t('summary.ay_secimi'))}">
+        <button type="button" class="icon-btn" data-prev aria-label="${esc(t('expenses.onceki_donem'))}">‹</button>
+        <b data-month aria-live="polite"></b>
+        <button type="button" class="icon-btn" data-next aria-label="${esc(t('expenses.sonraki_donem'))}">›</button>
+      </div>`}<div data-part></div>`;
+  const body = host.querySelector<HTMLElement>('[data-part]')!;
   const $ = (s: string) => host.querySelector<HTMLElement>(s)!;
   const range = (offset = 0) => [periodBoundary(month, day, offset), periodBoundary(month, day, offset + 1)] as const;
   const monthName = (date: Date, style: 'short' | 'long' = 'short') =>
@@ -97,7 +94,7 @@ routes['summary'] = (host) => {
     const income = all.filter((e) => isIncome(e.category));
     const here = all.filter((e) => within(e.spent_at, start, end));
     if (!all.length) {
-      $('#spend').innerHTML = `<div class="sum-empty">${esc(t('summary.harcama_bos'))} <a href="#/expenses">${esc(t('summary.harcamalara_git'))}</a></div>`;
+      body.innerHTML = `<div class="sum-empty">${esc(t('summary.harcama_bos'))} <a href="#/expenses">${esc(t('summary.harcamalara_git'))}</a></div>`;
       return;
     }
     currency = mainCurrency(here.length ? here : all);
@@ -151,7 +148,7 @@ routes['summary'] = (host) => {
             <span class="sum-bar-val">${esc(money(Number(value), currency))}</span></div>`).join('')}</div></div>`
       : '';
 
-    $('#spend').innerHTML = `<div class="stats sum-stats">${tiles}</div>
+    body.innerHTML = `<div class="stats sum-stats">${tiles}</div>
       <div class="sum-grid">${catHtml}${trendHtml}${topHtml}${flow}</div>`;
   }
 
@@ -172,7 +169,7 @@ routes['summary'] = (host) => {
     const sessions = focus.filter((f) => typeof f.started_at === 'string');
     const anything = doneTasks.length || doneCards.length || liveHabits.length || sessions.length;
     if (!anything) {
-      $('#week').innerHTML = `<div class="sum-empty">${esc(t('summary.hafta_bos'))}</div>`;
+      body.innerHTML = `<div class="sum-empty">${esc(t('summary.hafta_bos'))}</div>`;
       return;
     }
     const versus = (n: number) => `<div class="sub">${esc(t('summary.gecen_hafta', { p0: n }))}</div>`;
@@ -193,37 +190,30 @@ routes['summary'] = (host) => {
       focusHtml = `<div class="list sum-card"><div class="list-title"><span class="grow">${esc(t('summary.odak_suresi'))}</span><span>${esc(t('summary.dakika', { p0: total }))}</span></div>
         ${columnChart(points, t('summary.odak_suresi'))}</div>`;
     }
-    $('#week').innerHTML = `<div class="stats sum-stats">${tiles}</div>${focusHtml ? `<div class="sum-grid">${focusHtml}</div>` : ''}`;
+    body.innerHTML = `<div class="stats sum-stats">${tiles}</div>${focusHtml ? `<div class="sum-grid">${focusHtml}</div>` : ''}`;
   }
 
   function renderBudget() {
     const [start, end] = range();
     const rows = progressFor(budgets, expenses, start, end);
-    $('#budget').innerHTML = rows.length
-      ? `<div class="budget-panel"><div class="list-title"><span>${esc(monthName(month, 'long'))}</span><button class="btn" data-budgets>${esc(t('budgets.duzenle'))}</button></div>
-          <div class="budget-list">${progressHtml(rows)}</div></div>`
+    body.innerHTML = rows.length
+      ? `<div class="budget-panel"><div class="budget-list">${progressHtml(rows)}</div></div>
+        <button type="button" class="btn small" data-budgets>${esc(t('budgets.duzenle'))}</button>`
       : `<div class="sum-empty">${esc(t('summary.butce_bos'))} <button class="btn" data-budgets>${esc(t('budgets.butce_belirle'))}</button></div>`;
   }
 
-  function render() {
+  const render = () => {
+    if (part === 'week') return renderWeek();
     const [start, end] = range();
     const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
-    $('#month').textContent = day === 1
+    $('[data-month]').textContent = day === 1
       ? monthName(month, 'long')
       : new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(start, last);
-    ($('#next') as HTMLButtonElement).disabled = isCurrent();
-    renderSpending();
-    renderWeek();
-    renderBudget();
-  }
-
-  // Several feeds answer at once on open; draw once for all of them.
-  let queued = false;
-  const schedule = () => {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(() => { queued = false; render(); });
+    ($('[data-next]') as HTMLButtonElement).disabled = isCurrent();
+    if (part === 'spend') renderSpending();
+    else renderBudget();
   };
+  const schedule = once(render);
 
   const showReadout = (col: Element | null, reset = false) => {
     const figure = col?.closest('figure');
@@ -236,49 +226,56 @@ routes['summary'] = (host) => {
     month = new Date(y, m, 1);
     render();
   };
-  host.addEventListener('pointerover', (e) => showReadout((e.target as Element).closest('.sum-col')));
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  host.addEventListener('pointerover', (e) => showReadout((e.target as Element).closest('.sum-col')), { signal });
   host.addEventListener('pointerout', (e) => {
     const col = (e.target as Element).closest('.sum-col');
     if (col && !col.contains(e.relatedTarget as Node)) showReadout(col, true);
-  });
-  host.addEventListener('focusin', (e) => showReadout((e.target as Element).closest('.sum-col')));
+  }, { signal });
+  host.addEventListener('focusin', (e) => showReadout((e.target as Element).closest('.sum-col')), { signal });
   host.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    if (target.closest('[data-budgets]')) return editBudgets(budgets, currency);
+    if (target.closest('[data-prev], [data-next]')) {
+      const step = target.closest('[data-prev]') ? -1 : 1;
+      if (step > 0 && isCurrent()) return;
+      month = new Date(month.getFullYear(), month.getMonth() + step, 1);
+      return render();
+    }
+    if (target.closest('[data-budgets]')) return ctx.alone ? ctx.go('#/expenses') : editBudgets(budgets, currency);
     const row = target.closest<HTMLElement>('[data-expense]');
     if (row) {
+      if (ctx.alone) return ctx.go('#/expenses');
       const found = expenses.find((x) => x.id === row.dataset.expense);
       const [clean] = found ? cleanEntries([found]) : [];
       if (found && clean) editExpense({ ...found, ...clean } as Expense);
       return;
     }
     pickMonth(target.closest<HTMLElement>('.sum-col'));
-  });
+  }, { signal });
   host.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const target = e.target as HTMLElement;
     if (!target.matches('.sum-col.is-pick, [data-expense]')) return;
     e.preventDefault();
     target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
-  $('#prev').addEventListener('click', () => {
-    month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
-    render();
-  });
-  $('#next').addEventListener('click', () => {
-    if (isCurrent()) return;
-    month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-    render();
-  });
+  }, { signal });
 
-  const stops = [
-    watch('expenses', (d) => { expenses = d; schedule(); }),
-    watch<Budget>('budgets', (d) => { budgets = d; schedule(); }),
-    watch('notes', (d) => { notes = d; schedule(); }),
-    watch('plans', (d) => { plans = d; schedule(); }),
-    watch('habits', (d) => { habits = d; schedule(); }),
-    watch('focus', (d) => { focus = d; schedule(); }),
-  ];
+  const take: Partial<Record<Collection, (d: Doc[]) => void>> = {
+    expenses: (d) => { expenses = d; }, budgets: (d) => { budgets = d as Budget[]; }, notes: (d) => { notes = d; },
+    plans: (d) => { plans = d; }, habits: (d) => { habits = d; }, focus: (d) => { focus = d; },
+  };
+  const stops = FEEDS[part].map((name) => watch(name, (d) => { take[name]!(d); schedule(); }));
   render();
-  return { stop: () => stops.forEach((s) => s()), refresh: render };
-};
+  return () => {
+    stops.forEach((s) => s());
+    listeners.abort();
+  };
+}
+
+const widget = (part: Part, rest: Pick<Widget, 'icon' | 'label' | 'size' | 'window'>): Widget =>
+  ({ id: part, start: true, ...(part === 'week' ? {} : { href: '#/expenses' }), mount: (host, ctx) => mountPart(host, part, ctx), ...rest });
+
+export const spend = widget('spend', { icon: icons.wallet, label: () => t('summary.harcamalar'), size: 3, window: [420, 520] });
+export const week = widget('week', { icon: icons.chart, label: () => t('widgets.haftam'), size: 2, window: [420, 380] });
+export const budget = widget('budget', { icon: icons.coins, label: () => t('summary.butce_durumu'), size: 1, window: [320, 300] });

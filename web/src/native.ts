@@ -79,8 +79,8 @@ export async function syncNativeReminders(items: NativeReminder[]) {
     });
   }
   const now = Date.now();
-  // Android keeps a limited number of alarms: the nearest ones go first.
-  const wanted = items.filter((i) => i.at > now).sort((a, b) => a.at - b.at).slice(0, 60);
+  // Android keeps a limited number of alarms (500 an app): the nearest ones go first.
+  const wanted = items.filter((i) => i.at > now).sort((a, b) => a.at - b.at).slice(0, 150);
   const ids = new Set(wanted.map((w) => idOf(w.key)));
   const pending = (await LocalNotifications.getPending()).notifications;
   // The focus timer schedules its own phone alarm; leave it alone.

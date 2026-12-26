@@ -93,6 +93,25 @@ import cloud from 'lucide-static/icons/cloud.svg?raw';
 import comment from 'lucide-static/icons/message-square.svg?raw';
 import send from 'lucide-static/icons/send.svg?raw';
 import at from 'lucide-static/icons/at-sign.svg?raw';
+import sun from 'lucide-static/icons/sun.svg?raw';
+import moon from 'lucide-static/icons/moon.svg?raw';
+import sunrise from 'lucide-static/icons/sunrise.svg?raw';
+import sunset from 'lucide-static/icons/sunset.svg?raw';
+import cloudSun from 'lucide-static/icons/cloud-sun.svg?raw';
+import cloudMoon from 'lucide-static/icons/cloud-moon.svg?raw';
+import fog from 'lucide-static/icons/cloud-fog.svg?raw';
+import drizzle from 'lucide-static/icons/cloud-drizzle.svg?raw';
+import rain from 'lucide-static/icons/cloud-rain.svg?raw';
+import snow from 'lucide-static/icons/cloud-snow.svg?raw';
+import storm from 'lucide-static/icons/cloud-lightning.svg?raw';
+import monitor from 'lucide-static/icons/monitor.svg?raw';
+import gift from 'lucide-static/icons/gift.svg?raw';
+import coins from 'lucide-static/icons/coins.svg?raw';
+import mapPin from 'lucide-static/icons/map-pin.svg?raw';
+import widen from 'lucide-static/icons/move-horizontal.svg?raw';
+import cpu from 'lucide-static/icons/cpu.svg?raw';
+import wind from 'lucide-static/icons/wind.svg?raw';
+import droplets from 'lucide-static/icons/droplets.svg?raw';
 export const icons = Object.fromEntries(Object.entries({
   comment, send, at,
   overview, camera, house, refrigerator, cart, book, wallet, plus, more, edit, trash, headphones, note, chevron, search, mic, ai, image, document, menu, close,
@@ -102,4 +121,6 @@ export const icons = Object.fromEntries(Object.entries({
   select, back, moveTo,
   barcode, film, music, scissors, cropIcon, silent, gauge, splitIcon, combine, eyeOff, shield, shrink, expand, rotate, tableIcon, captions, archive, waves,
   calendarDays, habit, hourglass, utensils, chart, download, upload, layout, flame, code, cloud,
+  sun, moon, sunrise, sunset, cloudSun, cloudMoon, fog, drizzle, rain, snow, storm,
+  monitor, gift, coins, mapPin, widen, cpu, wind, droplets,
 }).map(([key, svg]) => [key, svg.replace('<svg', '<svg aria-hidden="true" focusable="false"')]));

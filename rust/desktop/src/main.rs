@@ -8,6 +8,7 @@ mod media;
 mod print;
 mod settings;
 mod tools;
+mod widgets;
 
 use serde_json::{Value, json};
 use std::{collections::HashMap, path::PathBuf, sync::Mutex, time::Duration};
@@ -122,6 +123,14 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
         "quick" => (620., 640., "index.html?window=quick#/"),
         "today" => (340., 480., "index.html?window=today#/agenda"),
         "island" => (340., 340., "desktop-island.html"),
+        _ if widgets::is_widget(kind) => {
+            let sizes = app.state::<settings::Store>().get().widget_sizes;
+            let (w, h) = sizes
+                .get(&kind["widget-".len()..])
+                .copied()
+                .unwrap_or((320., 260.));
+            (w, h, "index.html?window=widget#/")
+        }
         _ => (1280., 840., "index.html#/"),
     };
     let a = app.clone();
@@ -145,8 +154,20 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
             .focusable(false)
             .focused(false)
             .visible_on_all_workspaces(true)
+    } else if widgets::is_widget(kind) {
+        builder
+            .transparent(true)
+            .shadow(false)
+            .focused(false)
+            .always_on_bottom(true)
+            .visible_on_all_workspaces(true)
     } else {
         builder
+    };
+    let smallest = if widgets::is_widget(kind) {
+        (160., 110.)
+    } else {
+        (260., 220.)
     };
     // Dragging inside pages needs the web view's own drag and drop; the island wants the paths.
     let builder = if kind == "island" {
@@ -157,7 +178,7 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     let w = builder
         .title("Reminote")
         .inner_size(width, height)
-        .min_inner_size(260., 220.)
+        .min_inner_size(smallest.0, smallest.1)
         .visible(false)
         .center()
         .decorations(kind == "main")
@@ -220,7 +241,7 @@ fn show(app: &AppHandle, kind: &str, arg: &Value) -> tauri::Result<()> {
         w.emit("quick-note", ())?;
     }
     let route = match kind {
-        "board" => Some("#/board"),
+        "board" => Some("#/"),
         "convert" => Some("#/tools/convert"),
         _ => arg.as_str(),
     };
@@ -252,6 +273,8 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         }
         "hide" if window.label() == "today" => show(app, "today", &json!(false)).map_err(err)?,
         "hide" => window.hide().map_err(err)?,
+        "widgets" => return Ok(json!(widgets::list(app))),
+        "widget" => return widgets::set(app, &arg),
         "pin" => {
             window.set_always_on_top(arg == true).map_err(err)?;
             if window.label() == "today" {
@@ -356,22 +379,24 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     let labels = if turkish() {
         [
             "Reminote’u aç",
-            "Pano",
+            "Ana sayfa",
             "Dosya araçları",
             "Hızlı not",
             "Bugün penceresi",
             "Dosya Adası",
+            "Masaüstü widget’ları",
             "Oturum açılınca başlat",
             "Çıkış",
         ]
     } else {
         [
             "Open Reminote",
-            "Dashboard",
+            "Home",
             "File tools",
             "Quick note",
             "Today window",
             "File Island",
+            "Desktop widgets",
             "Start at login",
             "Quit",
         ]
@@ -380,13 +405,21 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     let check = CheckMenuItem::with_id(
         app,
         "auto",
-        labels[6],
+        labels[7],
         true,
         auto.is_enabled().unwrap_or(false),
         None::<&str>,
     )?;
     let island_item =
         CheckMenuItem::with_id(app, "island", labels[5], true, island_on, None::<&str>)?;
+    let widgets_item = CheckMenuItem::with_id(
+        app,
+        "widgets",
+        labels[6],
+        true,
+        !widgets::list(handle).is_empty(),
+        None::<&str>,
+    )?;
     let menu = MenuBuilder::new(app)
         .text("show", labels[0])
         .item(&MenuItem::with_id(
@@ -405,13 +438,15 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             Some(KEYS[0].0),
         )?)
         .item(&today)
+        .item(&widgets_item)
         .separator()
         .item(&island_item)
         .item(&check)
         .separator()
-        .text("quit", labels[7])
+        .text("quit", labels[8])
         .build()?;
     app.manage(TodayItem(today));
+    app.manage(widgets::Item(widgets_item));
     TrayIconBuilder::with_id("main")
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
@@ -447,6 +482,9 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
                 };
                 let _ = check.set_checked(a.is_enabled().unwrap_or(false));
             }
+            "widgets" => {
+                let _ = widgets::toggle(app);
+            }
             op @ ("show" | "board" | "convert" | "quick" | "today") => {
                 let _ = show(app, op, &Value::Null);
             }
@@ -473,6 +511,9 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     if today_open {
         show(handle, "today", &json!(true))?;
     }
+    widgets::open_all(handle);
+    #[cfg(windows)]
+    widgets::watch_desktop(handle);
     files::opened(
         handle,
         &std::env::current_dir().unwrap_or_default(),
@@ -545,6 +586,8 @@ fn main() {
                 api.prevent_close();
                 if win.label() == "today" {
                     let _ = show(win.app_handle(), "today", &json!(false));
+                } else if let Some(id) = win.label().strip_prefix("widget-") {
+                    let _ = widgets::set(win.app_handle(), &json!({"id": id, "open": false}));
                 } else if win.label() == "island" {
                     island::closed(win.app_handle());
                 } else {
@@ -556,6 +599,9 @@ fn main() {
             }
             WindowEvent::Focused(false) if win.label() == "quick" => {
                 let _ = win.hide();
+            }
+            WindowEvent::Focused(false) if widgets::is_widget(win.label()) => {
+                widgets::remember(win.app_handle());
             }
             _ => {}
         })
