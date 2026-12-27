@@ -351,6 +351,18 @@ async fn api_request(
     Ok(json!({"status":status,"contentType":mime,"body":res.text().await.map_err(err)?}))
 }
 
+/// Whether the entry that starts the app at login is there. Installing an update takes it away, so it is
+/// looked for at every start. One that Task Manager has switched off is there, and stays off.
+fn starts_with_computer(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    return windows_registry::CURRENT_USER
+        .open(r"Software\Microsoft\Windows\CurrentVersion\Run")
+        .and_then(|run| run.get_string(&app.package_info().name))
+        .is_ok();
+    #[cfg(not(windows))]
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
 fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle();
     let dir = app.path().app_data_dir()?;
@@ -367,11 +379,12 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     let _ = first;
     let auto = app.autolaunch();
     if !cfg!(debug_assertions)
-        && !store.get().autostart_set
+        && store.get().autostart
         && std::env::var_os("REMINOTE_NO_AUTOSTART").is_none()
+        && !starts_with_computer(handle)
+        && let Err(e) = auto.enable()
     {
-        let _ = auto.enable();
-        store.set(|s| s.autostart_set = true);
+        eprintln!("autostart: {e}");
     }
     let today_open = store.get().today_open;
     let island_on = store.get().island;
@@ -475,11 +488,9 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             }
             "auto" => {
                 let a = app.autolaunch();
-                let _ = if check.is_checked().unwrap_or(false) {
-                    a.enable()
-                } else {
-                    a.disable()
-                };
+                let on = check.is_checked().unwrap_or(false);
+                app.state::<settings::Store>().set(|s| s.autostart = on);
+                let _ = if on { a.enable() } else { a.disable() };
                 let _ = check.set_checked(a.is_enabled().unwrap_or(false));
             }
             "widgets" => {

@@ -5,7 +5,8 @@ use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub autostart_set: bool,
+    /// Starts with the computer, until it is switched off in the tray.
+    pub autostart: bool,
     pub today_open: bool,
     pub today_pinned: bool,
     pub today_placed: bool,
@@ -20,7 +21,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            autostart_set: false,
+            autostart: true,
             today_open: false,
             today_pinned: true,
             today_placed: false,

@@ -3749,7 +3749,7 @@ dependencies = [
 
 [[package]]
 name = "reminote-desktop"
-version = "2.8.1"
+version = "2.8.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -3781,6 +3781,7 @@ dependencies = [
  "url",
  "windows 0.62.2",
  "windows-core 0.62.2",
+ "windows-registry 0.6.1",
  "windows-sys 0.61.2",
  "x11rb",
  "xcap",
