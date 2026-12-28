@@ -96,6 +96,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 106px; }
 .toolbar .spacer { flex: 1; }
 .status { color: var(--muted); font-size: .85rem; }
 
+.list-tools [data-search-body][hidden] { display: none; }
 .grid { columns: 280px; column-gap: 14px; }
 .card {
   break-inside: avoid; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--line);

@@ -25,6 +25,11 @@ export function purgeOldTrash() {
 /** Puts a record back; resolves false when its space is gone and it came back private. */
 async function restore(entry: TrashDoc): Promise<boolean> {
   const space = entry.space && spacesFor(entry.coll).some((s) => s.id === entry.space) ? entry.space : null;
+  if (entry.coll === 'docs' && entry.document.attachment) {
+    if (space !== entry.space) throw new Error('Missing attachment scope');
+    const { fileBlob } = await import('./attachments');
+    await fileBlob(String(entry.document.attachment), space);
+  }
   // save() also drops the trash copy, without trashing anything.
   await save(entry.coll, { ...(entry.document as Doc), id: entry.record_id, _space: space });
   return space === entry.space;

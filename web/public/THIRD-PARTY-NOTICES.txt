@@ -238,3 +238,8 @@ Apache License
 FFmpeg (https://ffmpeg.org), GNU GPL 3 or later, is not part of Reminote. With the user's consent the desktop app
 downloads it unchanged from its builders: https://www.gyan.dev/ffmpeg/builds/ for Windows and
 https://github.com/eugeneware/ffmpeg-static for macOS. Sources: https://github.com/FFmpeg/FFmpeg
+
+The full Office editor is ONLYOFFICE Docs (https://github.com/ONLYOFFICE), Copyright (c) Ascensio System SIA, in the
+builds of CryptPad (https://github.com/cryptpad/onlyoffice-editor and https://github.com/cryptpad/onlyoffice-x2t-wasm),
+under the GNU AGPL 3.0. It runs in a frame of its own. How it is put together, every change made to it and the source of
+the files that join it to Reminote: https://github.com/tezcansarizeybek/reminote/tree/main/office

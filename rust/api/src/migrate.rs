@@ -117,7 +117,8 @@ impl Import<'_> {
             let mut db = self.db();
             let tx = db.transaction()?;
             if let Some(sid) = scope.strip_prefix("s:")
-                && !space(&tx, sid)?.is_some_and(|s| s.members.contains(&self.me.uid))
+                && !space(&tx, sid)?
+                    .is_some_and(|s| s.roles.is_none() && s.members.contains(&self.me.uid))
             {
                 return Ok(());
             }
@@ -218,6 +219,9 @@ impl Import<'_> {
             let mut db = self.db();
             let tx = db.transaction()?;
             let s = if let Some(s) = space(&tx, &sid)? {
+                if s.roles.is_some() {
+                    return Ok(());
+                }
                 s
             } else {
                 let list = |key: &str| {
@@ -241,6 +245,7 @@ impl Import<'_> {
                     modules[k] = json!(data["modules"][k] == true);
                 }
                 let s = Space {
+                    roles: None,
                     id: sid.clone(),
                     members: list("members"),
                     member_emails: list("member_emails"),
@@ -271,6 +276,9 @@ impl Import<'_> {
             let Some(current) = space(&db, &sid)? else {
                 return Ok(());
             };
+            if current.roles.is_some() {
+                return Ok(());
+            }
             for (uid, k) in keys {
                 let e = string(&k["email"]).to_lowercase();
                 if k["versions"].is_object()

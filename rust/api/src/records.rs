@@ -1,5 +1,9 @@
 use super::*;
 
+/// 500 MB of files for each account and each shared space. They are stored sealed, as Base64 in JSON, which
+/// makes them a third larger.
+const QUOTA: usize = 500 * 1024 * 1024 / 3 * 4 + 1024 * 1024;
+
 pub fn doc(db: &Connection, scope: &str, name: &str) -> Result<Value> {
     Ok(db
         .query_row(
@@ -72,13 +76,21 @@ pub fn put_account(db: &Connection, scope: &str, name: &str, b: &Value) -> Resul
 }
 pub fn sync(db: &Connection, u: &User, cursors: &str) -> Result<Value> {
     let mut scopes = json!({});
+    let lazy = cursors.starts_with("heads,");
     let mut budget = 2000usize;
+    let mut bytes = 0usize;
     let after: HashMap<_, _> = cursors
         .split(',')
         .filter_map(|pair| pair.rsplit_once(':'))
         .collect();
     let mut changes = db.prepare_cached(
-        "SELECT coll,id,sealed,seq FROM records WHERE scope=? AND seq>? ORDER BY seq LIMIT ?",
+        if lazy {
+            "SELECT r.coll,r.id,CASE WHEN h.seq IS NULL THEN r.sealed ELSE json_object('nonce',h.nonce,'head',json(h.head)) END,r.seq
+             FROM records r LEFT JOIN note_heads h ON r.coll='notes' AND h.scope=r.scope AND h.id=r.id AND h.seq=r.seq
+             WHERE r.scope=? AND r.seq>? ORDER BY r.seq LIMIT ?"
+        } else {
+            "SELECT coll,id,sealed,seq FROM records WHERE scope=? AND seq>? ORDER BY seq LIMIT ?"
+        },
     )?;
     for scope in std::iter::once(u.scope())
         .chain(spaces_of(db, &u.uid)?.iter().map(|s| format!("s:{}", s.id)))
@@ -90,12 +102,18 @@ pub fn sync(db: &Connection, u: &User, cursors: &str) -> Result<Value> {
         let limit = budget.min(500);
         let mut records = vec![];
         let mut rows = changes.query(params![scope, seq, limit])?;
+        let mut capped = false;
         while let Some(r) = rows.next()? {
+            if lazy && bytes >= 3_000_000 {
+                capped = true;
+                break;
+            }
+            bytes += r.get_ref(2)?.as_str()?.len();
             seq = r.get(3)?;
             records.push(json!({"coll":r.get::<_,String>(0)?,"id":r.get::<_,String>(1)?,"sealed":r.get::<_,Value>(2)?,"seq":seq}));
         }
         budget -= records.len();
-        scopes[&scope] = json!({"seq":seq,"more":records.len()==limit,"records":records});
+        scopes[&scope] = json!({"seq":seq,"more":capped || records.len()==limit,"records":records});
     }
     Ok(json!({"scopes":scopes}))
 }
@@ -147,6 +165,7 @@ fn keep_version(
     before: Option<(i64, String)>,
     (seq, sealed): (i64, &str),
     uid: &str,
+    spanning: bool,
 ) -> Result<()> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
@@ -161,7 +180,9 @@ fn keep_version(
     let insert =
         "INSERT OR REPLACE INTO history(scope,id,ver,sealed,uid,first,at) VALUES(?,?,?,?,?,?,?)";
     match &last {
-        Some((ver, by, first)) if by == uid && (0..VERSION_SPAN).contains(&(now - first)) => {
+        Some((ver, by, first))
+            if spanning && by == uid && (0..VERSION_SPAN).contains(&(now - first)) =>
+        {
             db.execute(
                 "UPDATE history SET sealed=?,at=? WHERE scope=? AND id=? AND ver=?",
                 params![sealed, now, scope, item, ver],
@@ -190,6 +211,72 @@ pub fn digits(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit())
 }
 impl Context<'_> {
+    fn note_scope(&self, owner: &str) -> Result<String> {
+        if owner == "me" {
+            return Ok(self.me.scope());
+        }
+        let s = self.member(owner)?;
+        ensure!(shares(&s.modules, "notes"), bad(403, "module not shared"));
+        Ok(format!("s:{}", s.id))
+    }
+    pub fn note_preview(&self, owner: &str, item: &str) -> Result<Value> {
+        let preview: Option<Value> = self
+            .db
+            .query_row(
+                "SELECT p.preview FROM note_previews p JOIN records r
+             ON r.scope=p.scope AND r.id=p.id AND r.coll='notes' AND r.seq=p.seq
+             WHERE p.scope=? AND p.id=?",
+                params![self.note_scope(owner)?, id(item)?],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(json!({"preview":preview}))
+    }
+    fn store_preview(&self, scope: &str, item: &str, nonce: &str, w: &Value) -> Result<()> {
+        if let Some(preview) = w.get("preview") {
+            ensure!(
+                envelope(preview) && preview.to_string().len() <= 65536,
+                bad(400, "invalid preview")
+            );
+            self.db.execute(
+                "INSERT OR REPLACE INTO note_previews(scope,id,seq,preview)
+                SELECT scope,id,seq,? FROM note_heads WHERE scope=? AND id=? AND nonce=?",
+                params![preview, scope, item, nonce],
+            )?;
+        }
+        Ok(())
+    }
+    pub fn note_body(&self, owner: &str, item: &str) -> Result<Value> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT sealed FROM records WHERE scope=? AND coll='notes' AND id=?",
+                params![self.note_scope(owner)?, id(item)?],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| bad(404, "note not found"))?)
+    }
+    // Older clients wrote only the body. Index it without advancing sync or creating history.
+    pub fn note_heads(&self, b: &Value) -> Result<Value> {
+        for w in b["heads"]
+            .as_array()
+            .filter(|a| a.len() <= 100)
+            .ok_or_else(|| bad(400, "invalid heads"))?
+        {
+            let scope = self.note_scope(string(&w["scope"]))?;
+            let head = &w["head"];
+            ensure!(
+                envelope(head) && head.to_string().len() <= 65536,
+                bad(400, "invalid head")
+            );
+            self.db.execute("INSERT OR REPLACE INTO note_heads(scope,id,seq,nonce,head)
+                SELECT scope,id,seq,?,? FROM records WHERE scope=? AND coll='notes' AND id=? AND json_extract(sealed,'$.nonce')=?",
+                params![string(&w["nonce"]),head,scope,id(string(&w["id"]))?,string(&w["nonce"])])?;
+            self.store_preview(&scope, string(&w["id"]), string(&w["nonce"]), w)?;
+        }
+        Ok(json!({}))
+    }
     /** A note's versions, newest first, a page at a time; `before` is the last one already read. */
     pub fn history(&self, place: &str, item: &str, before: &str) -> Result<Value> {
         let scope = if place == "me" {
@@ -202,7 +289,7 @@ impl Context<'_> {
         )?;
         let mut rows = q.query(params![
             scope,
-            id(item)?,
+            item,
             before.parse::<i64>().unwrap_or(i64::MAX)
         ])?;
         let mut versions = vec![];
@@ -246,7 +333,11 @@ impl Context<'_> {
                 scope
             } else {
                 let s = self.member(string(&w["scope"]))?;
-                ensure!(shares(&s.modules, coll), bad(403, "module not shared"));
+                ensure!(
+                    shares(&s.modules, coll) || (s.roles.is_some() && coll == "comments"),
+                    bad(403, "module not shared")
+                );
+                s.authorize_write(self.db, &self.me.uid, coll, item)?;
                 readers.extend(s.members);
                 format!("s:{}", s.id)
             };
@@ -254,7 +345,7 @@ impl Context<'_> {
                 Ok(string(&serde_json::from_str::<Value>(sealed)?["nonce"]).to_owned())
             };
             let mut before: Option<(i64, String)> = None;
-            if coll == "notes" || w["base"].is_string() {
+            if matches!(coll, "notes" | "docs") || w["base"].is_string() {
                 before = self
                     .db
                     .query_row(
@@ -278,8 +369,33 @@ impl Context<'_> {
             }
             seq += 1;
             stmt.execute(params![scope, coll, item, sealed, seq])?;
-            seqs.push(json!(seq));
             if coll == "notes" {
+                self.db.execute(
+                    "DELETE FROM note_heads WHERE scope=? AND id=?",
+                    params![scope, item],
+                )?;
+                if let Some(head) = w.get("head") {
+                    ensure!(
+                        envelope(head) && head.to_string().len() <= 65536,
+                        bad(400, "invalid head")
+                    );
+                    self.db.execute(
+                        "INSERT INTO note_heads(scope,id,seq,nonce,head) VALUES(?,?,?,?,?)",
+                        params![scope, item, seq, string(&w["sealed"]["nonce"]), head],
+                    )?;
+                    self.store_preview(&scope, item, string(&w["sealed"]["nonce"]), w)?;
+                }
+            }
+            seqs.push(json!(seq));
+            if matches!(coll, "notes" | "docs") {
+                // A colon cannot occur in a record id. Keep existing note keys unchanged.
+                let file_key;
+                let item = if coll == "docs" {
+                    file_key = format!("docs:{item}");
+                    &file_key
+                } else {
+                    item
+                };
                 if w["forget"] == true {
                     self.db.execute(
                         "DELETE FROM history WHERE scope=? AND id=?",
@@ -292,6 +408,8 @@ impl Context<'_> {
                         before,
                         (seq, &sealed),
                         &self.me.uid,
+                        // Every version of a PDF or Office file counts; text is saved while typing.
+                        coll == "notes" || w["text"] == true,
                     )?;
                 }
             }
@@ -358,7 +476,7 @@ impl Context<'_> {
             |r| r.get(0),
         )?;
         ensure!(
-            used + data.len() <= 500 * 1024 * 1024,
+            used + data.len() <= QUOTA + crate::reclaim::credit(db, owner)?,
             bad(507, "storage full")
         );
         save_part(db, &self.api.att, owner, item, part, &data)?;

@@ -1,0 +1,42 @@
+.office-fields { flex: 1; overflow: auto; padding: 12px; }
+.office-fields label { display: grid; grid-template-columns: minmax(90px, 18%) 1fr; align-items: center; gap: 12px; max-width: 980px; margin: 0 auto 8px; font-size: .85rem; overflow-wrap: anywhere; }
+.office-fields textarea { min-width: 0; width: 100%; resize: vertical; font: inherit; padding: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+.office-fields .changed textarea { border-inline-start: 4px solid var(--brand); }
+.office-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.office-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.office-page { flex: 1; overflow: auto; background: #e6e8eb; color: #111; }
+.office-page .docx-wrapper { background: none; padding: 16px; box-sizing: border-box; width: max-content; min-width: 100%; zoom: var(--fit, 1); }
+.office-text { border-radius: 2px; outline-offset: 1px; }
+.office-text[contenteditable]:hover { outline: 1px dashed #7a8794; }
+.office-text:focus { outline: 2px solid var(--brand); }
+.office-text.changed { background: rgb(255 214 10 / .35); }
+.office-page.pptx { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px; }
+.slide { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .25); font-family: Calibri, Arial, sans-serif; line-height: 1.2; zoom: var(--fit, 1); }
+.slide p { white-space: pre-wrap; overflow-wrap: break-word; }
+.slide .bullet { margin-inline-end: .5em; }
+.slide table { border-collapse: collapse; table-layout: fixed; }
+.slide td { border: 1px solid #b9c0c7; padding: 0; vertical-align: top; }
+
+.sheet-line { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.sheet-line input { font: inherit; padding: 7px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.sheet-at { width: 84px; flex: none; text-align: center; }
+.sheet-input { flex: 1; min-width: 0; }
+.sheet-grid { flex: 1; overflow: auto; outline: none; }
+.sheet-grid table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; font-size: .85rem; }
+.sheet-grid th, .sheet-grid td { box-sizing: border-box; height: 26px; padding: 2px 6px; border-inline-end: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-grid th { position: sticky; z-index: 1; font-weight: 500; text-align: center; color: var(--muted); background: var(--surface); }
+.sheet-grid thead th { top: 0; }
+.sheet-grid tbody th { inset-inline-start: 0; }
+.sheet-grid thead th:first-child { inset-inline-start: 0; z-index: 2; }
+.sheet-grid td { cursor: cell; }
+.sheet-grid td.n { text-align: end; font-variant-numeric: tabular-nums; }
+.sheet-grid td.fixed { color: var(--muted); }
+.sheet-grid td.changed { box-shadow: inset 3px 0 var(--brand); }
+.sheet-grid td.on { outline: 2px solid var(--brand); outline-offset: -2px; }
+.sheet-note { margin: 0; padding: 6px 10px; font-size: .82rem; color: var(--muted); border-top: 1px solid var(--line); }
+.sheet-foot { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.sheet-tabs { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; }
+.sheet-tabs button { flex: none; padding: 6px 12px; font: inherit; font-size: .85rem; color: var(--text); background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.sheet-tabs [aria-selected=true] { border-color: var(--line); background: var(--surface); font-weight: 600; }
+.sheet-pager { display: flex; align-items: center; gap: 6px; font-size: .82rem; }
+.sheet-pager[hidden] { display: none; }

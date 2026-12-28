@@ -18,6 +18,9 @@ struct Access {
     singles: Vec<PathBuf>,
     #[serde(skip)]
     pending: Vec<PathBuf>,
+    /// The file a save dialog gave last, still being written.
+    #[serde(skip)]
+    saving: Option<PathBuf>,
     #[serde(skip)]
     watchers: HashMap<PathBuf, notify::RecommendedWatcher>,
 }
@@ -362,7 +365,7 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
             ));
         }
         "pending" => return Ok(json!(std::mem::take(&mut a.pending))),
-        "open" | "folder" | "saveAs" => {
+        "open" | "folder" | "saveAs" | "saveBinary" => {
             drop(a);
             let dialog = rfd::FileDialog::new();
             let paths = match op {
@@ -376,6 +379,14 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
             };
             if paths.is_empty() {
                 return Ok(if op == "open" { json!([]) } else { Value::Null });
+            }
+            if op == "saveBinary" {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                let bytes = STANDARD.decode(arg(1)?).map_err(err)?;
+                fs::write(&paths[0], bytes).map_err(err)?;
+                // Large files come in pieces: the next ones go to the file just chosen, and only there.
+                g.access.lock().map_err(err)?.saving = Some(paths[0].clone());
+                return Ok(json!(paths[0]));
             }
             if op == "saveAs" {
                 write(&paths[0], arg(1)?, &Value::Null)?;
@@ -391,6 +402,17 @@ fn handle(app: &AppHandle, op: &str, args: &[Value]) -> Result<Value> {
                 "folder" => entry(&paths[0]),
                 _ => json!(paths[0]),
             });
+        }
+        "appendBinary" => {
+            use base64::{Engine, engine::general_purpose::STANDARD};
+            use std::io::Write;
+            let path = a.saving.clone().ok_or("No file chosen")?;
+            let bytes = STANDARD.decode(arg(0)?).map_err(err)?;
+            fs::OpenOptions::new()
+                .append(true)
+                .open(path)
+                .and_then(|mut f| f.write_all(&bytes))
+                .map_err(err)?;
         }
         "close" => {
             let p = Path::new(arg(0)?);

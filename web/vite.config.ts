@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -43,6 +43,26 @@ const devApi = (): Plugin => ({
         return void res.end();
       }
       next();
+    });
+  },
+});
+
+const officeTypes: Record<string, string> = {
+  js: 'text/javascript', css: 'text/css', html: 'text/html', json: 'application/json', svg: 'image/svg+xml', wasm: 'application/wasm', png: 'image/png', gif: 'image/gif', cur: 'image/x-icon',
+};
+/** The full Office editor, put together by office/pack.mjs, with the headers it has on the server (deploy/nginx.conf). */
+const devOffice = (): Plugin => ({
+  name: 'reminote-office',
+  configureServer(server) {
+    server.middlewares.use('/office', (req, res) => {
+      const root = resolve('../office/dist');
+      const file = resolve(root, `.${decodeURIComponent((req.url ?? '/').split('?')[0])}`);
+      if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) { res.statusCode = 404; return void res.end(); }
+      res.setHeader('Content-Type', officeTypes[file.split('.').pop()!] ?? 'application/octet-stream');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      const policy = /add_header Content-Security-Policy "(sandbox allow-scripts[^"]*)"/.exec(readFileSync('../deploy/nginx.conf', 'utf8'))![1];
+      res.setHeader('Content-Security-Policy', policy);
+      res.end(readFileSync(file));
     });
   },
 });
@@ -110,8 +130,10 @@ const offlineCopy = (): Plugin => ({
 
 export default defineConfig(({mode}) => ({
   define: { __BUILD__: JSON.stringify(BUILD) },
-  plugins: [devApi(), precompress(), buildId(mode === 'emulator'), offlineCopy()],
+  plugins: [devApi(), devOffice(), precompress(), buildId(mode === 'emulator'), offlineCopy()],
   server: {
+    // Test pages and the pack of the Office editor change without the page being concerned.
+    watch: { ignored: ['**/android/**', '**/dist/**'] },
     proxy: {
       // Everything else under /api goes to the API, the event stream included.
       '^/api/(?!fetch/|nvidia/)': { target: API, changeOrigin: false },

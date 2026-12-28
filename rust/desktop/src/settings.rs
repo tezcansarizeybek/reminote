@@ -18,6 +18,8 @@ pub struct Settings {
     pub widgets_placed: Vec<String>,
     /// The ones that cannot be moved or resized.
     pub widgets_pinned: Vec<String>,
+    /// They keep to the grid.
+    pub widgets_grid: bool,
     pub widget_sizes: BTreeMap<String, (f64, f64)>,
     /// Where each one belongs, the screen it prefers first.
     pub widget_spots: BTreeMap<String, Vec<Spot>>,
@@ -43,6 +45,7 @@ impl Default for Settings {
             widgets_on: true,
             widgets_placed: vec![],
             widgets_pinned: vec![],
+            widgets_grid: true,
             widget_sizes: BTreeMap::new(),
             widget_spots: BTreeMap::new(),
         }

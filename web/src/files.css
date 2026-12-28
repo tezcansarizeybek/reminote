@@ -5,6 +5,16 @@
 .files-host .files { height: calc(min(var(--vvh, 100dvh), 100dvh) - var(--top-h) - var(--files-nav, 0px)); overflow: hidden; max-width: 100vw; }
 html.files-typing[data-route="files"] nav.nav, html.files-typing[data-route="files"] .app-fab { display: none; }
 
+dialog.file-pdf { width: 98vw; height: 96dvh; max-width: 100vw; max-height: 100dvh; padding: 0; }
+@media (max-width: 760px) { dialog.file-pdf { width: 100vw; } }
+.pdf-shell { display: flex; flex-direction: column; height: 100%; }
+.pdf-view { flex: 1; min-height: 0; }
+.pdf-view > * { display: block; height: 100%; }
+.pdf-tools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
+.pdf-tools h2 { flex: 1; min-width: 60px; margin: 0; font-size: 1rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pdf-tools [role=status] { font-size: .85rem; }
+.version-view pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Tree */
 .files-host .tree-root.cloud > svg:nth-of-type(2) { width: 15px; height: 15px; color: var(--brand); transform: none; }
 .files-host .tree-root .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

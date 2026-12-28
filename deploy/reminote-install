@@ -5,12 +5,13 @@
 #
 #   reminote-install web <web.tgz>          static site  -> /var/www/reminote
 #   reminote-install api <api.tgz>          API binary   -> /usr/local/bin/reminote-api, then restart
+#   reminote-install office <office.tgz>    one version of the Office editor -> /var/www/reminote-office/<version>
 #   reminote-install downloads <files.tgz>  app installers and their .json -> /var/www/reminote-downloads
 set -euo pipefail
 
 kind=${1:-}
 archive=${2:-}
-[ -f "$archive" ] || { echo "usage: reminote-install web|api|downloads <archive.tgz>" >&2; exit 2; }
+[ -f "$archive" ] || { echo "usage: reminote-install web|api|office|downloads <archive.tgz>" >&2; exit 2; }
 case "$archive" in /tmp/*) ;; *) echo "archives are read from /tmp only" >&2; exit 2 ;; esac
 
 work=$(mktemp -d)
@@ -55,6 +56,21 @@ case "$kind" in
       systemctl restart reminote-api
     fi
     exit 1
+    ;;
+  office)
+    version=$(ls "$work")
+    [[ "$version" =~ ^[0-9][0-9.]*-[0-9]+$ ]] && [ -f "$work/$version/host.html" ] || { echo "not a build of the Office editor" >&2; exit 1; }
+    office=/var/www/reminote-office
+    # Browsers keep these files for good, so a version never changes once it is there.
+    [ ! -e "$office/$version" ] || { echo "$version is installed already"; exit 0; }
+    mkdir -p "$office"
+    rm -rf "$office"/*.new
+    cp -r "$work/$version" "$office/$version.new"
+    chmod -R u=rwX,go=rX "$office"
+    mv "$office/$version.new" "$office/$version"
+    # Apps that are not updated yet ask for the version before.
+    ls -dt "$office"/*/ | tail -n +4 | xargs -r rm -rf
+    restorecon -R "$office" 2>/dev/null || true
     ;;
   downloads)
     for f in "$work"/*; do

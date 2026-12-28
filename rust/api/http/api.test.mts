@@ -196,6 +196,26 @@ test('a verified address is not taken over by an unverified account', async () =
   assert.equal((await call(B, 'GET', '/api/profiles/alice%40example.test')).body.uid, 'alice');
 });
 
+test('full personal quota can be retried without losing old ciphertext', async () => {
+  const user = token('recovery', 'recovery@example.test');
+  const put = (path: string) => call(user, 'PUT', '/api/att/' + path, { sealed: envelope() });
+  await call(user, 'PUT', '/api/me/docs/config', { data: { verifier: envelope() } });
+  assert.equal((await put('old/meta')).status, 200);
+  const db = new DatabaseSync(join(fixture, 'reminote.db'));
+  try {
+    db.prepare("UPDATE attachments SET size=? WHERE uid='recovery'").run(670 * 1024 * 1024);
+  } finally {
+    db.close();
+  }
+  assert.equal((await put('fresh/0')).status, 507);
+  const { uid, seq, ids } = (await call(user, 'GET', '/api/attachment-scan')).body;
+  assert.deepEqual(ids, ['old']);
+  assert.equal((await call(B, 'POST', '/api/attachment-credit', { uid, seq, ids })).status, 409);
+  assert.equal((await call(user, 'POST', '/api/attachment-credit', { uid, seq, ids })).status, 200);
+  assert.equal((await put('fresh/0')).status, 200);
+  assert.equal((await call(user, 'GET', '/api/att/old/meta')).body.ciphertext, 'Y2lwaGVy');
+});
+
 test('attachments are private to their owner', async () => {
   assert.equal((await call(A, 'PUT', '/api/att/at1/0', { sealed: envelope() })).status, 200);
   assert.equal((await call(A, 'PUT', '/api/att/at1/meta', { sealed: envelope() })).status, 200);
@@ -216,6 +236,59 @@ async function sharedSpace(id: string, modules: Record<string, boolean>) {
 const numbered = (nonce: string, c?: string) => ({ ...envelope(c), nonce: nonce.padEnd(16, 'A') });
 const note = (scope: string, id: string, sealed: unknown, extra = {}) =>
   ({ writes: [{ scope, coll: 'notes', id, sealed, ...extra }] });
+
+test('encrypted note heads are optional, scoped, and expire with the body', async () => {
+  await sharedSpace('headsTest', { notes: true });
+  const path = '/api/note-body/headsTest/large';
+  const scope = 's:headsTest';
+  const first = numbered('body', 'YWJj');
+  const head = numbered('head', 'ZGVm');
+  const read = async (query: string) => (await call(B, 'GET', '/api/sync' + query)).body.scopes[scope].records[0].sealed;
+  const preview = numbered('preview');
+  const card = path.replace('note-body', 'note-preview');
+  await call(A, 'POST', '/api/write', note('headsTest', 'large', first, { head, preview }));
+  assert.deepEqual((await call(B, 'GET', card)).body, { preview });
+  assert.notEqual((await call(C, 'GET', card)).status, 200);
+  assert.deepEqual(await read('?c=heads,'), { nonce: first.nonce, head });
+  assert.deepEqual(await read(''), first);
+  assert.deepEqual((await call(B, 'GET', path)).body, first);
+  assert.notEqual((await call(C, 'GET', path)).status, 200);
+  const next = numbered('new');
+  await call(B, 'POST', '/api/write', note('headsTest', 'large', next));
+  const index = (nonce: string) => call(A, 'POST', '/api/note-heads', { heads: [{ scope: 'headsTest', id: 'large', nonce, head }] });
+  assert.deepEqual((await call(B, 'GET', card)).body, { preview: null });
+  await index(first.nonce);
+  assert.deepEqual(await read('?c=heads,'), next);
+  await index(next.nonce);
+  assert.deepEqual(await read('?c=heads,'), { nonce: next.nonce, head });
+});
+
+test('one window at a time edits a file', async () => {
+  await sharedSpace('spLock', { docs: true });
+  await call(A, 'POST', '/api/write', { writes: [{ scope: 'spLock', coll: 'docs', id: 'f1', sealed: envelope() }] });
+  const lock = (who: string, holder: string, release = false, id = 'f1') =>
+    call(who, 'POST', '/api/file-lock', { space: 'spLock', id, holder, release });
+  assert.deepEqual((await lock(A, 'w1')).body, { mine: true, by: null });
+  assert.deepEqual((await lock(A, 'w1')).body, { mine: true, by: null });
+  assert.deepEqual((await lock(A, 'w2')).body, { mine: false, by: null });
+  assert.deepEqual((await lock(B, 'w3')).body, { mine: false, by: 'alice@example.test' });
+  // Only whoever has it can give it up.
+  await lock(B, 'w3', true);
+  assert.equal((await lock(B, 'w3')).body.mine, false);
+  await lock(A, 'w1', true);
+  assert.equal((await lock(B, 'w3')).body.mine, true);
+  assert.equal((await lock(C, 'w4')).status, 403);
+  assert.equal((await lock(A, 'w1', false, 'missing')).status, 404);
+});
+
+test('a run of saves of a text file is one version, each one of an attached file its own', async () => {
+  await sharedSpace('spRuns', { docs: true });
+  for (const id of ['text', 'pdf']) for (const letter of ['A', 'B', 'C']) {
+    await call(A, 'POST', '/api/write', { writes: [{ scope: 'spRuns', coll: 'docs', id, sealed: { ...envelope(), nonce: letter.repeat(16) }, ...(id === 'text' ? { text: true } : {}) }] });
+  }
+  const count = async (id: string) => (await call(B, 'GET', `/api/history/docs/spRuns/${id}`)).body.versions.length;
+  assert.deepEqual([await count('text'), await count('pdf')], [1, 3]);
+});
 
 test('a space keeps its own attachments, for its members only', async () => {
   await sharedSpace('spAtt', { notes: true });
@@ -254,6 +327,23 @@ test('a write based on an old copy is handed the current one instead of replacin
   // The same write again (its answer was lost) is taken.
   assert.deepEqual((await call(B, 'POST', '/api/write', note('spCas', 'c1', bobs, { base: first.nonce }))).body.conflicts, []);
   assert.deepEqual((await call(A, 'POST', '/api/write', note('spCas', 'c1', alices, { base: bobs.nonce }))).body.conflicts, []);
+});
+
+test('files keep quick revisions separately from notes and allow attachments in docs-only spaces', async () => {
+  await sharedSpace('spFiles', { docs: true });
+  const path = '/api/history/docs/spFiles/file1';
+  const save = (n: string, forget = false) => call(A, 'POST', '/api/write', {
+    writes: [{ scope: 'spFiles', coll: 'docs', id: 'file1', sealed: numbered(n, 'YQ=='), forget }],
+  });
+  assert.equal((await call(A, 'PUT', '/api/spaces/spFiles/att/file1/0', { sealed: envelope() })).status, 200);
+  for (const n of ['a', 'b', 'b']) assert.equal((await save(n)).status, 200);
+  const versions = (await call(B, 'GET', path)).body.versions;
+  assert.equal(versions.length, 2);
+  assert.equal((await call(B, 'GET', path + '?c=' + versions[0].ver)).body.versions.length, 1);
+  assert.equal((await call(C, 'GET', path)).status, 403);
+  assert.deepEqual((await call(A, 'GET', '/api/history/spFiles/file1')).body.versions, []);
+  await save('c', true);
+  assert.deepEqual((await call(A, 'GET', path)).body.versions, []);
 });
 
 test('notes keep their versions, for whoever can read the note', async () => {
@@ -761,6 +851,43 @@ test('Google Play: without its settings nothing is sold in the app', async () =>
       await stop(off.child, off.dir);
     }
   }));
+});
+
+test('file invitations enforce verified membership and roles across write paths', async () => {
+  const owner = token('fileowner', 'fileowner@example.test');
+  const scope = 'filetest';
+  const path = '/api/spaces/' + scope;
+  assert.equal((await call(owner, 'POST', '/api/spaces', {
+    id: scope, name: 'Files', file_share: true, versions: { 1: {} },
+  })).status, 200);
+  assert.equal((await call(owner, 'PATCH', path, { modules: { notes: true } })).status, 403);
+  for (const role of ['view', 'comment', 'edit']) {
+    const email = role + '@example.test';
+    const user = token(role, email);
+    await call(user, 'PUT', '/api/me/docs/config', { data: { verifier: envelope() } });
+    await call(user, 'PUT', '/api/profile', { public_key: key44 });
+    const write = (coll: string) => call(user, 'POST', '/api/write', {
+      writes: [{ scope, coll, id: role, sealed: envelope() }],
+    });
+    assert.equal((await call(owner, 'POST', path + '/invite', { email, role: 'admin' })).status, 400);
+    assert.equal((await call(owner, 'POST', path + '/invite', { email, role })).status, 200);
+    assert.equal((await call(owner, 'PUT', path + '/keys/' + role, { email, versions: { 1: {} } })).status, 403);
+    assert.equal((await call(user, 'GET', '/api/sync')).body.scopes['s:' + scope], undefined);
+    assert.equal((await write('docs')).status, 403);
+    assert.equal((await call(token('fake', email, { email_verified: false }), 'POST', path + '/accept')).status, 403);
+    assert.equal((await call(user, 'POST', path + '/accept', { role: 'edit' })).status, 200);
+    assert.equal((await call(user, 'POST', path + '/invite', { email: 'other@example.test' })).status, 403);
+    assert.equal((await call(user, 'PUT', path + '/keys/' + role, { email, versions: { 1: {} } })).status, 403);
+    assert.equal((await call(owner, 'PUT', path + '/keys/' + role, { email, versions: { 1: {} } })).status, 200);
+    assert.equal((await write('notes')).status, 403);
+    assert.equal((await write('docs')).status, role === 'edit' ? 200 : 403);
+    assert.equal((await write('comments')).status, role === 'view' ? 403 : 200);
+    if (role === 'comment') assert.equal((await write('comments')).status, 403);
+    assert.equal((await call(user, 'PUT', path + '/att/item/meta', { sealed: envelope() })).status, role === 'edit' ? 200 : 403);
+    assert.equal((await call(user, 'POST', path + '/leave')).status, 200);
+    assert.equal((await call(user, 'GET', path + '/att/item/meta')).status, 403);
+    assert.equal((await write('docs')).status, 403);
+  }
 });
 
 test('comments go where notes or plans are shared', async () => {

@@ -32,7 +32,7 @@ function entries(): Entry[] {
   const openNote = (n: NoteDoc) => () => void openNoteEditor(n);
   for (const n of notes) {
     add('notes', n, n.kind === 'todo' ? icons.todo : icons.note, n.kind === 'todo' ? t('notes.gorev') : t('notes.not'),
-      n.title || plainText(n.content.slice(0, 300)).slice(0, 60), `${n.content}\n${n.tags.join(' ')} ${str(n.transcript)}`, openNote(n));
+      n.title || plainText((n.content || str(n._firstLine)).slice(0, 300)).slice(0, 60), `${n.content}\n${n.tags.join(' ')} ${str(n.transcript)}`, openNote(n));
   }
   const boards = new Map(plans.filter((p) => p.type === 'board').map((b) => [b.id, b.title]));
   for (const p of plans) {

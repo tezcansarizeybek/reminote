@@ -227,7 +227,7 @@ export function createEditor(mount: HTMLElement, markdown: string, { onChange, s
         if (destroyed) return;
         const audio = file.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|opus|oga|ogg|webm|flac)$/i.test(file.name);
         if (file.size > (audio ? MAX_ATTACHMENT_BYTES : 30 * 1024 * 1024)) {
-          throw new Error(t(audio ? 'attachments.ekler_en_fazla_12_mb_olabilir' : 'media.imageLimit'));
+          throw new Error(t(audio ? 'attachments.ekler_en_fazla_50_mb_olabilir' : 'media.imageLimit'));
         }
         if (!audio && !file.type.startsWith('image/') && !/\.(jpg|jpeg|png|gif|webp|heic|heif)$/i.test(file.name)) {
           throw new Error(t("editor.bir_gorsel_veya_ses_dosyasi_secin"));
@@ -304,7 +304,7 @@ export function createEditor(mount: HTMLElement, markdown: string, { onChange, s
         reset();
         if (destroyed || !parts.length) return;
         if (size > MAX_ATTACHMENT_BYTES) {
-          status.textContent = t("editor.ses_kaydi_12_mb_sinirini_asti");
+          status.textContent = t("editor.ses_kaydi_50_mb_sinirini_asti");
           return;
         }
         const durationMs = Date.now() - started;

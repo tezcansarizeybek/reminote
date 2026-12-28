@@ -1,27 +1,28 @@
 // Where each widget belongs on each screen. Windows moves windows away when a screen is unplugged; they
 // go back once it returns. Only a move by hand changes what is remembered.
 use crate::{
+    arrangement::{self, Monitor},
+    grid::Rect,
     settings::{self, Spot},
     widgets,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW},
     UI::{
         Shell::{DefSubclassProc, SetWindowSubclass},
-        WindowsAndMessaging::{WM_DISPLAYCHANGE, WM_EXITSIZEMOVE, WM_NCDESTROY},
+        WindowsAndMessaging::{WM_DISPLAYCHANGE, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_NCDESTROY},
     },
 };
 
 struct Screen {
     id: String,
-    /// The part without the taskbar.
-    area: (i32, i32, i32, i32),
+    /// The part without the taskbar, and its scale.
+    part: Monitor,
     at: (i32, i32),
-    scale: f64,
 }
 
 /// The name of the screen itself: `\\.\DISPLAY2` may be another one after plugging in again.
@@ -50,14 +51,10 @@ fn screens(app: &AppHandle) -> Vec<Screen> {
     app.available_monitors()
         .unwrap_or_default()
         .iter()
-        .map(|m| {
-            let (p, s) = (m.work_area().position, m.work_area().size);
-            Screen {
-                id: screen_id(m.name().map_or("", |n| n)),
-                area: (p.x, p.y, s.width as i32, s.height as i32),
-                at: (m.position().x, m.position().y),
-                scale: m.scale_factor(),
-            }
+        .map(|m| Screen {
+            id: screen_id(m.name().map_or("", |n| n)),
+            part: Monitor::new(m),
+            at: (m.position().x, m.position().y),
         })
         .collect()
 }
@@ -74,13 +71,13 @@ fn keep(spots: &mut Vec<Spot>, new: Spot, here: impl Fn(&str) -> bool) {
 }
 
 /// Position and size of a spot in pixels, inside the screen even if its resolution changed.
-fn pixels(spot: &Spot, on: &Screen) -> ((i32, i32), (i32, i32)) {
-    let px = |v: f64| (v * on.scale).round() as i32;
+fn pixels(spot: &Spot, on: &Screen) -> Rect {
+    let px = |v: f64| (v * on.part.scale).round() as i32;
     let (w, h) = (px(spot.width), px(spot.height));
-    let (ax, ay, aw, ah) = on.area;
+    let (ax, ay, aw, ah) = on.part.area;
     let x = (on.at.0 + px(spot.x)).min(ax + aw - w).max(ax);
     let y = (on.at.1 + px(spot.y)).min(ay + ah - h).max(ay);
-    ((x, y), (w, h))
+    (x, y, w, h)
 }
 
 fn spots(app: &AppHandle, w: &WebviewWindow) -> Vec<Spot> {
@@ -91,21 +88,20 @@ fn spots(app: &AppHandle, w: &WebviewWindow) -> Vec<Spot> {
 
 /// Remembers where a widget stands now.
 pub fn record(app: &AppHandle, w: &WebviewWindow) {
-    let (Some(id), Ok(p), Ok(s)) = (widgets::id(w.label()), w.outer_position(), w.inner_size())
-    else {
+    let (Some(id), Ok(p)) = (widgets::id(w.label()), arrangement::rect(w)) else {
         return;
     };
     let all = screens(app);
-    let (cx, cy) = (p.x + s.width as i32 / 2, p.y + s.height as i32 / 2);
-    let Some(on) = all.iter().find(|m| inside(m.area, cx, cy)) else {
+    let Some(on) = all.iter().find(|m| m.part.holds(p)) else {
         return;
     };
+    let scale = on.part.scale;
     let spot = Spot {
         screen: on.id.clone(),
-        x: f64::from(p.x - on.at.0) / on.scale,
-        y: f64::from(p.y - on.at.1) / on.scale,
-        width: f64::from(s.width) / on.scale,
-        height: f64::from(s.height) / on.scale,
+        x: f64::from(p.0 - on.at.0) / scale,
+        y: f64::from(p.1 - on.at.1) / scale,
+        width: f64::from(p.2) / scale,
+        height: f64::from(p.3) / scale,
     };
     app.state::<settings::Store>().set(|x| {
         keep(
@@ -116,51 +112,95 @@ pub fn record(app: &AppHandle, w: &WebviewWindow) {
     });
 }
 
-fn inside((ax, ay, aw, ah): (i32, i32, i32, i32), x: i32, y: i32) -> bool {
-    x >= ax && x < ax + aw && y >= ay && y < ay + ah
-}
-
 /// Puts every widget where it belongs with the screens there are now. Those whose screens are all away
 /// wait in a free spot, which is not remembered.
 pub fn settle(app: &AppHandle) -> tauri::Result<()> {
     let all = screens(app);
-    let mut waiting = vec![];
+    let grid = widgets::on_grid(app);
+    let (mut placed, mut waiting, mut new) = (vec![], vec![], vec![]);
     for w in widgets::windows(app) {
         let spots = spots(app, &w);
         if spots.is_empty() {
-            record(app, &w);
+            let at = arrangement::rect(&w)?;
+            let on = all.iter().position(|m| m.part.holds(at));
+            new.push(w.clone());
+            placed.push((w, on, at));
             continue;
         }
         let found = spots
             .iter()
-            .find_map(|s| Some((s, all.iter().find(|m| m.id == s.screen)?)));
-        let Some((spot, on)) = found else {
-            waiting.push(w);
-            continue;
-        };
-        let ((x, y), (width, height)) = pixels(spot, on);
-        let at = PhysicalPosition::new(x, y);
-        let size = PhysicalSize::new(width as u32, height as u32);
-        if w.outer_position()? != at || w.inner_size()? != size {
-            w.set_position(at)?;
-            // Another scale on the new screen resizes it, which may move it too.
-            w.set_size(size)?;
-            w.set_position(at)?;
+            .find_map(|s| Some((s, all.iter().position(|m| m.id == s.screen)?)));
+        match found {
+            Some((spot, on)) => placed.push((w, Some(on), pixels(spot, &all[on]))),
+            None => waiting.push(w),
         }
     }
+    if grid {
+        for (n, screen) in all.iter().enumerate() {
+            let grid = screen.part.grid();
+            let mut here: Vec<_> = placed.iter_mut().filter(|p| p.1 == Some(n)).collect();
+            let cells = grid.tidy(&here.iter().map(|p| p.2).collect::<Vec<_>>());
+            for (p, c) in here.iter_mut().zip(cells) {
+                p.2 = grid.pixels(c);
+            }
+        }
+    }
+    for (w, _, to) in &placed {
+        arrangement::put(w, *to)?;
+    }
+    for w in new {
+        record(app, &w);
+    }
     for w in waiting {
-        let (p, s) = (w.outer_position()?, w.outer_size()?);
-        let (r, b) = (p.x + s.width as i32, p.y + s.height as i32);
+        let at = arrangement::rect(&w)?;
+        let (r, b) = (at.0 + at.2, at.1 + at.3);
         let seen = all
             .iter()
-            .any(|m| inside(m.area, p.x, p.y) && inside(m.area, r - 1, b - 1));
+            .any(|m| m.part.holds((at.0, at.1, 0, 0)) && m.part.holds((r - 1, b - 1, 0, 0)));
         let covered = widgets::taken(app, &w)
             .iter()
-            .any(|(x, y, tw, th)| p.x < x + tw && r > *x && p.y < y + th && b > *y);
+            .any(|x| crate::grid::hit(at, *x));
         if !seen || covered {
             widgets::place(app, &w)?;
         }
     }
+    Ok(())
+}
+
+/// A widget was let go after moving or resizing it by hand: it goes to the nearest cells.
+fn dropped(app: &AppHandle, w: &WebviewWindow, before: Option<Rect>) -> tauri::Result<()> {
+    let all = screens(app);
+    let now = arrangement::rect(w)?;
+    // Left partly outside: the nearest screen.
+    let on = all.iter().min_by_key(|m| m.part.away(now));
+    if let (true, Some(on)) = (widgets::on_grid(app), on) {
+        let grid = on.part.grid();
+        let mut others = widgets::taken(app, w);
+        others.retain(|r| on.part.holds(*r));
+        let before = before.and_then(|old| {
+            let from = all.iter().find(|m| m.part.holds(old))?;
+            let cells = from.part.grid().tidy(&[old])[0];
+            // On another screen only its size matters, which that screen's scale may have changed.
+            Some(if from.id == on.id {
+                (old, cells)
+            } else {
+                (now, cells)
+            })
+        });
+        let to = grid.drop(now, before, &grid.tidy(&others));
+        arrangement::put(w, grid.pixels(to))?;
+        // The others stay in line with it from now on, too.
+        for x in widgets::windows(app) {
+            let home = spots(app, &x)
+                .iter()
+                .find_map(|s| all.iter().find(|m| m.id == s.screen).map(|m| m.id.clone()));
+            if x.label() != w.label() && home.as_ref() == Some(&on.id) {
+                record(app, &x);
+            }
+        }
+    }
+    record(app, w);
+    widgets::remember(app);
     Ok(())
 }
 
@@ -182,12 +222,18 @@ fn screens_changed(app: AppHandle) {
     });
 }
 
+struct Watched {
+    w: WebviewWindow,
+    /// Where it was when the move began.
+    from: Option<Rect>,
+}
+
 /// Hears about moves by hand and changes of the screens, which the window events do not tell apart.
 pub fn watch(w: &WebviewWindow) -> tauri::Result<()> {
     let handle = w.hwnd()?.0 as isize;
     let w2 = w.clone();
     w.run_on_main_thread(move || unsafe {
-        let data = Box::into_raw(Box::new(w2));
+        let data = Box::into_raw(Box::new(Watched { w: w2, from: None }));
         if !SetWindowSubclass(HWND(handle as _), Some(heard), 1, data as usize).as_bool() {
             drop(Box::from_raw(data));
         }
@@ -202,15 +248,20 @@ unsafe extern "system" fn heard(
     _: usize,
     data: usize,
 ) -> LRESULT {
-    let w = data as *mut WebviewWindow;
+    let own = data as *mut Watched;
     match msg {
+        WM_ENTERSIZEMOVE => unsafe { (*own).from = arrangement::rect(&(*own).w).ok() },
         WM_EXITSIZEMOVE => {
-            let w = unsafe { (*w).clone() };
-            std::thread::spawn(move || record(w.app_handle(), &w));
+            let (w, from) = unsafe { ((*own).w.clone(), (*own).from.take()) };
+            std::thread::spawn(move || {
+                if let Err(e) = dropped(w.app_handle(), &w, from) {
+                    eprintln!("widget move: {e}");
+                }
+            });
         }
-        WM_DISPLAYCHANGE => screens_changed(unsafe { (*w).app_handle().clone() }),
+        WM_DISPLAYCHANGE => screens_changed(unsafe { (*own).w.app_handle().clone() }),
         // The last message a window gets.
-        WM_NCDESTROY => drop(unsafe { Box::from_raw(w) }),
+        WM_NCDESTROY => drop(unsafe { Box::from_raw(own) }),
         _ => {}
     }
     unsafe { DefSubclassProc(h, msg, wp, lp) }
@@ -251,15 +302,17 @@ mod tests {
     fn spots_follow_the_screen_and_stay_inside() {
         let mut on = Screen {
             id: "two".into(),
-            area: (-1920, 0, 1920, 1040),
+            part: Monitor {
+                area: (-1920, 0, 1920, 1040),
+                scale: 1.,
+            },
             at: (-1920, 0),
-            scale: 1.,
         };
-        assert_eq!(pixels(&spot("two", 100.), &on), ((-1820, 20), (300, 200)));
+        assert_eq!(pixels(&spot("two", 100.), &on), (-1820, 20, 300, 200));
         on.at = (2560, 0);
-        on.area = (2560, 0, 1920, 1040);
-        on.scale = 1.5;
-        assert_eq!(pixels(&spot("two", 100.), &on), ((2710, 30), (450, 300)));
-        assert_eq!(pixels(&spot("two", 5000.), &on).0, (4030, 30));
+        on.part.area = (2560, 0, 1920, 1040);
+        on.part.scale = 1.5;
+        assert_eq!(pixels(&spot("two", 100.), &on), (2710, 30, 450, 300));
+        assert_eq!(pixels(&spot("two", 5000.), &on), (4030, 30, 450, 300));
     }
 }

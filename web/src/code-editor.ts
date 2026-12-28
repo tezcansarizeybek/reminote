@@ -7,7 +7,7 @@ import { bracketMatching, foldGutter, foldKeymap, getIndentUnit, HighlightStyle,
 import { languages } from '@codemirror/language-data';
 import { forEachDiagnostic, lintGutter, lintKeymap, openLintPanel } from '@codemirror/lint';
 import { gotoLine, highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
 import {
   crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
   keymap, lineNumbers, rectangularSelection,
@@ -82,7 +82,8 @@ export type CodeEditor = {
   setState(s: unknown): void;
   focus(): void;
   /** Swaps the whole text (a newer version from elsewhere); undo brings the old one back. */
-  replaceText(text: string): void;
+  /** `remote`: written by somebody else, so it stays out of the undo history. */
+  replaceText(text: string, remote?: boolean): void;
   /** Types `text` at the cursor; `caret` puts the cursor that many characters into it. */
   insert(text: string, caret?: number): void;
   undo(): void;
@@ -108,7 +109,7 @@ const phrases = () => EditorState.phrases.of({
 });
 
 export function createCodeEditor(host: HTMLElement, opts: {
-  name: string; text: string; state: unknown | null; language?: string | null;
+  name: string; text: string; state: unknown | null; language?: string | null; readOnly?: boolean;
   onChange(text: string): void; onCursor(line: number, col: number): void; onFocus(): void;
   onLanguage?(label: string, plain: boolean): void;
   onProblems?(counts: Counts): void;
@@ -129,6 +130,7 @@ export function createCodeEditor(host: HTMLElement, opts: {
     if (key !== last) { last = key; opts.onProblems(c); }
   };
   const hooks = [
+    EditorState.readOnly.of(!!opts.readOnly), EditorView.editable.of(!opts.readOnly),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) opts.onChange(u.state.doc.toString());
       if (u.selectionSet || u.docChanged) {
@@ -197,7 +199,21 @@ export function createCodeEditor(host: HTMLElement, opts: {
     get state() { return view.state; },
     setState: (s) => view.setState(s as EditorState),
     focus: () => view.focus(),
-    replaceText: (text) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: EditorSelection.cursor(Math.min(view.state.selection.main.head, text.length)) }),
+    replaceText: (text, remote) => {
+      // Only what differs is replaced, so the cursor stays where it was while others write elsewhere.
+      const was = view.state.doc.toString();
+      const most = Math.min(was.length, text.length);
+      let from = 0;
+      while (from < most && was[from] === text[from]) from++;
+      let tail = 0;
+      while (tail < most - from && was[was.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+      if (from === was.length && from === text.length) return;
+      view.dispatch({
+        changes: { from, to: was.length - tail, insert: text.slice(from, text.length - tail) },
+        // Undo takes back one's own typing, not what somebody else wrote.
+        annotations: remote ? Transaction.addToHistory.of(false) : [],
+      });
+    },
     insert: (text, caret = text.length) => {
       view.dispatch(view.state.changeByRange((r) => ({
         changes: { from: r.from, to: r.to, insert: text },

@@ -10,6 +10,44 @@ pub struct Space {
     pub invited: Vec<String>,
     pub modules: Value,
     pub key_version: i64,
+    // Only dedicated document spaces have roles. Older spaces retain their existing semantics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roles: Option<std::collections::BTreeMap<String, String>>,
+}
+impl Space {
+    pub fn authorize_write(
+        &self,
+        db: &Connection,
+        uid: &str,
+        coll: &str,
+        item: &str,
+    ) -> Result<()> {
+        let Some(roles) = &self.roles else {
+            return Ok(());
+        };
+        if self.owner == uid {
+            return Ok(());
+        }
+        let role = self
+            .members
+            .iter()
+            .position(|m| m == uid)
+            .and_then(|i| self.member_emails.get(i))
+            .and_then(|e| roles.get(e))
+            .map(String::as_str);
+        if role == Some("comment") && coll == "comments" {
+            ensure!(
+                !db.has_row(
+                    "SELECT 1 FROM records WHERE scope=? AND coll='comments' AND id=?",
+                    params![format!("s:{}", self.id), item]
+                )?,
+                bad(403, "comments are append only")
+            );
+            return Ok(());
+        }
+        ensure!(role == Some("edit"), bad(403, "read only"));
+        Ok(())
+    }
 }
 fn modules(m: &Value) -> Result<Value> {
     let mut out = json!({});
@@ -110,7 +148,9 @@ impl Context<'_> {
         } else {
             vec![]
         };
-        invitations.retain(|s| !s.members.contains(&self.me.uid));
+        invitations.retain(|s| {
+            (s.roles.is_none() || self.me.verified) && !s.members.contains(&self.me.uid)
+        });
         let mut keys = json!({});
         for s in mine.iter().chain(&invitations) {
             if let Some(k) = key(self.db, &s.id, &self.me.uid)? {
@@ -151,7 +191,10 @@ impl Context<'_> {
                 members: vec![uid.clone()],
                 member_emails: vec![email.clone()],
                 invited: vec![],
-                modules: if b["modules"].is_null() {
+                roles: (b["file_share"] == true).then(Default::default),
+                modules: if b["file_share"] == true {
+                    json!({"docs":true})
+                } else if b["modules"].is_null() {
                     json!({})
                 } else {
                     modules(&b["modules"])?
@@ -185,6 +228,14 @@ impl Context<'_> {
         ) {
             ensure!(owner, bad(403, "owner only"))
         }
+        if s.roles.is_some()
+            && matches!(
+                (method, tail),
+                ("POST", ["invite" | "withdraw"]) | ("PUT", ["keys", _])
+            )
+        {
+            ensure!(owner, bad(403, "owner only"));
+        }
         let mut result = None;
         match (method, tail) {
             ("PATCH", []) => {
@@ -192,6 +243,7 @@ impl Context<'_> {
                     s.name = name(n)?
                 }
                 if let Some(m) = b.get("modules") {
+                    ensure!(s.roles.is_none(), bad(403, "fixed modules"));
                     s.modules = modules(m)?
                 }
             }
@@ -219,10 +271,23 @@ impl Context<'_> {
                     s.invited.len() < 20 && s.members.len() < 20,
                     bad(400, "space is full")
                 );
+                if let Some(roles) = &mut s.roles {
+                    let role = b["role"].as_str().unwrap_or("view");
+                    ensure!(
+                        matches!(role, "view" | "comment" | "edit"),
+                        bad(400, "invalid role")
+                    );
+                    roles.insert(e.clone(), role.into());
+                }
                 s.invited.push(e)
             }
             ("POST", ["withdraw"]) => {
                 let e = email(string(&b["email"]))?;
+                if s.invited.contains(&e) {
+                    if let Some(roles) = &mut s.roles {
+                        roles.remove(&e);
+                    }
+                }
                 s.invited.retain(|x| x != &e);
             }
             ("POST", ["accept" | "decline"]) => {
@@ -232,8 +297,15 @@ impl Context<'_> {
                     .as_ref()
                     .filter(|e| s.invited.contains(e))
                     .ok_or_else(|| bad(403, "not invited"))?;
+                ensure!(
+                    s.roles.is_none() || self.me.verified,
+                    bad(403, "verify email")
+                );
                 s.invited.retain(|x| x != e);
                 if tail[0] == "decline" {
+                    if let Some(roles) = &mut s.roles {
+                        roles.remove(e);
+                    }
                     db.execute("DELETE FROM space_keys WHERE sid=? AND uid=?", [*sid, uid])?;
                     result = Some(ok)
                 } else if member.is_none() {
@@ -258,7 +330,10 @@ impl Context<'_> {
                     .position(|m| m == target && m != &s.owner)
                     .ok_or_else(|| bad(400, "not removable"))?;
                 s.members.remove(i);
-                s.member_emails.remove(i);
+                let removed = s.member_emails.remove(i);
+                if let Some(roles) = &mut s.roles {
+                    roles.remove(&removed);
+                }
                 db.execute(
                     "DELETE FROM space_keys WHERE sid=? AND uid=?",
                     [*sid, target],
@@ -298,6 +373,16 @@ impl Context<'_> {
                             )?,
                     bad(403, "not a member or invited")
                 );
+                if s.roles.is_some() {
+                    ensure!(
+                        match_member
+                            && db.has_row(
+                                "SELECT 1 FROM profiles WHERE email=? AND uid=? AND verified=1",
+                                [e.as_str(), *target]
+                            )?,
+                        bad(403, "verified member required")
+                    );
+                }
                 let mut merged = key(db, sid, target)?.unwrap_or(json!({}));
                 for (k, v) in versions(&b["versions"])? {
                     merged[k] = v.clone()

@@ -79,6 +79,7 @@ function adapt(tauri: Shell): Desktop {
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
     widgets: {
       list: () => action('widgets'), set: (id, open, size) => action('widget', { id, open, size }),
+      arrangement: () => action('arrangement'), arrange: (to) => action('arrange', to), grid: (on) => action('grid', on),
       onChanged: (cb) => (kind === 'main' ? on('widgets', cb) : () => {}),
     },
     keys: () => action('keys'), version: () => action('version'), openExternal: (url) => action('external', url),
@@ -102,6 +103,18 @@ function adapt(tauri: Shell): Desktop {
     pendingFiles: () => file('pending'), onOpenFiles: (cb) => on('open-files', cb),
     files: {
       roots: () => file('roots'), openFolder: () => file('folder'), openFiles: () => file('open'),
+      saveBinary: async (suggested, data) => {
+        const PIECE = 8 * 1024 * 1024;
+        const encode = (piece: Blob) => new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(piece);
+        });
+        const path = await file<string | null>('saveBinary', suggested, await encode(data.slice(0, PIECE)));
+        for (let at = PIECE; path && at < data.size; at += PIECE) await file('appendBinary', await encode(data.slice(at, at + PIECE)));
+        return path;
+      },
       saveAs: (suggested, text) => file('saveAs', suggested, text), closeFolder: (root) => file('close', root),
       list: (dir) => file('list', dir), all: () => file('all'), read: (path) => file('read', path),
       write: (path, text, opts) => file('write', path, text, opts), create: (dir, name, folder) => file('create', dir, name, folder),

@@ -15,7 +15,7 @@ import { completeTodo, noteTitle, openNoteEditor } from './notes';
 import { withDone, type Plan } from './planning';
 import { plainText } from './preview';
 import { addToShopping, type ShoppingItem } from './shopping';
-import { currentUid, draft, save, watch, type NoteDoc } from './sync';
+import { currentUid, draft, loadPreview, save, watch, type NoteDoc } from './sync';
 import { background, esc, fmtDate, qty, toast } from './ui';
 import { empty, every, once, type Widget, type WidgetContext } from './widget';
 
@@ -56,15 +56,35 @@ export const notes: Widget = {
   add: newNote('note'),
   mount(host, ctx) {
     let list: NoteDoc[] = [];
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        const n = list.find((item) => item.id === target.getAttribute('data-note'));
+        if (!n?._lazy || !n._hasBody) continue;
+        void loadPreview(n).then((content) => {
+          if (!target.isConnected) return;
+          const text = plainText(content.slice(0, 1024)).replace(/\s+/g, ' ').trim().slice(0, 220);
+          if (!text || text === noteTitle(n)) return;
+          const preview = document.createElement('span');
+          preview.className = 'w-note-text';
+          preview.textContent = text;
+          target.querySelector('small')?.before(preview);
+        }).catch(() => {});
+      }
+    });
     const stops = [
+      () => observer.disconnect(),
       watch<NoteDoc>('notes', (docs) => {
+        observer.disconnect();
         list = docs.filter((n) => n.kind === 'note' && !n._space)
-          .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned) || b.updated_at.localeCompare(a.updated_at)).slice(0, ROWS);
+          .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned) || b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id)).slice(0, ROWS);
         host.innerHTML = list.length ? `<div class="w-notes">${list.map((n) => {
           const title = noteTitle(n), text = plainText(n.content).replace(/\s+/g, ' ').trim();
           return `<button type="button" class="w-note note ${colorClass(n.color)}" data-note="${esc(n.id)}"><b>${n.is_pinned ? icons.pin : ''}<span>${esc(title)}</span></b>
             ${text && text !== title ? `<span class="w-note-text">${esc(text.slice(0, 220))}</span>` : ''}<small>${esc(fmtDate(n.updated_at, false))}</small></button>`;
         }).join('')}</div>` : empty(t('notes.henuz_not_yok_ekle_ile_ekleyin'));
+        host.querySelectorAll('[data-note]').forEach((el) => observer.observe(el));
       }),
       on(host, 'click', (e) => {
         const id = (e.target as Element).closest<HTMLElement>('[data-note]')?.dataset.note;

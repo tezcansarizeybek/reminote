@@ -5,6 +5,12 @@ import type { Job } from './island-media-tools';
 export type FileEntry = { name: string; path: string; dir: boolean };
 export type FileRead = { text?: string; bom?: boolean; eol?: '\n' | '\r\n'; encoding?: string; mtime?: number; size?: number; binary?: boolean; tooBig?: boolean };
 
+/** Where the widgets on the desktop stand, in cells of each screen's grid (rust/desktop/src/arrangement.rs). */
+export type Arrangement = {
+  screens: [columns: number, rows: number][];
+  widgets: { id: string; screen: number; cells: [x: number, y: number, width: number, height: number]; pinned: boolean }[];
+};
+
 export type Desktop = {
   kind: 'main' | 'quick' | 'today' | 'island' | 'widget';
   /** Which widget this window shows, in a widget's own window. */
@@ -14,6 +20,11 @@ export type Desktop = {
     list(): Promise<string[]>;
     set(id: string, open: boolean, size: [width: number, height: number]): Promise<string[]>;
     onChanged(cb: (list: string[]) => void): () => void;
+    /** What is on the desktop now, null with nothing there; and how to bring a saved one back (missing before 2.9). */
+    arrangement?(): Promise<Arrangement | null>;
+    arrange?(to: Arrangement): Promise<string[]>;
+    /** Whether they keep to the grid; `on` switches that. */
+    grid?(on?: boolean): Promise<boolean>;
   };
   show(hash?: string): Promise<void>;
   stats?(): Promise<{ cpu: number; available: number; total: number; diskFree: number; disk: number }>;
@@ -64,6 +75,7 @@ export type Desktop = {
     roots(): Promise<{ name: string; path: string }[]>;
     openFolder(): Promise<{ name: string; path: string } | null>;
     openFiles(): Promise<string[]>;
+    saveBinary?(suggested: string, data: Blob): Promise<string | null>;
     saveAs(suggested: string, text: string): Promise<string | null>;
     closeFolder(root: string): Promise<void>;
     list(dir: string): Promise<FileEntry[]>;

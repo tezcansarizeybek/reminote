@@ -37,7 +37,7 @@ function summary() {
   const agenda: { title: string; due: string; where: string; href: string }[] = [];
   for (const n of notes) {
     if (n.kind !== 'todo' || n.is_done || !n.due_at || Date.parse(n.due_at) > horizon) continue;
-    agenda.push({ title: n.title || autoTitle(n.content) || t('notes.gorev'), due: n.due_at, where: t('notes.gorev'), href: '#/agenda' });
+    agenda.push({ title: n.title || autoTitle(n.content || String(n._firstLine ?? '')) || t('notes.gorev'), due: n.due_at, where: t('notes.gorev'), href: '#/agenda' });
   }
   for (const c of plans) {
     if (c.type !== 'card' || c.done || !c.due_at || Date.parse(c.due_at) > horizon) continue;
@@ -66,7 +66,7 @@ function summary() {
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       .slice(0, 20)
       .map((n) => ({
-        title: n.title || autoTitle(n.content) || t('notes.basliksiz'),
+        title: n.title || autoTitle(n.content || String(n._firstLine ?? '')) || t('notes.basliksiz'),
         color: COLORS[asColor(n.color)] ?? '',
         href: n.kind === 'todo' ? '#/tasks' : '#/notes',
       })),

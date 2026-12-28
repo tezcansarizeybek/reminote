@@ -16,12 +16,19 @@
 ## Özellikler
 
 - **Notlar:** klasörler, renkler, sabitleme, şablonlar ve dosya ekleri.
-- **Ana sayfa:** sırası, genişliği ve içeriği düzenlenebilen widget'lar: notlar, görevler, ajanda, alışveriş, alışkanlıklar, harcama özeti, hava durumu, gün doğumu, ay evresi, döviz ve daha fazlası. Masaüstü uygulamasında her biri masaüstüne de konabilir.
+- **Ana sayfa:** sırası, genişliği ve içeriği düzenlenebilen widget'lar: notlar, görevler, ajanda, alışveriş, alışkanlıklar, harcama özeti, hava durumu, gün doğumu, ay evresi, döviz ve daha fazlası. Masaüstü uygulamasında her biri masaüstüne de konabilir, ızgaraya hizalanır. Düzenler adla kaydedilir ve başka cihazlarda seçilip uygulanır.
 - **Planlama:** görevler, ajanda, takvim ve panolar. Tekrar, ertelenebilen hatırlatıcılar ve birden fazla kişiye atama. Başlığa yazılan “yarın 9'da” gibi zamanlar tarihe çevrilir. Ajanda takvim dosyası (`.ics`) olarak dışa aktarılır.
 - **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı. Ürünler barkodla eklenir; adı ilk seferde sorulur, sonra hatırlanır.
 - **Harcamalar:** aylık takip, bütçeler, günü gelince kendiliğinden eklenen kira, fatura ve abonelikler.
 - **Takip:** alışkanlıklar, gün sayaçları ve odak sayacı.
 - **Ortak alanlar:** aile veya ekiple paylaşılan, kendi anahtarı olan kayıtlar. Notlar birlikte düzenlenir, geçmişi tutulur; notlara ve kartlara yorum yazılır, `@` ile kişiler haberdar edilir.
+- **Notlar** açıldığında önce şifreli başlıklar ve liste bilgileri okunur. Kartlar görünür oldukça önizlemeleri hazırlanır. Daha önce açılan içerikler cihazda şifreli saklanır. Eski notlar ilk geçişte gruplar hâlinde açılır. Arama, başlık ve etiketlerle başlar. **Metinde de ara** ile not metinlerini de tarayabilirsiniz.
+- **Dosyalar** bölümünde metin düzenleyebilir, PDF üzerine işaret ekleyebilir, önceki sürümlere dönebilirsiniz. Dosya başına sınır 50 MB, hesap başına toplam 500 MB.
+- **Word, Excel ve PowerPoint** dosyaları tam düzenleyicide açılır: biçim, tablo, resim, grafik, formül, slayt ve PDF çıktısı. Düzenleyici cihazda çalışır, belge sunucuya gitmez. Telefonda ve çevrimdışıyken metinleri ve hücreleri değiştiren basit düzenleyici açılır; istenirse tam düzenleyiciye geçilir.
+- Ortak alanlardaki metin dosyaları aynı anda düzenlenebilir, değişiklikler birleştirilir. PDF ve Office dosyalarını tek seferde bir kişi düzenler, diğerleri görüntüler. Yine de çakışan iki kayıt olursa ikisi de saklanır.
+- **Yedek**, kayıtları ve ekleri tek bir ZIP dosyasına yazar. Bu dosya şifrelenmez. Eski JSON yedekleri de içe aktarılabilir.
+- **Şifreli kopya paylaş** seçtiğiniz kişisel dosyayı veya klasörü ayrı bir ortak alana kopyalar. Daveti kabul edenler görüntüleme, yorum veya düzenleme yetkisiyle bu kopyaya erişir. Asıl dosya bağımsız kalır. Alan sahibinin davet kabul edildikten sonra anahtarı dağıtmak için çevrimiçi olması gerekir.
+- Kişisel kota dolduğunda uygulama kayıtları, çöp kutusunu ve geçmişi tarar. Kullanılmayan ekler için hesap başına en fazla 32 MiB kota geri kazanılabilir. Çevrimdışı kopyaları korumak için ekler sunucudan silinmez.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
 - **Arama:** ana sayfadaki arama ve `F1` bütün kayıtların başlıklarında ve metinlerinde arar.
 - **Çevrimdışı:** site de uygulamalar gibi bağlantı olmadan açılır, tarayıcıdan uygulama olarak yüklenebilir.
@@ -73,6 +80,7 @@ Kurulduktan sonra uygulamalar yeni sürümleri kendileri haber verir.
 | [`web/`](web) | İstemci: Vite + TypeScript, çerçeve yok. `web/android/` aynı istemciyi Capacitor ile Android uygulaması yapar (widget'lar Java). |
 | [`desktop/`](desktop) | 2.2 ve öncesinin Electron kabuğu. |
 | [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`). |
+| [`office/`](office) | Tam Office düzenleyicisi: ONLYOFFICE'ın tarayıcıda çalışan paketi ve onu Reminote'a bağlayan dosyalar (AGPL-3.0). |
 | [`deploy/`](deploy) | Sunucu kurulumu, systemd birimleri, nginx yapılandırması, yayınlama betikleri. |
 | [`firebase/`](firebase) | Firestore kuralları (eski verilerin ilk girişte sunucuya taşınması için). |
 
@@ -98,6 +106,8 @@ FIREBASE_PROJECT=<proje> cargo run -p reminote-api
 3. `web/` içinde `npm run dev:emulator` ile siteyi açın (http://localhost:5174).
 
 Site `web/.env.emulator` içindeki örnek değerleri kullanır.
+
+**Tam Office düzenleyicisi** depoda durmaz. `node office/pack.mjs` ile bir kez derleyin (yaklaşık 370 MB); derlenmemişse basit düzenleyici açılır. Ayrıntısı [`office/README.md`](office/README.md) içinde.
 
 ### Ortak Rust çekirdeği
 

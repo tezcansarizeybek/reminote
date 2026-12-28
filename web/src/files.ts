@@ -3,6 +3,10 @@
 // a second editor beside the first (Ctrl+\), quick open (Ctrl+P), Markdown and CSV previews.
 // Cloud files save themselves; local files save with Ctrl+S. Unsaved text survives closing the app.
 import './files.css';
+import { liveUpdates } from './api';
+import { fileBlob, uploadAttachment } from './attachments';
+import { myUid } from './spaces';
+import { canEdit, commentsLabel, fileComments, fileSpace, shareLabel, shareSelection } from './spaces-files';
 import type { CodeEditor, Counts } from './code-editor';
 import { desktop, type FileEntry } from './desktop';
 import {
@@ -11,16 +15,18 @@ import {
 } from './doc-paths';
 import { t } from './i18n';
 import { icons } from './icons';
+import { lockFile } from './file-lock';
 import { hasExtension, isCsvName, isMarkdownName, parseCsv } from './languages';
 import { markdownHtml } from './preview';
+import { mergeText } from './note-merge';
 import { openMenu, type MenuAction } from './record-menu';
 import { routes } from './routes';
-import { draft, refreshNow, remove, save as saveRecord, snapshot, spaceName, spacesFor, watch, type Doc as Rec } from './sync';
-import { dialog, esc, formDialog, toast, val } from './ui';
+import { currentUid, draft, recordVersions, refreshNow, remove, save as saveRecord, snapshot, spaceName, spacesFor, watch, type Doc as Rec } from './sync';
+import { dialog, esc, fmtDate, formDialog, toast, val } from './ui';
 
 type CM = typeof import('./code-editor');
 /** A cloud file. `path` is "folder/sub/name.ext"; a path ending in "/" only keeps an empty folder. */
-type DocRec = Rec & { path: string; content?: string; language?: string | null };
+type DocRec = Rec & { path: string; content?: string; attachment?: string; format?: string; language?: string | null };
 type SaveState = 'saved' | 'saving' | 'offline' | 'error' | 'big';
 type Doc = {
   key: string; // the local path, "cloud:<id>" or "untitled:n"
@@ -177,6 +183,7 @@ export function openCloud(id: string, group = focused) {
   if (docs.has(key)) return show(key, groupOf(key) ?? group);
   const rec = recordById(id);
   if (!rec) return;
+  if (rec.attachment) return void openBinary(rec);
   const content = rec.content ?? '';
   docs.set(key, {
     key, kind: 'cloud', path: normalizePath(rec.path), id, space: (rec._space as string | null) ?? null, name: baseName(rec.path),
@@ -273,17 +280,24 @@ function close(key: string, group = groupOf(key) ?? focused, force = false) {
 
 // Cloud files: saving and changes from elsewhere
 const saveTimers = new Map<string, number>();
+const SAVE_AFTER = 800;
+/** Someone who never stops typing is still seen by the others this often. */
+const SAVE_AT_LEAST = 2_500;
+const unsavedSince = new Map<string, number>();
 
 function scheduleCloudSave(doc: Doc) {
   clearTimeout(saveTimers.get(doc.key));
   if (doc.conflict || doc.loading) return;
   setStatus(doc, 'saving');
-  saveTimers.set(doc.key, window.setTimeout(() => void cloudSave(doc), 800));
+  const since = unsavedSince.get(doc.key) ?? Date.now();
+  unsavedSince.set(doc.key, since);
+  saveTimers.set(doc.key, window.setTimeout(() => void cloudSave(doc), Math.max(0, Math.min(SAVE_AFTER, since + SAVE_AT_LEAST - Date.now()))));
 }
 
 async function cloudSave(doc: Doc) {
   clearTimeout(saveTimers.get(doc.key));
   saveTimers.delete(doc.key);
+  unsavedSince.delete(doc.key);
   if (doc.kind !== 'cloud' || !doc.id || doc.conflict || doc.loading) return;
   const text = doc.text;
   if (bytes(text) > CLOUD_LIMIT) return setStatus(doc, 'big');
@@ -354,8 +368,16 @@ function reconcile(list: DocRec[]) {
       doc.saved = content;
       if (doc.text !== content) {
         doc.text = content;
-        if (!replaceInView?.(doc)) { doc.state = null; redraw = true; }
+        if (!replaceInView?.(doc, true)) { doc.state = null; redraw = true; }
       }
+      markTab?.(doc);
+    } else if (!doc.conflict) {
+      // Others write in the same file: their changes come in around what is being typed here.
+      const merged = mergeText(doc.saved, doc.text, content);
+      doc.saved = content;
+      doc.text = merged;
+      if (!replaceInView?.(doc, true)) { doc.state = null; redraw = true; }
+      if (dirty(doc)) scheduleCloudSave(doc);
       markTab?.(doc);
     } else {
       clearTimeout(saveTimers.get(doc.key));
@@ -398,7 +420,7 @@ async function askName(title: string, value = '', nested = false): Promise<strin
 }
 
 /** Writes a new file or folder marker inside `where` (a folder or root); returns the new id. */
-async function cloudCreate(where: Loc, name: string, folder: boolean, content = ''): Promise<string | null> {
+async function cloudCreate(where: Loc, name: string, folder: boolean, content = '', binary?: Pick<DocRec, 'attachment' | 'format'>): Promise<string | null> {
   const dir = where.dir ? where.path : parentOf(where.path);
   const full = joinPath(dir, name);
   const taken = name.includes('/')
@@ -406,7 +428,7 @@ async function cloudCreate(where: Loc, name: string, folder: boolean, content = 
     : namesIn(inScope(where.scope), dir).has(name);
   if (taken) { toast(t('files.ayni_ad_var')); return null; }
   if (!folder && bytes(content) > CLOUD_LIMIT) { toast(t('files.dosya_cok_buyuk_bulut', { p0: name })); return null; }
-  const rec = draft<DocRec>('docs', { path: full + (folder ? '/' : ''), content, _space: where.scope });
+  const rec = draft<DocRec>('docs', { path: full + (folder ? '/' : ''), content, ...binary, _space: where.scope });
   try {
     await saveRecord('docs', rec);
   } catch (e) {
@@ -427,8 +449,19 @@ const affected = (from: Loc) => (from.dir ? inScope(from.scope).filter((r) => is
 /** Moves or renames a file or folder to `dest` (a full path) in `scope`. */
 async function relocate(from: Loc, scope: string | null, dest: string) {
   const list = affected(from);
+  // A reference alone would leave the destination without the bytes or their key.
+  const copies = new Map<string, string>();
+  if (from.scope !== scope) {
+    for (const r of list) {
+      if (!r.attachment || copies.has(r.attachment)) continue;
+      const blob = await fileBlob(r.attachment, from.scope);
+      copies.set(r.attachment, await uploadAttachment(blob, { name: baseName(r.path), space: scope, cache: false }));
+    }
+    for (const r of list) ensureCurrent(r);
+  }
   await Promise.all(list.map((r) => saveRecord('docs', {
     ...r,
+    attachment: r.attachment && (copies.get(r.attachment) ?? r.attachment),
     path: from.dir ? rebase(normalizePath(r.path), from.path, dest) : dest,
     _space: scope,
   })));
@@ -463,6 +496,7 @@ async function duplicateCloud(from: Loc) {
       path: from.dir ? rebase(normalizePath(r.path), from.path, dest) : dest,
       content: open && !open.loading ? open.text : r.content ?? '',
       language: r.language ?? null,
+      attachment: r.attachment, format: r.format,
       _space: from.scope,
     }));
   })).catch(() => toast(t('ui.kaydedilemedi_baglantinizi_kontrol_edin')));
@@ -506,10 +540,154 @@ function moveDialog(from: Loc) {
   });
 }
 
+const fileScope = (r: DocRec) => (r._space as string | null) ?? null;
+
+function ensureCurrent(r: DocRec) {
+  const current = recordById(r.id);
+  const tab = docs.get(cloudKey(r.id));
+  if (!current || current.updated_at !== r.updated_at || fileScope(current) !== fileScope(r)
+      || current.attachment !== r.attachment || (tab && (dirty(tab) || tab.conflict))) {
+    throw new Error(t('files.uzakta_degisti'));
+  }
+}
+
+async function saveBinary(r: DocRec, blob: Blob) {
+  await refreshNow();
+  ensureCurrent(r);
+  const attachment = await uploadAttachment(blob, { name: baseName(r.path), space: fileScope(r), cache: false });
+  ensureCurrent(r);
+  await saveRecord('docs', { ...r, attachment });
+  toast(t('files.kaydedildi'));
+}
+
+async function openBinary(r: DocRec, downloadOnly = false) {
+  const editable = !downloadOnly && !!r.format && ['pdf', 'docx', 'xlsx', 'pptx'].includes(r.format) && canEdit(fileSpace(fileScope(r)));
+  const lock = editable ? await lockFile(fileScope(r), r.id) : null;
+  let dlg: HTMLDialogElement | undefined;
+  try {
+    if (lock?.mine) {
+      // Whoever had it open until now may have just saved.
+      await refreshNow();
+      r = recordById(r.id) ?? r;
+    }
+    const blob = await fileBlob(r.attachment!, fileScope(r));
+    const name = baseName(r.path);
+    const save = lock?.mine ? async (file: Blob) => {
+      await saveBinary(r, file);
+      // The full editor stays open and may save again.
+      r = recordById(r.id) ?? r;
+    } : undefined;
+    if (!downloadOnly && r.format && ['docx', 'xlsx', 'pptx'].includes(r.format)) {
+      const { editOffice } = await import('./file-office');
+      dlg = await editOffice(name, blob, r.format, { save, onFile: (n, file) => void download(n, file) });
+      return;
+    }
+    if (downloadOnly || r.format !== 'pdf') return await download(name, blob);
+    const { editPdf } = await import('./file-pdf');
+    dlg = await editPdf(name, blob, save);
+  } catch (e) { toast((e as Error).message); }
+  finally {
+    const status = dlg?.querySelector('[role=status]');
+    if (status && lock && !lock.mine) status.textContent = lock.by ? t('files.kilitli', { p0: lock.by }) : t('files.kilitli_diger_pencere');
+    if (dlg?.open) dlg.addEventListener('close', () => lock?.release(), { once: true });
+    else lock?.release();
+  }
+}
+
+function replaceBinary(r: DocRec) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.' + r.format;
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(input.accept)) return toast(t('files.gecersiz_ad'));
+    void saveBinary(r, file).catch((e) => toast(e.message));
+  };
+  input.click();
+}
+
+function fileHistory(r: DocRec) {
+  const uid = currentUid();
+  const dlg = dialog(`<div class="note-history"><div class="dlg-body">
+    <h2>${icons.history} ${esc(t('notes.duzenleme_gecmisi'))} · ${esc(baseName(r.path))}</h2>
+    <div class="versions"><div class="version-list"></div><div class="version-view"></div></div>
+    </div><div class="dlg-foot"><button class="btn" data-more>${esc(t('notes.daha_eski_surumler'))}</button>
+    <span class="spacer"></span><button class="btn" data-close>${esc(t('create.kapat'))}</button>
+    <button class="btn primary" data-restore disabled>${esc(t('notes.bu_surume_don'))}</button></div></div>`, 'wide');
+  const list = dlg.querySelector<HTMLElement>('.version-list')!;
+  const view = dlg.querySelector<HTMLElement>('.version-view')!;
+  const more = dlg.querySelector<HTMLButtonElement>('[data-more]')!;
+  const restore = dlg.querySelector<HTMLButtonElement>('[data-restore]')!;
+  dlg.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => dlg.close();
+  let before: number | undefined;
+  let picked = r;
+  function add(version: DocRec, current = false) {
+    const button = document.createElement('button');
+    button.className = 'version';
+    button.innerHTML = `<b>${esc(fmtDate(version.updated_at))}</b><small>${esc(current ? t('notes.simdiki_surum') : baseName(version.path))}</small>`;
+    list.append(button);
+    button.onclick = () => {
+      picked = version;
+      list.querySelector('.on')?.classList.remove('on');
+      button.classList.add('on');
+      restore.disabled = current || !!r.attachment !== !!version.attachment;
+      if (version.attachment) {
+        view.innerHTML = `<button class="btn">${icons.download} ${esc(t('files.indir'))} · ${esc(baseName(version.path))}</button>`;
+        view.querySelector('button')!.onclick = () => void openBinary(version, true);
+      } else {
+        view.innerHTML = '<pre></pre>';
+        view.firstChild!.textContent = version.content ?? '';
+      }
+    };
+    if (current) button.click();
+  }
+  add(r, true);
+  const load = async () => {
+    more.disabled = true;
+    try {
+      const page = await recordVersions<DocRec>('docs', r.id, fileScope(r), before);
+      if (!dlg.open || currentUid() !== uid) return;
+      for (const { note } of page.versions) {
+        if (note.updated_at !== r.updated_at) add(note);
+      }
+      before = page.last;
+      more.hidden = !page.more;
+    } catch { toast(t('ui.kaydedilemedi_baglantinizi_kontrol_edin')); }
+    finally { more.disabled = false; }
+  };
+  more.onclick = load;
+  restore.onclick = async () => {
+    const version = picked;
+    restore.disabled = true;
+    try {
+      if (version.attachment) await fileBlob(version.attachment, fileScope(r));
+      if (!dlg.open || currentUid() !== uid) return;
+      ensureCurrent(r);
+      // An intentional restore must not be mistaken for a delayed echo of our own edit.
+      const tab = docs.get(cloudKey(r.id));
+      if (tab) tab.sent = [];
+      await saveRecord('docs', { ...r, attachment: version.attachment, format: version.format,
+        content: version.content ?? '', language: version.language ?? null });
+      dlg.close();
+    } catch (e) { toast((e as Error).message); restore.disabled = false; }
+  };
+  void load();
+}
+
 async function uploadInto(where: Loc, files: File[]) {
   let done = 0;
   const dir = where.dir ? where.path : parentOf(where.path);
   for (const f of files) {
+    const format = /\.(pdf|docx|xlsx|pptx)$/i.exec(f.name)?.[1].toLowerCase();
+    if (format) {
+      try {
+        const attachment = await uploadAttachment(f, { name: f.name, space: where.scope, cache: false });
+        const name = uniqueName(f.name.replace(/[\\/]/g, '_'), namesIn(inScope(where.scope), dir));
+        if (await cloudCreate({ ...where, path: dir, dir: true }, name, false, '', { attachment, format })) done++;
+      } catch (e) { toast((e as Error).message); }
+      continue;
+    }
     if (f.size > CLOUD_LIMIT) { toast(t('files.dosya_cok_buyuk_bulut', { p0: f.name })); continue; }
     const text = await f.text().catch(() => null);
     // A NUL byte early on means this is not text (an image, a zip…).
@@ -528,9 +706,13 @@ function pickUpload(where: Loc) {
   input.click();
 }
 
-async function download(name: string, text: string) {
-  if (desktop) { await desktop.files.saveAs(name, text).catch((e: Error) => toast(e.message)); return; }
-  const file = new File([text], name, { type: 'text/plain' });
+async function download(name: string, text: string | Blob) {
+  if (typeof text !== 'string' && desktop?.files.saveBinary) {
+    await desktop.files.saveBinary(name, text);
+    return;
+  }
+  if (desktop && typeof text === 'string') { await desktop.files.saveAs(name, text).catch((e: Error) => toast(e.message)); return; }
+  const file = new File([text], name, { type: typeof text === 'string' ? 'text/plain' : text.type });
   // Phones have no downloads folder for web pages; the share sheet can save to Files or Drive.
   if (coarse() && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
@@ -605,7 +787,7 @@ let render: (() => void) | null = null;
 let drawTree: (() => Promise<void>) | null = null;
 let markTab: ((doc: Doc) => void) | null = null;
 let paintStatus: ((doc: Doc) => void) | null = null;
-let replaceInView: ((doc: Doc) => boolean) | null = null;
+let replaceInView: ((doc: Doc, remote?: boolean) => boolean) | null = null;
 
 /** Keys of the accessory bar shown above a phone's keyboard. */
 const KEYS: { label: string; title?: string; run(v: CodeEditor): void }[] = [
@@ -768,6 +950,15 @@ routes.files = (host) => {
   const cloudActions = (loc: Loc): MenuAction[] => {
     const isRoot = loc.dir && !loc.path;
     const actions: MenuAction[] = [];
+    const shared = fileSpace(loc.scope);
+    if (shared && !loc.dir) actions.push({ label: commentsLabel(), icon: icons.comment, run: () => fileComments(shared, loc.id!) });
+    if (shared && shared.owner === myUid() && isRoot) {
+      actions.push({ label: t('sharing.davet_et'), icon: icons.users, run: () => shareSelection(loc, [], ensureCurrent, shared) });
+    }
+    if (!canEdit(shared)) return actions;
+    if (!isRoot && !loc.scope) {
+      actions.push({ label: shareLabel(), icon: icons.users, run: () => shareSelection(loc, affected(loc), ensureCurrent) });
+    }
     if (loc.dir) {
       actions.push(
         { label: t('files.yeni_dosya'), icon: icons.filePlus, run: () => void newCloud(loc, false) },
@@ -775,7 +966,11 @@ routes.files = (host) => {
         { label: t('files.dosya_yukle'), icon: icons.upload, run: () => pickUpload(loc) },
       );
     } else {
-      actions.push({ label: t('files.yanda_ac'), icon: icons.columns, run: () => openCloud(loc.id!, groups.length > 1 ? 1 - focused : 1) });
+      const record = recordById(loc.id!);
+      if (record) actions.push({ label: t('notes.duzenleme_gecmisi'), icon: icons.history, run: () => fileHistory(record) });
+      if (record?.attachment) {
+        actions.push({ label: t('files.yeni_surum_yukle'), icon: icons.upload, run: () => replaceBinary(record) });
+      } else actions.push({ label: t('files.yanda_ac'), icon: icons.columns, run: () => openCloud(loc.id!, groups.length > 1 ? 1 - focused : 1) });
     }
     if (isRoot) return actions;
     actions.push(
@@ -786,13 +981,15 @@ routes.files = (host) => {
     if (!loc.dir) {
       actions.push({ label: t('files.indir'), icon: icons.download, run: () => {
         const open = docs.get(cloudKey(loc.id!));
+        const rec = recordById(loc.id!);
+        if (rec?.attachment) return void openBinary(rec, true);
         void download(baseName(loc.path), open && !open.loading ? open.text : recordById(loc.id!)?.content ?? '');
       } });
     }
     // Moving between the private cloud and shared spaces, like notes.
     if (loc.scope) actions.push({ label: t('sharing.yalnizca_bana_tasi'), icon: icons.lock, run: () => void moveTo(loc, null, parentOf(loc.path)) });
     for (const s of spacesFor('docs')) {
-      if (s.id !== loc.scope) actions.push({ label: t('sharing.alanina_tasi', { p0: s.name }), icon: icons.users, run: () => void moveTo(loc, s.id, parentOf(loc.path)) });
+      if (s.id !== loc.scope && canEdit(fileSpace(s.id))) actions.push({ label: t('sharing.alanina_tasi', { p0: s.name }), icon: icons.users, run: () => void moveTo(loc, s.id, parentOf(loc.path)) });
     }
     actions.push({ label: t('notes.sil'), icon: icons.trash, danger: true, hint: 'Del', run: () => void deleteCloud(loc) });
     return actions;
@@ -908,8 +1105,16 @@ routes.files = (host) => {
     ${coarse() ? '' : `<p><kbd>Ctrl P</kbd> ${esc(t('files.dosyaya_git'))}</p><p><kbd>Ctrl N</kbd> ${esc(t('files.yeni_dosya'))}</p>
     ${api ? `<p><kbd>Ctrl O</kbd> ${esc(t('files.dosya_ac'))}</p>` : ''}<p><kbd>Ctrl Shift P</kbd> ${esc(t('palette.komut_paleti'))}</p>`}</div>`;
 
+  // While a shared file is in front, what others write in it is asked for more often.
+  let endLive: (() => void) | null = null;
+  const followLive = () => {
+    const shared = !stopped && groups.some((g) => g.active && docs.get(g.active)?.space);
+    if (shared) endLive ??= liveUpdates();
+    else { endLive?.(); endLive = null; }
+  };
   render = () => {
     if (stopped) return;
+    followLive();
     const hadFocus = !!document.activeElement?.closest('.cm-editor') && groupsEl.contains(document.activeElement);
     // Keep each open editor's state before redrawing.
     views.forEach((_, i) => persistView(i));
@@ -918,7 +1123,7 @@ routes.files = (host) => {
     groupsEl.classList.toggle('split', groups.length > 1);
     groupsEl.innerHTML = groups.map((g, i) => {
       const active = g.active ? docs.get(g.active)! : null;
-      const editable = !!active && !active.problem && !active.loading;
+      const editable = !!active && !active.problem && !active.loading && canEdit(fileSpace(active.space ?? null));
       return `<section class="files-group ${i === focused ? 'focused' : ''}" data-group="${i}">
       <div class="tabs" role="tablist">
         <button type="button" class="icon-btn files-drawer-open" data-act="tree" title="${esc(t('files.gezgin'))}">${icons.menu}</button>
@@ -984,6 +1189,7 @@ routes.files = (host) => {
         }, 1200);
       };
       views[i].view = cm.createCodeEditor(editorHost, {
+        readOnly: !canEdit(fileSpace(doc.space ?? null)),
         name: doc.name,
         text: doc.text,
         state: doc.state,
@@ -1035,9 +1241,9 @@ routes.files = (host) => {
     const el = groupsEl.querySelector<HTMLElement>(`[data-group="${i}"] [data-save]`);
     if (el) el.outerHTML = saveText(doc);
   });
-  replaceInView = (doc: Doc) => {
+  replaceInView = (doc: Doc, remote = false) => {
     let done = false;
-    groups.forEach((g, i) => { if (g.active === doc.key && views[i]?.view) { views[i].view!.replaceText(doc.text); done = true; } });
+    groups.forEach((g, i) => { if (g.active === doc.key && views[i]?.view) { views[i].view!.replaceText(doc.text, remote); done = true; } });
     return done;
   };
   const highlightTree = () => {
@@ -1291,6 +1497,7 @@ routes.files = (host) => {
   return {
     stop: () => {
       stopped = true;
+      followLive();
       flushCloudSaves();
       views.forEach((_, i) => persistView(i));
       views.forEach((v) => v.view?.destroy());

@@ -56,6 +56,7 @@ Kendi bilgisayarınızdan yayınlamak için `DEPLOY_HOST` değişkenine bir ssh 
 ```sh
 DEPLOY_HOST=reminote sh deploy/publish.sh web    # site
 DEPLOY_HOST=reminote sh deploy/publish.sh api    # API (önce testler çalışır)
+DEPLOY_HOST=reminote sh deploy/publish.sh office # tam Office düzenleyicisi (office/VERSION değişince)
 DEPLOY_HOST=reminote sh deploy/publish.sh apps   # derlenmiş APK ve Windows kurulumu, uygulama içi güncelleme için
 ```
 
@@ -65,7 +66,8 @@ Yeni sürüm açılmazsa kurulum kendiliğinden bir öncekine (`/usr/local/bin/r
 
 ## GitHub Actions ile otomatik yayın
 
-`main` dalına her push'tan sonra CI geçerse değişen kısım (site ve/veya API) sunucuya kurulur.
+`main` dalına her push'tan sonra CI geçerse değişen kısım (site, API, Office düzenleyicisi) sunucuya kurulur.
+`deploy/reminote-install` ve `deploy/nginx.conf` kendiliğinden kurulmaz; değişince sunucuya elle kopyalanır.
 `v*` etiketleri de kurulum dosyalarını sunucudaki `/downloads/` klasörüne yükler.
 
 ### Yayın hesabı

@@ -9,7 +9,7 @@ import { noteTitle, openNoteEditor } from './notes';
 import { noteContent, sharedNote, shoppingLines } from './share-text';
 import { readSpaceField, spaceField } from './sharing';
 import { addToShopping } from './shopping';
-import { currentUid, draft, loaded, save, snapshot, spaceName, type NoteDoc } from './sync';
+import { currentUid, draft, loadNote, loaded, save, snapshot, spaceName, type NoteDoc } from './sync';
 import { dialog, esc, toast, val } from './ui';
 import './share.css';
 
@@ -158,7 +158,7 @@ async function saveShared(share: Shared): Promise<boolean> {
       if (sent.has(file)) continue;
       const audio = file.mime.startsWith('audio/');
       const raw = new File([await readFile(file)], file.name || 'file', { type: file.mime });
-      if (audio && raw.size > MAX_ATTACHMENT_BYTES) throw new Error(t('attachments.ekler_en_fazla_12_mb_olabilir'));
+      if (audio && raw.size > MAX_ATTACHMENT_BYTES) throw new Error(t('attachments.ekler_en_fazla_50_mb_olabilir'));
       const name = file.name || (audio ? t('editor.ses_kaydi') : '');
       sent.set(file, { id: await uploadAttachment(audio ? raw : await prepareImage(raw), { name, space }), name, audio });
     }
@@ -180,7 +180,8 @@ async function saveShared(share: Shared): Promise<boolean> {
     const place = old ? ((old._space as string | null) ?? null) : readSpaceField(form, fresh);
     const added = noteContent(area.value, await upload(place));
     // Uploading takes a while: the note may have changed since.
-    const now = old ? notes().find((n) => n.id === old.id) : null;
+    const header = old ? notes().find((n) => n.id === old.id) : null;
+    const now = header ? await loadNote(header) : null;
     if (old && !now) throw new Error(t('comments.kayit_yok'));
     const content = now ? [now.content.trimEnd(), added].filter(Boolean).join('\n\n') : added;
     const due = kind === 'todo' ? val(form, 'due') : '';

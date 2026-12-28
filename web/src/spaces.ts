@@ -15,7 +15,9 @@ import { activeCipher, newId, onSpaceNews, paths, resealSpace, setSpaceAccess, t
 export const SHAREABLE = ['notes', 'fridge', 'shopping', 'expenses', 'plans', 'budgets', 'meals', 'docs'] as const;
 export type Shareable = (typeof SHAREABLE)[number];
 
+export type FileRole = 'view' | 'comment' | 'edit';
 export type Space = {
+  roles?: Record<string, FileRole>;
   id: string;
   name: string;
   owner: string;
@@ -178,11 +180,18 @@ function refresh(run: number): Promise<void> {
   return refreshing;
 }
 
+export function fileRole(s: Space): FileRole | undefined {
+  if (!s.roles) return undefined;
+  if (s.owner === me?.uid) return 'edit';
+  const index = s.members.indexOf(me?.uid ?? '');
+  return s.roles[s.member_emails[index]] ?? 'view';
+}
+
 function publish() {
   mine = mine.map((s) => ({ ...s, ready: access.get(s.id)?.has(s.key_version) ?? false }));
   const list: SpaceAccess[] = mine
     .filter((s) => access.get(s.id)?.size)
-    .map((s) => ({ id: s.id, name: s.name, modules: s.modules, version: s.key_version, ciphers: access.get(s.id)! }));
+    .map((s) => ({ id: s.id, name: s.name, role: fileRole(s), modules: s.modules, version: s.key_version, ciphers: access.get(s.id)! }));
   setSpaceAccess(list);
   changed();
   // Whoever holds the current key wraps it for members (and invited people) still waiting.
@@ -199,29 +208,40 @@ const putKey = (space: string, uid: string, email: string, version: number, wrap
   api('PUT', `/api/spaces/${space}/keys/${uid}`, { email, versions: { [version]: wrap } });
 
 async function wrapForWaiting(space: Space) {
+  if (space.roles && space.owner !== me?.uid) return;
   if (busy.has(space.id)) return;
   busy.add(space.id);
   try {
-    const key = access.get(space.id)?.get(space.key_version);
-    if (!key) return;
+    const keys = access.get(space.id);
+    if (!keys?.has(space.key_version)) return;
+    // Binary metadata and version history can still be sealed with a previous key.
+    // A rotation being prepared must never reach the member about to be removed.
+    const versions = space.roles ? [...keys.keys()].filter((v) => v <= space.key_version) : [space.key_version];
     const have = await api<Record<string, number[]>>('GET', `/api/spaces/${space.id}/keys`);
     const people = [
       ...space.members.map((uid, i) => ({ uid, email: space.member_emails[i] })),
-      ...space.invited.map((email) => ({ uid: '', email })),
+      ...(space.roles ? [] : space.invited).map((email) => ({ uid: '', email })),
     ];
     for (const person of people) {
       if (!person.email) continue;
-      if (person.uid && have[person.uid]?.includes(space.key_version)) continue;
+      if (person.uid && versions.every((v) => have[person.uid]?.includes(v))) continue;
       const p = await profile(person.email);
       if (!p || typeof p.public_key !== 'string') continue;
       const uid = person.uid || p.uid;
       if (person.uid && p.uid !== person.uid) continue;
-      if (have[uid]?.includes(space.key_version)) continue;
-      const wrap = await wrapSpaceKey(key.recoveryKey, p.public_key, { space: space.id, uid, version: space.key_version });
-      await putKey(space.id, uid, person.email, space.key_version, wrap);
+      for (const version of versions) {
+        if (have[uid]?.includes(version)) continue;
+        const wrap = await wrapSpaceKey(keys.get(version)!.recoveryKey, p.public_key, { space: space.id, uid, version });
+        await putKey(space.id, uid, person.email, version, wrap);
+      }
     }
   } finally {
     busy.delete(space.id);
+    // Acceptance can arrive during the previous key lookup.
+    const latest = mine.find((s) => s.id === space.id);
+    if (latest?.roles && latest.ready && latest.members.some((uid) => !space.members.includes(uid))) {
+      void wrapForWaiting(latest).catch(() => {});
+    }
   }
 }
 
@@ -244,6 +264,22 @@ export async function createSpace(name: string, modules: Partial<Record<Shareabl
   return sid;
 }
 
+export async function createFileShare(): Promise<Space> {
+  const { uid, identity: id } = requireMe();
+  const sid = newId();
+  const key = generateRecoveryKey();
+  const wrap = await wrapSpaceKey(key, id.public, { space: sid, uid, version: 1 });
+  // Space names are public to the service. Keep the actual path inside the sealed records.
+  const created = await api<Space>('POST', '/api/spaces', {
+    id: sid, name: 'Files · ' + sid.slice(0, 6), file_share: true, versions: { 1: wrap },
+  });
+  if (!created.roles) throw new Error('File sharing unavailable');
+  await refresh(generation);
+  const space = mine.find((s) => s.id === sid && s.ready && s.roles);
+  if (!space || me?.uid !== uid) throw new Error('Space locked');
+  return space;
+}
+
 export async function renameSpace(space: Space, name: string) {
   await api('PATCH', `/api/spaces/${space.id}`, { name: name.trim() });
   again();
@@ -254,11 +290,11 @@ export async function setModules(space: Space, modules: Partial<Record<Shareable
   again();
 }
 
-export async function invite(space: Space, address: string) {
+export async function invite(space: Space, address: string, role: FileRole = 'view') {
   const email = address.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('invalid-email');
   if (space.member_emails.includes(email) || space.invited.includes(email)) return;
-  await api('POST', `/api/spaces/${space.id}/invite`, { email });
+  await api('POST', `/api/spaces/${space.id}/invite`, { email, role });
   await wrapForWaiting({ ...space, invited: [...space.invited, email] }).catch(() => {});
   again();
 }

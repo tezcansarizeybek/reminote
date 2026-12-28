@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { noteHead, previewText } from './note-head.ts';
+import type { NoteDoc } from './sync.ts';
 import { commonPairs, mergeNote, mergeText, sameNote } from './note-merge.ts';
+
+test('note index omits bodies and transcripts but keeps attachment references and a bounded fallback title', () => {
+  const id = 'a'.repeat(24);
+  const content = 'x'.repeat(100000) + '![a](att:' + id + ')';
+  const n = { title: 'Title', content, transcript: 'private', media: 'private', tags: ['home'] } as unknown as NoteDoc;
+  const head = noteHead(n);
+  assert.equal(head._firstLine, '');
+  assert.equal(head._hasBody, true);
+  assert.equal(head._hasPreview, true);
+  assert.deepEqual(head.attachments, [id]);
+  assert.equal(JSON.stringify(head).includes('private'), false);
+  assert.ok(JSON.stringify(head).length < 500);
+  assert.equal(noteHead({ ...n, title: '' })._firstLine.length, 160);
+});
+
+test('long notes have bounded excerpts without splitting a surrogate pair', () => {
+  const text = 'a'.repeat(4096);
+  assert.equal(noteHead({ title: 't', content: text } as NoteDoc)._hasPreview, false);
+  assert.equal(previewText(text + 'tail'), text);
+  assert.equal(previewText(text.slice(1) + '📌'), text.slice(1));
+  assert.equal(previewText('📌'), '📌');
+});
 
 test('changes in different places are both kept', () => {
   assert.equal(mergeText('a\nb\nc\nd', 'A\nb\nc\nd', 'a\nb\nc\nD'), 'A\nb\nc\nD');

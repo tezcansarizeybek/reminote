@@ -2,6 +2,7 @@
 # Publishes from this computer, the same way the GitHub workflows do:
 #   sh deploy/publish.sh web     build the site and install it
 #   sh deploy/publish.sh api     test the API and install it
+#   sh deploy/publish.sh office  put the full Office editor together and install it (a new office/VERSION only)
 #   sh deploy/publish.sh apps    upload local release builds for in-app updates (see below)
 #   sh deploy/publish.sh files D upload a prepared folder of installers
 #
@@ -35,6 +36,14 @@ case "${1:-}" in
     tar -C "$(dirname "$binary")" -czf "$TMP/api.tgz" reminote-api
     upload api "$TMP/api.tgz"
     ;;
+  office)
+    cd "$ROOT"
+    version=$(cat office/VERSION)
+    [ -f "office/dist/$version/host.html" ] || node office/pack.mjs
+    # Most of it is compressed already.
+    tar -C office/dist -cf - "$version" | gzip -1 > "$TMP/office.tgz"
+    upload office "$TMP/office.tgz"
+    ;;
   apps)
     # Android: web/android/app/build/outputs/apk/release/app-release.apk (npm run android:release)
     # Windows: target/release/bundle/nsis/Reminote_<version>_x64-setup.exe (tauri build)
@@ -65,7 +74,7 @@ case "${1:-}" in
     upload downloads "$TMP/apps.tgz"
     ;;
   *)
-    echo "usage: sh deploy/publish.sh web|api|apps|files <folder>" >&2
+    echo "usage: sh deploy/publish.sh web|api|office|apps|files <folder>" >&2
     exit 2
     ;;
 esac

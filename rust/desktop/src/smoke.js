@@ -72,6 +72,35 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       await wait('.highlights');
       await buy('Elma');
       await until('sync', async () => !(await waiting()));
+      // Widgets on the desktop: saved as a layout, disturbed, and brought back by applying it.
+      const w = bridge.widgets;
+      await w.set('clock', true, [420, 190]);
+      await w.set('moon', true, [280, 190]);
+      const before = await w.arrangement();
+      await report(['arrangement', before]);
+      if (before?.widgets.length !== 2) throw Error('no arrangement');
+      location.hash = '#/';
+      (await wait('[data-home=layouts]')).click();
+      const box = await wait('.layouts form');
+      box.elements.name.value = 'Deneme';
+      box.requestSubmit();
+      const apply = await wait('.layouts li [data-do=apply]');
+      await w.set('clock', false, [0, 0]);
+      await w.set('sun', true, [300, 290]);
+      const other = { ...before, widgets: before.widgets.map((x) => ({ ...x, id: 'moon', cells: [2, 3, 5, 4] })).slice(0, 1) };
+      await w.arrange(other);
+      apply.click();
+      await until('applied layout', async () => (await w.list()).sort().join() === 'clock,moon');
+      await sleep(500);
+      const after = await w.arrangement();
+      // Other systems let their window manager have a say in the places.
+      if (bridge.platform === 'win32' && JSON.stringify(after) !== JSON.stringify(before)) throw Error('arrangement: ' + JSON.stringify(after));
+      if (!(await w.grid())) throw Error('no grid');
+      document.querySelector('.layouts [data-close]').click();
+      await until('sync', async () => !(await waiting()));
+      await w.set('clock', false, [0, 0]);
+      await w.set('moon', false, [0, 0]);
+      await report('layout saved and applied');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['deneme']));
       a.download = 'reminote-smoke-test.txt';

@@ -11,7 +11,10 @@ pub struct Live {
     buckets: HashMap<String, (Instant, f64)>,
     pushes: HashMap<String, (Instant, usize)>,
     pub imports: HashMap<String, u32>,
+    /// Files open for editing: who has them, in which window, and when that window last said so.
+    locks: HashMap<String, (User, String, Instant)>,
 }
+const LOCK_SECONDS: u64 = 60;
 impl Live {
     pub fn ticket(&mut self, u: &User) -> String {
         let ticket = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 24]>());
@@ -77,7 +80,26 @@ impl Live {
         entry.1 += n;
         Ok(())
     }
+    /// Takes, renews or gives up a file; tells whether this window has it, or else who does.
+    pub fn lock(&mut self, key: String, u: &User, holder: &str, release: bool) -> Value {
+        if let Some((by, window, at)) = self.locks.get(&key)
+            && at.elapsed().as_secs() < LOCK_SECONDS
+            && (by.uid != u.uid || window != holder)
+        {
+            let by = by.email.as_ref().filter(|_| by.uid != u.uid);
+            return json!({"mine":false,"by":by});
+        }
+        if release {
+            self.locks.remove(&key);
+        } else {
+            self.locks
+                .insert(key, (u.clone(), holder.into(), Instant::now()));
+        }
+        json!({"mine":!release,"by":null})
+    }
     pub fn clean(&mut self) {
+        self.locks
+            .retain(|_, (_, _, at)| at.elapsed().as_secs() < LOCK_SECONDS);
         self.buckets
             .retain(|_, (at, _)| at.elapsed().as_secs() < 120);
         self.pushes.retain(|_, (at, _)| at.elapsed().as_secs() < 60);

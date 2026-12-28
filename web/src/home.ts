@@ -8,6 +8,7 @@ import { nextSize, moved, readLayout, reordered, type Placed } from './home-layo
 import { widgets } from './home-widgets';
 import { locale, t } from './i18n';
 import { icons } from './icons';
+import { openLayouts } from './layouts';
 import { enableReorder } from './reorder';
 import type { Route } from './routes';
 import { currentUid } from './sync';
@@ -101,8 +102,8 @@ export const mountHome: Route = (host) => {
     host.querySelector<HTMLElement>('[data-today]')!.hidden = layout.some((p) => p.id === 'clock');
     bar.innerHTML = editing
       ? `<button type="button" class="btn" data-home="add">${icons.plus}${esc(t('home.widget_ekle'))}</button><button type="button" class="btn" data-home="reset">${icons.undo}<span class="hide-narrow">${esc(t('home.varsayilana_don'))}</span></button><button type="button" class="btn primary" data-home="done">${icons.check}${esc(t('home.bitti'))}</button>`
-      : `<button type="button" class="btn quiet" data-home="edit" aria-label="${esc(t('home.duzenle'))}">${icons.settings}<span class="hide-narrow">${esc(t('home.duzenle'))}</span></button>`;
-    if (!layout.length && !editing) bar.querySelector<HTMLElement>('[data-home]')!.classList.add('primary');
+      : `<button type="button" class="btn quiet" data-home="layouts" aria-label="${esc(t('layouts.duzenler'))}">${icons.overview}<span class="hide-narrow">${esc(t('layouts.duzenler'))}</span></button><button type="button" class="btn quiet" data-home="edit" aria-label="${esc(t('home.duzenle'))}">${icons.settings}<span class="hide-narrow">${esc(t('home.duzenle'))}</span></button>`;
+    if (!layout.length && !editing) bar.querySelector<HTMLElement>('[data-home="edit"]')!.classList.add('primary');
   }
 
   const showOutside = async (w: Widget, open: boolean) => {
@@ -145,6 +146,7 @@ export const mountHome: Route = (host) => {
     const target = e.target as Element;
     const act = target.closest<HTMLElement>('[data-home]')?.dataset.home;
     if (act === 'add') return pick();
+    if (act === 'layouts') return openLayouts({ known, now: () => layout, show: keep });
     if (act === 'reset') return confirm(t('home.varsayilana_don_soru')) ? keep(readLayout(null, known)) : undefined;
     if (act) {
       editing = act === 'edit';

@@ -21,6 +21,7 @@ mod migrate;
 mod play;
 mod purchase;
 pub mod push;
+mod reclaim;
 mod records;
 mod spaces;
 use auth::User;
@@ -47,6 +48,7 @@ const PRIVATE: &[&str] = &[
     "comments",
     "snoozes",
     "products",
+    "layouts",
 ];
 const SHARED: &[&str] = &[
     "notes", "shopping", "fridge", "expenses", "plans", "budgets", "meals", "docs",
@@ -303,8 +305,34 @@ impl Context<'_> {
             }
             ("PUT", ["me", "docs", name]) => put_account(db, &scope, name, b)?,
             ("GET", ["sync"]) => sync(db, me, cursors)?,
+            ("GET", ["note-preview", owner, item]) => self.note_preview(owner, item)?,
+            ("GET", ["note-body", owner, item]) => self.note_body(owner, item)?,
+            ("POST", ["note-heads"]) => self.note_heads(b)?,
             ("POST", ["write"]) => self.write(b)?,
+            ("POST", ["file-lock"]) => {
+                let (item, holder) = (id(string(&b["id"]))?, id(string(&b["holder"]))?);
+                let scope = if b["space"].is_null() {
+                    scope
+                } else {
+                    let s = self.member(string(&b["space"]))?;
+                    ensure!(shares(&s.modules, "docs"), bad(403, "module not shared"));
+                    s.authorize_write(db, uid, "docs", item)?;
+                    format!("s:{}", s.id)
+                };
+                // Only files that exist: names made up by a client would fill the memory.
+                ensure!(
+                    db.has_row(
+                        "SELECT 1 FROM records WHERE scope=? AND coll='docs' AND id=?",
+                        [scope.as_str(), item]
+                    )?,
+                    bad(404, "no such file")
+                );
+                self.events
+                    .lock(format!("{scope}|{item}"), me, holder, b["release"] == true)
+            }
             ("GET", ["att"]) => attachments(db, uid)?,
+            ("GET", ["attachment-scan"]) => reclaim::scan(db, &scope, uid)?,
+            ("POST", ["attachment-credit"]) => reclaim::apply(db, &scope, uid, b)?,
             ("GET" | "PUT", ["att", item, part]) => {
                 return self.attachment(method, uid, item, part, b);
             }
@@ -313,13 +341,22 @@ impl Context<'_> {
             }
             ("GET" | "PUT", ["spaces", sid, "att", item, part]) => {
                 let s = self.member(sid)?;
+                if method == "PUT" {
+                    s.authorize_write(db, uid, "docs", item)?;
+                }
                 ensure!(
-                    method == "GET" || shares(&s.modules, "notes") || shares(&s.modules, "plans"),
+                    method == "GET"
+                        || shares(&s.modules, "notes")
+                        || shares(&s.modules, "plans")
+                        || shares(&s.modules, "docs"),
                     bad(403, "module not shared")
                 );
                 return self.attachment(method, &format!("s:{}", s.id), item, part, b);
             }
-            ("GET", ["history", place, item]) => self.history(place, item, cursors)?,
+            ("GET", ["history", place, item]) => self.history(place, id(item)?, cursors)?,
+            ("GET", ["history", "docs", place, item]) => {
+                self.history(place, &format!("docs:{}", id(item)?), cursors)?
+            }
             ("GET", ["state"]) => self.space_state()?,
             (_, ["spaces", ..]) => self.spaces(method, &path[1..], b)?,
             ("PUT", ["profile"]) => profile(db, me, b)?,

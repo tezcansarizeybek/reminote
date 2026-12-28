@@ -2,11 +2,12 @@ import { t } from './i18n';
 import { api, ApiError } from './api';
 import { generateRecoveryKey, SyncCipher } from './crypto';
 import { attachmentIds } from './note-merge';
-import { activeCipher, currentUid, newId, openSpaceRecord, openSpaces, paths, snapshot, spaceSealer, spacesFor, watch, type Doc } from './sync';
+import { unusedAttachments, type AttachmentScan } from './attachment-scan';
+import { activeCipher, unsent, currentUid, newId, openSpaceRecord, openSpaces, paths, snapshot, spaceSealer, spacesFor, watch, type Doc } from './sync';
 
 export const CHUNK_BYTES = 512 * 1024;
 export const MAX_AUDIO_SECONDS = 600;
-export const MAX_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 const MAX_IMAGE_EDGE = 1600;
 
 export type AttachmentMeta = {
@@ -34,12 +35,12 @@ export function clearAttachmentCache() {
 }
 
 /** Uploads for the notes of `space`, or for this account's own. */
-export async function uploadAttachment(blob: Blob, opts: { name?: string; durationMs?: number; space?: string | null } = {}): Promise<string> {
+export async function uploadAttachment(blob: Blob, opts: { name?: string; durationMs?: number; space?: string | null; cache?: boolean } = {}): Promise<string> {
   const cipher = activeCipher();
   const uid = currentUid();
   if (!cipher || !uid) throw new Error(t("attachments.oturum_kilitli"));
   if (!navigator.onLine) throw new Error(t("attachments.ek_yuklemek_icin_internet_baglantisi_gerekiyor"));
-  if (!blob.size || blob.size > MAX_ATTACHMENT_BYTES) throw new Error(t("attachments.ekler_en_fazla_12_mb_olabilir"));
+  if (!blob.size || blob.size > MAX_ATTACHMENT_BYTES) throw new Error(t("attachments.ekler_en_fazla_50_mb_olabilir"));
   const id = newId();
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES));
@@ -54,8 +55,23 @@ export async function uploadAttachment(blob: Blob, opts: { name?: string; durati
   };
   await put(meta, Array.from({ length: chunks }, (_, n) => bytes.slice(n * CHUNK_BYTES, (n + 1) * CHUNK_BYTES)), opts.space ?? null);
   if (currentUid() !== uid) throw new Error(t("attachments.oturum_degisti"));
-  cache.set(`${uid}/${id}`, Promise.resolve({ url: URL.createObjectURL(blob), meta }));
+  if (opts.cache !== false) cache.set(`${uid}/${id}`, Promise.resolve({ url: URL.createObjectURL(blob), meta }));
   return id;
+}
+
+/** A full private scan only on quota pressure. Shared blobs are never discounted.
+ * The server keeps even discounted files available for offline and shared readers. */
+async function reclaim(uid: string, own: SyncCipher, uploading: string) {
+  const ready = () => navigator.onLine && currentUid() === uid && activeCipher() === own;
+  if (!ready() || await unsent() || !ready()) return false;
+  const scan = await api<AttachmentScan>('GET', '/api/attachment-scan');
+  if (scan.uid !== uid || !ready()) return false;
+  const ids = await unusedAttachments(scan,
+    (coll, id, box) => own.open(box, paths.record(uid, coll, id)),
+    [uploading, ...snapshot('docs'), ...snapshot('notes'), ...snapshot('plans'), ...snapshot('trash')]);
+  if (!ids.length || !ready() || await unsent() || !ready()) return false;
+  const result = await api<{ credit: number }>('POST', '/api/attachment-credit', { uid, seq: scan.seq, ids });
+  return ready() && result.credit > 0;
 }
 
 /** Stores an attachment in a space, or (null) among this account's own. */
@@ -69,20 +85,32 @@ async function put(meta: AttachmentMeta, chunks: Uint8Array<ArrayBuffer>[], spac
   const key = space ? generateRecoveryKey() : '';
   const parts = space ? newId() : id;
   const cipher = space ? await SyncCipher.fromRecoveryKey(key) : own;
+  let relief: Promise<boolean> | undefined;
+  const send = async (path: string, sealed: unknown) => {
+    const write = () => api('PUT', path, { sealed }, 60_000);
+    try {
+      await write();
+    } catch (error) {
+      if (space || !(error instanceof ApiError) || error.status !== 507) throw error;
+      relief ??= reclaim(uid, own, id).catch(() => false);
+      if (!await relief || currentUid() !== uid || activeCipher() !== own) throw error;
+      await write();
+    }
+  };
   // Chunks first, a few at a time, the metadata last, so a reader never finds metadata whose chunks are missing.
   for (let start = 0; start < chunks.length; start += 4) {
     await Promise.all(
       chunks.slice(start, start + 4).map(async (bytes, i) => {
         const n = start + i;
         const sealed = await cipher.sealBytes(bytes, space ? paths.spaceChunk(space, parts, n) : paths.chunk(uid, id, n));
-        await api('PUT', `${root}/${parts}/${n}`, { sealed }, 60_000);
+        await send(`${root}/${parts}/${n}`, sealed);
       }),
     );
   }
   const sealed = space
     ? await spaceSealer(space).seal({ deleted: false, document: { ...meta, key, parts } satisfies SharedMeta }, paths.spaceAttachment(space, id))
     : await own.seal({ deleted: false, document: meta }, paths.attachment(uid, id));
-  await api('PUT', `${root}/${id}/meta`, { sealed });
+  await send(`${root}/${id}/meta`, sealed);
   held.get(space)?.add(id);
 }
 
@@ -105,16 +133,50 @@ async function fetchFrom(id: string, space: string | null): Promise<Loaded | nul
   if (payload.deleted || !payload.document) return null;
   const { key, parts = id, ...meta } = payload.document;
   const cipher = space ? await SyncCipher.fromRecoveryKey(key ?? '') : own;
-  const bytes = await Promise.all(Array.from({ length: meta.chunks }, async (_, n) => {
-    const sealed = await get(`${parts}/${n}`, 60_000);
-    return sealed && cipher.openBytes(sealed, space ? paths.spaceChunk(space, parts, n) : paths.chunk(uid, id, n));
+  // A few at a time: a large file has a hundred.
+  const bytes: Uint8Array<ArrayBuffer>[] = [];
+  let next = 0;
+  let missing = false;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < meta.chunks && !missing) {
+      const n = next++;
+      const sealed = await get(`${parts}/${n}`, 60_000);
+      if (sealed) bytes[n] = await cipher.openBytes(sealed, space ? paths.spaceChunk(space, parts, n) : paths.chunk(uid, id, n));
+      else missing = true;
+    }
   }));
-  return bytes.some((part) => !part) ? null : { bytes: bytes.filter((part) => part !== null), meta };
+  return missing ? null : { bytes, meta };
+}
+
+/** Files always read from their own scope, even when another space has the same id. */
+export async function fileBlob(id: string, space: string | null): Promise<Blob> {
+  const uid = currentUid();
+  const data = /^[a-zA-Z0-9_-]{1,128}$/.test(id) && await fetchFrom(id, space);
+  if (!data || uid !== currentUid()) throw new Error(t('attachments.ek_acilamadi_henuz_telefondan_yuklenmemis_olabilir'));
+  return new Blob(data.bytes, { type: 'application/octet-stream' });
+}
+
+/** An attachment as it goes into a backup, or null when it is nowhere to be found. */
+export const attachmentData = async (id: string, space: string | null): Promise<Loaded | null> =>
+  await fetchFrom(id, space) ?? await fetchAny(id);
+
+/** Which attachments a place has. */
+export const attachmentsIn = async (space: string | null) =>
+  new Set((await api<{ ids: string[] }>('GET', space ? `/api/spaces/${space}/att` : '/api/att')).ids);
+
+/** Puts an attachment from a backup back under its own id. */
+export async function restoreAttachment(meta: AttachmentMeta, bytes: Uint8Array<ArrayBuffer>, space: string | null) {
+  if (!/^[0-9a-f]{24}$/.test(meta.id) || !bytes.length || bytes.length > MAX_ATTACHMENT_BYTES) throw new Error('attachment');
+  const chunks = Math.ceil(bytes.length / CHUNK_BYTES);
+  await put({
+    id: meta.id, mime: String(meta.mime || 'application/octet-stream'), size: bytes.length, name: String(meta.name ?? ''), chunks,
+    duration_ms: typeof meta.duration_ms === 'number' ? meta.duration_ms : null, created_at: String(meta.created_at || new Date().toISOString()),
+  }, Array.from({ length: chunks }, (_, n) => bytes.slice(n * CHUNK_BYTES, (n + 1) * CHUNK_BYTES)), space);
 }
 
 /** An attachment from wherever it is: first where a record shows it, then this account's own, then the other spaces. */
 async function fetchAny(id: string): Promise<Loaded | null> {
-  const showing = SHOWN_IN.flatMap((coll) => snapshot(coll)).filter((d) => textOf(d).includes(`(att:${id}`)).map(placeOf);
+  const showing = SHOWN_IN.flatMap((coll) => snapshot(coll)).filter((d) => d._lazy && Array.isArray(d.attachments) ? d.attachments.includes(id) : textOf(d).includes(`(att:${id}`)).map(placeOf);
   let failure: unknown;
   for (const place of new Set([...showing, null, ...openSpaces().map((s) => s.id)])) {
     try {
@@ -164,7 +226,7 @@ export function shareAttachments() {
       for (const coll of SHOWN_IN) for (const d of docs[coll]) {
         const place = placeOf(d);
         if (place && !spacesFor(coll).some((s) => s.id === place)) continue;
-        for (const id of attachmentIds(textOf(d))) wanted.set(place, (wanted.get(place) ?? new Set()).add(id));
+        for (const id of d._lazy && Array.isArray(d.attachments) ? d.attachments : attachmentIds(textOf(d))) wanted.set(place, (wanted.get(place) ?? new Set()).add(id));
       }
       for (const [place, ids] of wanted) {
         const lacking = () => [...ids].filter((id) => !held.get(place)?.has(id) && !missing.has(`${place}/${id}`));
@@ -200,7 +262,28 @@ export function shareAttachments() {
   };
 }
 
-/** A blob: URL for the attachment, decrypted once per session. */
+// Keep visible media alive, but don't retain every picture scrolled past.
+let trimTimer: number | undefined;
+export function trimAttachmentCache() {
+  if (trimTimer !== undefined || !cache.size) return;
+  trimTimer = window.setTimeout(async () => {
+    trimTimer = undefined;
+    const entries = [...cache].reverse();
+    const used = new Set(Array.from(document.querySelectorAll<HTMLMediaElement | HTMLImageElement>('audio[src],img[src]'), (el) => el.src));
+    let bytes = 0;
+    for (const [key, entry] of entries) {
+      const result = await entry.catch(() => null);
+      if (!result || cache.get(key) !== entry || used.has(result.url)) continue;
+      bytes += result.meta.size;
+      if (bytes <= 16 * 1024 * 1024) continue;
+      if (document.querySelector(`[src="${result.url}"]`)) continue;
+      URL.revokeObjectURL(result.url);
+      cache.delete(key);
+    }
+  }, 500);
+}
+
+/** A blob: URL shared by views of the same attachment. */
 export function attachmentUrl(id: string): Promise<{ url: string; meta: AttachmentMeta }> {
   const key = `${currentUid()}/${id}`;
   let entry = cache.get(key);
@@ -285,6 +368,7 @@ export function renderAttachment(el: HTMLElement, src: string, alt: string, titl
   el.textContent = title === 'audio' ? t("attachments.ses_yukleniyor") : t("attachments.gorsel_yukleniyor");
   attachmentUrl(id)
     .then(({ url, meta }) => {
+      trimAttachmentCache();
       el.classList.remove('loading');
       el.replaceChildren();
       if (title === 'audio' || meta.mime.startsWith('audio/')) {

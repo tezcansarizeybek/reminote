@@ -28,6 +28,7 @@ import { SyncCipher, generateRecoveryKey, unwrapWithPassword, wrapWithPassword }
 import { deleteCache, openCache, type Cache, type SealedRecord, type Write } from './store';
 import { browserGoogle, isTauri } from './tauri';
 import { trashLabel } from './backup-logic';
+import { noteHead, previewText } from './note-head';
 import { mergeNote } from './note-merge';
 import type { Ads } from './ad-gate';
 
@@ -311,7 +312,7 @@ export const recoveryKey = () => cipher?.recoveryKey ?? null;
 
 export type Collection =
   | 'notes' | 'shopping' | 'fridge' | 'expenses' | 'recipes' | 'captures' | 'plans'
-  | 'counters' | 'habits' | 'budgets' | 'meals' | 'templates' | 'docs' | 'trash' | 'focus' | 'comments' | 'snoozes' | 'products';
+  | 'counters' | 'habits' | 'budgets' | 'meals' | 'templates' | 'docs' | 'trash' | 'focus' | 'comments' | 'snoozes' | 'products' | 'layouts';
 export type Doc = { id: string; created_at: string; updated_at: string; [field: string]: unknown };
 
 export const activeCipher = () => cipher;
@@ -321,6 +322,7 @@ export const currentUid = () => auth.currentUser?.uid ?? null;
 
 /** A space this account can open: its modules and every key version it holds. */
 export type SpaceAccess = {
+  role?: 'view' | 'comment' | 'edit';
   id: string;
   name: string;
   modules: Partial<Record<Collection, boolean>>;
@@ -331,7 +333,7 @@ const spaceAccess = new Map<string, SpaceAccess>();
 
 /** Whether a space shares records of `name`. Comments belong to its notes and plans. */
 const shares = (s: SpaceAccess | undefined, name: Collection) =>
-  !!s && (name === 'comments' ? !!(s.modules.notes || s.modules.plans) : !!s.modules[name]);
+  !!s && (name === 'comments' ? !!(s.role || s.modules.notes || s.modules.plans) : !!s.modules[name]);
 export const openSpaces = () => [...spaceAccess.values()];
 export const spaceName = (id: string | null | undefined) => (id ? spaceAccess.get(id)?.name ?? '' : '');
 /** Spaces a new record of `name` can go to (those that share the module and whose current key we hold). */
@@ -341,7 +343,7 @@ export const spacesFor = (name: Collection) =>
 // Notes, tasks and plans start private; household lists (fridge, shopping, expenses, recipes) go to the
 // first space that shares them. The user can pick per module; a screen showing one space (the notes
 // tabs) sends new records there while it is open.
-const PERSONAL_FIRST = new Set<Collection>(['notes', 'plans', 'captures', 'counters', 'habits', 'templates', 'docs', 'trash', 'focus', 'comments', 'snoozes', 'products']);
+const PERSONAL_FIRST = new Set<Collection>(['notes', 'plans', 'captures', 'counters', 'habits', 'templates', 'docs', 'trash', 'focus', 'comments', 'snoozes', 'products', 'layouts']);
 const placeKey = () => `remi.place.${auth.currentUser?.uid ?? ''}`;
 export type Place = 'auto' | 'personal' | string;
 
@@ -424,7 +426,8 @@ export async function resealSpace(space: string, fresh: SyncCipher) {
     const path = paths.space(space, r.coll, r.id);
     for (const c of older) {
       try {
-        const payload = await c.open(r.sealed as Record<string, unknown>, path);
+        const body = await noteBody(e, r);
+        const payload = await c.open(body as Record<string, unknown>, path);
         // Changed by a member meanwhile: their copy stays.
         writes.push({ scope: space, coll: r.coll, id: r.id, sealed: await fresh.seal(payload, path), base: r.sealed });
         break;
@@ -524,7 +527,7 @@ function startEngine(uid: string): Engine {
       await announce(e);
       // Before the records: a window closing in between leaves both as they are.
       const waiting = await cache.adopt(e.tab, await openTabs());
-      const { records, cursors } = await cache.load();
+      const cursors = await cache.cursors();
       if (engine !== e) return;
       e.cursors = cursors;
       // Writes left from last time: the server's older copies must not replace them before they are sent.
@@ -533,7 +536,10 @@ function startEngine(uid: string): Engine {
         e.pending.set(key, (e.pending.get(key) ?? 0) + 1);
         if (w.base) e.bases.set(key, w.base);
       }
-      await applyRecords(e, records, false);
+      for await (const records of cache.pages()) {
+        if (engine !== e) return;
+        await applyRecords(e, records, false);
+      }
       // A device that has synced before shows its copy at once.
       if (cursors.get(`u:${uid}`)) markReady(e);
     } catch (err) {
@@ -609,9 +615,128 @@ function markReady(e: Engine) {
   (Object.keys(DEFAULTS) as Collection[]).forEach((c) => emit(e, c));
 }
 
-/** Opens records and files them under their collection; returns the collections that changed. */
+const headPath = (path: string, nonce: string) => `${path}/head/${nonce}`;
+
+async function sealHead(n: NoteDoc, key: SyncCipher, path: string, nonce: string) {
+  const document = noteHead(n);
+  const head = await key.seal({ document }, headPath(path, nonce));
+  if (JSON.stringify(head).length > 65536) return {};
+  const preview = document._hasPreview ? await key.seal(previewText(n.content), previewPath(path, nonce)) : undefined;
+  return { head, preview };
+}
+
+const previewPath = (path: string, nonce: string) => `${path}/preview/${nonce}`;
+
+/** An excerpt is display-only. Never use one for editing, exporting or merging. */
+export async function loadPreview(n: NoteDoc): Promise<string> {
+  if (!n._lazy || !n._hasPreview) return previewText((await loadNote(n)).content);
+  const e = engine;
+  if (!e || e.uid !== currentUid()) throw new Error('locked');
+  const space = located(n);
+  const scope = space ? `s:${space}` : `u:${e.uid}`;
+  const path = space ? paths.space(space, 'notes', n.id) : paths.record(e.uid, 'notes', n.id);
+  const nonce = String(n._lazy);
+  const current = () => engine === e && nonceOf(e.sealed.get(scope)?.get(`notes|${n.id}`)?.sealed) === nonce;
+  const cached = await e.cache?.preview(scope, n.id).catch(() => null);
+  if (!current()) throw new Error('note changed');
+  try {
+    const local = cached?.nonce === nonce;
+    const preview = local ? cached.preview : (await api('GET', `/api/note-preview/${space ?? 'me'}/${n.id}`)).preview;
+    if (preview && current()) {
+      const aad = previewPath(path, nonce);
+      const text = space ? await openSpaceRecord<string>(space, preview, aad) : await cipher!.open<string>(preview, aad);
+      if (typeof text === 'string' && current()) {
+        if (!local) void e.cache?.rememberPreview(scope, n.id, nonce, preview).catch(() => {});
+        return previewText(text);
+      }
+    }
+  } catch {
+    // Offline or older server: a complete copy may already be available locally.
+  }
+  return previewText((await loadNote(n)).content);
+}
+
+const reading = new WeakMap<SealedRecord, Promise<unknown>>();
+
+async function noteBody(e: Engine, r: SealedRecord): Promise<unknown> {
+  if (!(r.sealed as { head?: unknown }).head) return r.sealed;
+  if (r.body) return r.body;
+  const pending = reading.get(r);
+  if (pending) return pending;
+  const read = (async () => {
+    const nonce = nonceOf(r.sealed);
+    const local = await e.cache?.body(r.scope, r.id).catch(() => null);
+    if (local && local.nonce === nonce) return local;
+    if (engine !== e) throw new Error('locked');
+    const owner = r.scope.startsWith('s:') ? r.scope.slice(2) : 'me';
+    const body = await api('GET', `/api/note-body/${owner}/${r.id}`);
+    if (engine !== e || body.nonce !== nonce) {
+      if (engine === e) void pull(e);
+      throw new Error('note changed');
+    }
+    await e.cache?.remember(r, body).catch(() => {});
+    return body;
+  })();
+  reading.set(r, read);
+  try { return await read; } finally { reading.delete(r); }
+}
+
+/** Resolve a specific version. A missing body must never become an empty edit. */
+export async function loadNote(n: NoteDoc): Promise<NoteDoc> {
+  if (!n._lazy) return n;
+  const e = engine;
+  if (!e || e.uid !== currentUid()) throw new Error('locked');
+  const space = located(n);
+  const scope = space ? `s:${space}` : `u:${e.uid}`;
+  const current = () => e.sealed.get(scope)?.get(`notes|${n.id}`);
+  const r = current();
+  if (!r || nonceOf(r.sealed) !== n._lazy) throw new Error('note changed');
+  const note = await openRecord(e, { ...r, sealed: await noteBody(e, r) });
+  if (engine !== e || !note || nonceOf(current()?.sealed) !== n._lazy) throw new Error('note changed');
+  return note as NoteDoc;
+}
+
+async function indexNote(e: Engine, r: SealedRecord, fromServer: boolean, heads: unknown[]) {
+  const sealed = r.sealed as Record<string, unknown>;
+  if (r.coll !== 'notes') return openRecord(e, r);
+  const nonce = String(sealed.nonce);
+  const space = r.scope.startsWith('s:') ? r.scope.slice(2) : null;
+  const path = space ? paths.space(space, 'notes', r.id) : paths.record(e.uid, 'notes', r.id);
+  if (sealed.head) {
+    const header = await openRecord(e, { ...r, sealed: sealed.head }, headPath(path, nonce));
+    if (header) return { ...header, _lazy: nonce };
+    if (space && !spaceAccess.has(space)) return null;
+  }
+  const body = await noteBody(e, r).catch(() => null);
+  if (!body) return null;
+  const n = await openRecord(e, { ...r, sealed: body }) as NoteDoc | null;
+  if (!n) return null;
+  const access = space ? spaceAccess.get(space) : null;
+  const key = space ? access?.ciphers.get(access.version) : cipher;
+  if (key && e.cache && engine === e) {
+    const { head, preview } = await sealHead(n, key, path, nonce);
+    if (head) {
+      const compact = { ...r, sealed: { nonce, head } };
+      if (fromServer) r.body = body;
+      else try { await e.cache.remember(compact, body); } catch { return n; }
+      r.sealed = compact.sealed;
+      heads.push({ scope: space ?? 'me', id: r.id, nonce, head, preview });
+    }
+  }
+  return normalizeNote({ ...noteHead(n), id: n.id, _space: space, _from: space, _lazy: nonce });
+}
+
+/** Bound the number of plaintext records alive together, including during the first upgrade. */
 async function applyRecords(e: Engine, records: SealedRecord[], fromServer: boolean, reopening = false) {
-  const opened = await Promise.all(records.map((r) => openRecord(e, r)));
+  const opened: (Doc | null)[] = [];
+  const heads: unknown[] = [];
+  for (let i = 0; i < records.length; i += 16) {
+    if (engine !== e) return;
+    opened.push(...await Promise.all(records.slice(i, i + 16).map((r) => indexNote(e, r, fromServer, heads))));
+  }
+  for (let i = 0; i < heads.length; i += 32) {
+    if (engine === e) void api('POST', '/api/note-heads', { heads: heads.slice(i, i + 32) }).catch(() => {});
+  }
   const changed = new Set<Collection>();
   records.forEach((r, i) => {
     const key = recKey(r.scope, r.coll, r.id);
@@ -634,13 +759,13 @@ async function applyRecords(e: Engine, records: SealedRecord[], fromServer: bool
 }
 
 /** The opened document, or null when deleted or not (yet) openable. */
-async function openRecord(e: Engine, r: SealedRecord): Promise<Doc | null> {
+async function openRecord(e: Engine, r: SealedRecord, path?: string): Promise<Doc | null> {
   const sealed = r.sealed as Record<string, unknown>;
   const space = r.scope.startsWith('s:') ? r.scope.slice(2) : null;
   let payload: { deleted?: boolean; document?: Record<string, unknown> };
   try {
-    if (space) payload = await openSpaceRecord(space, sealed, paths.space(space, r.coll, r.id));
-    else if (cipher) payload = await cipher.open(sealed, paths.record(e.uid, r.coll, r.id));
+    if (space) payload = await openSpaceRecord(space, sealed, path ?? paths.space(space, r.coll, r.id));
+    else if (cipher) payload = await cipher.open(sealed, path ?? paths.record(e.uid, r.coll, r.id));
     else return null;
   } catch {
     return null; // A record this key cannot open is skipped, like on the phone.
@@ -692,7 +817,7 @@ function pull(e: Engine): Promise<void> {
         const c = [...e.cursors].map(([s, n]) => `${s}:${n}`).join(',');
         const res = await api<{ scopes: Record<string, { seq: number; more: boolean; records: Omit<SealedRecord, 'scope'>[] }> }>(
           'GET',
-          `/api/sync?c=${encodeURIComponent(c)}`,
+          `/api/sync?c=heads,${encodeURIComponent(c)}`,
         );
         if (engine !== e) return;
         more = false;
@@ -706,11 +831,15 @@ function pull(e: Engine): Promise<void> {
           (Object.keys(DEFAULTS) as Collection[]).forEach((coll) => emit(e, coll));
         }
         for (const [scope, page] of Object.entries(res.scopes)) {
-          const records = page.records.map((r) => ({ scope, coll: r.coll, id: r.id, sealed: r.sealed }));
+          const records: SealedRecord[] = page.records.map((r) => ({ scope, coll: r.coll, id: r.id, sealed: r.sealed }));
           if (records.length) await applyRecords(e, records, true);
           if (page.seq !== (e.cursors.get(scope) ?? 0) || records.length) {
             e.cursors.set(scope, page.seq);
-            await e.cache?.apply(scope, records, page.seq).catch(() => {});
+            const accepted = records.filter((r) => !e.pending.has(recKey(scope, r.coll, r.id)));
+            await e.cache?.apply(scope, accepted, page.seq).catch(() => {
+              for (const r of records) if (r.body) r.sealed = r.body;
+            });
+            for (const r of records) delete r.body;
           }
           if (page.more) more = true;
         }
@@ -735,9 +864,11 @@ const scopeOf = (e: Engine, w: Write) => (w.scope === 'me' ? `u:${e.uid}` : `s:$
 
 const nonceOf = (sealed: unknown) => (sealed as { nonce?: string } | undefined)?.nonce;
 /** What goes to the server: `base` only as the nonce that names that copy. */
-const outgoing = ({ scope, coll, id, sealed, base, forget }: Write) => ({
-  scope, coll, id, sealed, ...(base ? { base: nonceOf(base) } : {}), ...(forget ? { forget } : {}),
+const outgoing = ({ scope, coll, id, sealed, base, forget, head, preview, text }: Write) => ({
+  scope, coll, id, sealed, ...(head ? { head, preview } : {}), ...(base ? { base: nonceOf(base) } : {}), ...(forget ? { forget } : {}), ...(text ? { text } : {}),
 });
+/** Collections whose records are merged when two people change one at the same time. */
+const merges = (coll: string) => coll === 'notes' || coll === 'docs';
 type Conflict = { index: number; sealed: Record<string, unknown> };
 
 /**
@@ -772,14 +903,14 @@ async function deliver(e: Engine, batch: Waiting[]): Promise<boolean> {
   // What is written on top of these from now on was made from them.
   for (const { write: w } of taken) {
     e.refused.delete(recKey(w.scope, w.coll, w.id));
-    if (w.coll === 'notes' && isOwn(e, w)) e.bases.set(keyOf(e, w), w.sealed);
+    if (merges(w.coll) && isOwn(e, w)) e.bases.set(keyOf(e, w), w.sealed);
   }
   await settle(e, taken);
   for (const [b, theirs] of clashed) if (engine === e) await reconcile(e, b, theirs);
   return true;
 }
 
-/** A note somebody else changed before this copy reached the server: both changes go into a new copy. */
+/** A note or file somebody else changed before this copy reached the server: both changes go into a new copy. */
 async function reconcile(e: Engine, b: Waiting, theirs: Record<string, unknown>) {
   const { write: w } = b;
   const key = keyOf(e, w);
@@ -798,8 +929,21 @@ async function reconcile(e: Engine, b: Waiting, theirs: Record<string, unknown>)
   if (writing) return settle(e, [b]);
   e.bases.set(key, theirs);
   // Deleted there, or not to be opened: this copy is written again as it is.
+  if (w.coll === 'docs' && mine && other && mine.attachment !== other.attachment
+      && mine.attachment !== base?.attachment && other.attachment !== base?.attachment) {
+    // Two new versions of a PDF or Office file cannot be merged: theirs stays, mine goes beside it.
+    const now = new Date().toISOString();
+    const path = String(mine.path).replace(/(\.[^./]*)?$/, (ext) => ` (${now.slice(0, 16).replace('T', ' ').replace(':', '.')})${ext}`);
+    await write('docs', newId(), { deleted: false, document: stored({ ...mine, path, created_at: now, updated_at: now }) }, space);
+    await settle(e, [b]);
+    // Theirs may have been passed over while this copy was waiting.
+    e.cursors.delete(scopeOf(e, w));
+    e.again = true;
+    return;
+  }
   const merged = mine && other ? mergeNote(base ?? other, mine, other) : mine;
-  if (merged) await write('notes', w.id, { deleted: false, document: stored({ ...merged, updated_at: new Date().toISOString() }) }, space);
+  if (merged && w.coll === 'docs') delete merged.attachments;
+  if (merged) await write(w.coll as Collection, w.id, { deleted: false, document: stored({ ...merged, updated_at: new Date().toISOString() }) }, space);
   await settle(e, [b]);
 }
 
@@ -861,7 +1005,7 @@ function flush(e: Engine): Promise<void> {
       const batch: typeof waiting = [];
       let bytes = 0;
       while (i < waiting.length && batch.length < 200) {
-        const size = JSON.stringify(waiting[i].write.sealed).length;
+        const size = JSON.stringify(outgoing(waiting[i].write)).length;
         if (batch.length && bytes + size > MAX_BATCH_BYTES) break;
         batch.push(waiting[i++]);
         bytes += size;
@@ -984,6 +1128,10 @@ async function write(
   let sealer: SyncCipher;
   let path: string;
   if (space) {
+    const role = spaceAccess.get(space)?.role;
+    if (role === 'view' || (role === 'comment' && (name !== 'comments' || payload.deleted))) {
+      throw new Error('Read-only file share');
+    }
     sealer = spaceSealer(space);
     path = paths.space(space, name, id);
   } else {
@@ -996,10 +1144,15 @@ async function write(
   if (engine !== e) throw new Error('locked');
   const scope = space ? `s:${space}` : `u:${uid}`;
   const key = recKey(scope, name, id);
-  // From here to the listeners nothing waits: whoever saves sees the new copy before anything else can come in.
-  if (name === 'notes' && !e.pending.has(key) && !e.bases.has(key)) {
-    const known = e.sealed.get(scope)?.get(`${name}|${id}`)?.sealed;
-    if (known) e.bases.set(key, known);
+  // Get the full merge base only when editing this record.
+  if (merges(name) && !e.pending.has(key) && !e.bases.has(key)) {
+    const known = e.sealed.get(scope)?.get(`${name}|${id}`);
+    if (known) {
+      const body = await noteBody(e, known);
+      const current = e.sealed.get(scope)?.get(`${name}|${id}`);
+      if (engine !== e || nonceOf(current?.sealed) !== nonceOf(known.sealed)) throw new Error('note changed');
+      if (!e.bases.has(key)) e.bases.set(key, body);
+    }
   }
   const base = payload.deleted && !forget ? null : e.bases.get(key);
   e.pending.set(key, (e.pending.get(key) ?? 0) + 1);
@@ -1015,17 +1168,21 @@ async function write(
     try {
       const sealed = await sealer.seal(JSON.parse(text), path);
       if (engine !== e) throw new Error('locked');
-      const record: SealedRecord = { scope, coll: name, id, sealed };
+      const { head, preview } = name === 'notes' && payload.document
+        ? await sealHead(normalizeDoc(name, { ...JSON.parse(text).document, id }) as NoteDoc, sealer, path, sealed.nonce) : {};
+      if (engine !== e) throw new Error('locked');
+      const record: SealedRecord = { scope, coll: name, id, sealed: head && e.cache ? { nonce: sealed.nonce, head } : sealed };
       let records = e.sealed.get(scope);
       if (!records) e.sealed.set(scope, (records = new Map()));
       records.set(`${name}|${id}`, record);
       const w: Write = {
-        scope: space ?? 'me', coll: name, id, sealed, by: e.tab,
+        scope: space ?? 'me', coll: name, id, sealed, head, preview, by: e.tab,
         ...(movedTo === undefined ? {} : { after: movedTo ?? 'me' }), ...(base === undefined ? {} : { base }), ...(forget ? { forget } : {}),
+        ...(name === 'docs' && payload.document && !payload.document.attachment ? { text: true } : {}),
       };
       if (e.cache) {
         await e.cache.queue([w]);
-        void e.cache.put([record]).catch(() => {});
+        await e.cache.put([{ ...record, body: head ? sealed : undefined }]).catch(() => { record.sealed = sealed; });
       } else memoryOutbox(e).push(w);
     } finally {
       const left = (e.sealing.get(key) ?? 1) - 1;
@@ -1052,6 +1209,10 @@ const origin = (record: Doc) => (record._from === undefined ? undefined : typeof
  */
 export async function save<T extends Doc>(name: Collection, record: T): Promise<void> {
   const now = new Date().toISOString();
+  if (name === 'notes' && record._lazy) {
+    const full = await loadNote(record as Doc as NoteDoc);
+    record = { ...full, ...record, content: full.content, _lazy: undefined };
+  }
   const document = stored({ ...record, created_at: record.created_at || now, updated_at: now });
   const to = target(record);
   const from = origin(record);
@@ -1083,7 +1244,8 @@ function currentRecord(name: Collection, id: string): Doc | null {
  * entries themselves and quick captures), so it can be restored for TRASH_DAYS days.
  */
 export async function remove(name: Collection, id: string, record: Doc | null = null): Promise<void> {
-  const found = record ?? currentRecord(name, id);
+  let found = record ?? currentRecord(name, id);
+  if (name === 'notes' && found?._lazy) found = await loadNote(found as NoteDoc);
   const from = located(found);
   if (found && !NOT_TRASHED.has(name)) await keepInTrash(name, found, from);
   await write(name, id, { deleted: true }, from);
@@ -1092,10 +1254,10 @@ export async function remove(name: Collection, id: string, record: Doc | null = 
 /** Removes a record without keeping a copy in the trash. A note's earlier versions go with it. */
 export async function removeForever(name: Collection, id: string, record: Doc | null = null) {
   const from = located(record ?? currentRecord(name, id));
-  await write(name, id, { deleted: true }, from, { forget: name === 'notes' });
+  await write(name, id, { deleted: true }, from, { forget: name === 'notes' || name === 'docs' });
   const entry = record as TrashDoc | null;
   if (name !== 'trash' || !entry) return;
-  if (entry.coll === 'notes') await forgetVersions(entry.record_id, entry.space);
+  if (entry.coll === 'notes' || entry.coll === 'docs') await forgetVersions(entry.coll, entry.record_id, entry.space);
   // Comments wait with a deleted record in case it is put back; now it cannot be.
   if (!currentRecord(entry.coll, entry.record_id)) {
     await Promise.all(commentsAbout(entry.coll, entry.record_id).map((c) => write('comments', c.id, { deleted: true }, located(c))));
@@ -1103,32 +1265,36 @@ export async function removeForever(name: Collection, id: string, record: Doc | 
 }
 
 /** Has the server drop the versions of a note that is deleted there; one that was put back keeps them. */
-async function forgetVersions(id: string, space: string | null) {
+async function forgetVersions(coll: 'notes' | 'docs', id: string, space: string | null) {
   const e = engine;
-  const known = e?.sealed.get(space ? `s:${space}` : `u:${e.uid}`)?.get(`notes|${id}`)?.sealed as Record<string, unknown> | undefined;
+  const known = e?.sealed.get(space ? `s:${space}` : `u:${e.uid}`)?.get(`${coll}|${id}`)?.sealed as Record<string, unknown> | undefined;
   if (!e || !cipher || !known) return;
   const opening = space
-    ? openSpaceRecord<{ deleted?: boolean }>(space, known, paths.space(space, 'notes', id))
-    : cipher.open<{ deleted?: boolean }>(known, paths.record(e.uid, 'notes', id));
+    ? openSpaceRecord<{ deleted?: boolean }>(space, known, paths.space(space, coll, id))
+    : cipher.open<{ deleted?: boolean }>(known, paths.record(e.uid, coll, id));
   const payload = await opening.catch(() => null);
-  if (payload?.deleted) await write('notes', id, { deleted: true }, space, { forget: true });
+  if (payload?.deleted) await write(coll, id, { deleted: true }, space, { forget: true });
 }
 
 // Earlier versions of a note, kept by the server (sealed, like the note)
 
-export type NoteVersion = { ver: number; space: string | null; by: string; at: string; note: NoteDoc };
+type Version<T> = { ver: number; space: string | null; by: string; at: string; note: T };
+export type NoteVersion = Version<NoteDoc>;
 
 /** A page of a note's versions in one place, newest first; `before` is the last one of the page before. */
-export async function noteVersions(id: string, space: string | null, before?: number) {
+export const noteVersions = (id: string, space: string | null, before?: number) =>
+  recordVersions<NoteDoc>('notes', id, space, before);
+
+export async function recordVersions<T extends Doc>(coll: 'notes' | 'docs', id: string, space: string | null, before?: number) {
   const uid = currentUid();
   if (!cipher || !uid) throw new Error('locked');
   const res = await api<{ versions: { ver: number; uid: string; at: number; sealed: Record<string, unknown> }[]; more: boolean }>(
-    'GET', `/api/history/${space ?? 'me'}/${id}${before === undefined ? '' : `?c=${before}`}`);
+    'GET', `/api/history/${coll === 'docs' ? 'docs/' : ''}${space ?? 'me'}/${id}${before === undefined ? '' : `?c=${before}`}`);
   const e = engine;
   if (!e || e.uid !== uid) throw new Error('locked');
-  const opened = await Promise.all(res.versions.map(async (v): Promise<NoteVersion | null> => {
-    const note = await openRecord(e, { scope: space ? `s:${space}` : `u:${uid}`, coll: 'notes', id, sealed: v.sealed });
-    return note && { ver: v.ver, space, by: v.uid, at: note.updated_at, note: note as NoteDoc };
+  const opened = await Promise.all(res.versions.map(async (v): Promise<Version<T> | null> => {
+    const note = await openRecord(e, { scope: space ? `s:${space}` : `u:${uid}`, coll, id, sealed: v.sealed });
+    return note && { ver: v.ver, space, by: v.uid, at: note.updated_at, note: note as T };
   }));
   // Deletions, and versions from before this account had the space's key, are left out.
   return { versions: opened.filter((v) => v !== null), last: res.versions.at(-1)?.ver, more: res.more };
@@ -1194,6 +1360,7 @@ const DEFAULTS: Record<Collection, Record<string, unknown>> = {
   comments: {},
   snoozes: {},
   products: {},
+  layouts: {},
 };
 
 /** Every collection there is. */

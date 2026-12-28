@@ -13,8 +13,9 @@ import { commentChip, mountComments } from './comments';
 import { openNoteHistory } from './note-history';
 import { attachmentIds, mergeNote, sameNote } from './note-merge';
 import { byPosition, enableReorder, positionsFor } from './reorder';
+import { trimAttachmentCache } from './attachments';
 import { hydrate, markdownHtml, plainText, toggleTask } from './preview';
-import { currentUid, draft, openSpaces, remove, removeForever, save, setViewingSpace, snapshot, spaceName, spacesFor, watch, type NoteDoc } from './sync';
+import { currentUid, loadNote, loadPreview, draft, openSpaces, remove, removeForever, save, setViewingSpace, snapshot, spaceName, spacesFor, watch, type NoteDoc } from './sync';
 import { nextOccasion } from './occasions';
 import { onSpaces } from './spaces';
 import { folderIcon, folderName, folderOf, foldersIn, isBuiltIn, pickFolder, storedFolder } from './folders';
@@ -46,18 +47,26 @@ export const autoTitle = (text: string) => {
   return t.charAt(0).toLocaleUpperCase('tr') + t.slice(1) + (words.length > 6 ? '…' : '');
 };
 
-export const noteTitle = (n: NoteDoc) => n.title.trim() || autoTitle(n.content) || t("notes.basliksiz");
+export const noteTitle = (n: NoteDoc) => n.title.trim() || autoTitle(n.content || String(n._firstLine ?? '')) || t("notes.basliksiz");
+
+const previewHeight = (n: NoteDoc) => Math.min(12, Number(n._lines) || 1) * 1.5;
 
 export function noteCard(n: NoteDoc): string {
-  const late = n.kind === 'todo' && !n.is_done && n.due_at && overdue(n.due_at, isAllDay(n));
+  const height = n.content || n._hasBody ? previewHeight(n) : 0;
   return `<article class="card note ${n.is_done ? 'done' : ''} ${n.is_pinned ? 'pinned' : ''} ${colorClass(n.color)}" data-id="${n.id}" tabindex="0"
-      aria-label="${esc(noteTitle(n))}">
-    <h3>${n.kind === 'todo' ? `<input type="checkbox" class="todo-box" data-done ${n.is_done ? 'checked' : ''} title="${esc(t("notes.tamamlandi"))}">` : ''}
+      aria-label="${esc(noteTitle(n))}" style="min-height:calc(116px + ${height * 0.93}rem)">
+    <h3 class="stub"><span class="title">${esc(noteTitle(n))}</span></h3>
+  </article>`;
+}
+
+function cardDetails(n: NoteDoc) {
+  const late = n.kind === 'todo' && !n.is_done && n.due_at && overdue(n.due_at, isAllDay(n));
+  return `<h3>${n.kind === 'todo' ? `<input type="checkbox" class="todo-box" data-done ${n.is_done ? 'checked' : ''} title="${esc(t("notes.tamamlandi"))}">` : ''}
       <span class="title">${esc(noteTitle(n))}</span>
       <button type="button" class="pin-toggle" data-pin aria-pressed="${n.is_pinned}"
         title="${esc(n.is_pinned ? t("notes.sabitlemeyi_kaldir") : t("notes.sabitle"))}" aria-label="${esc(n.is_pinned ? t("notes.sabitlemeyi_kaldir") : t("notes.sabitle"))}">${icons.pin}</button>
       ${recordMenuButton()}</h3>
-    ${n.content ? `<div class="md">${markdownHtml(n.content)}</div>` : ''}
+    ${n.content || n._hasBody ? `<div class="md" data-preview style="height:${previewHeight(n)}em"></div>` : ''}
     <div class="meta">
       ${n.due_at ? `<span class="due ${late ? 'late' : ''}">${icons.bell}${fmtDate(n.due_at)}</span>` : ''}${n.kind === 'todo' ? repeatChip(n.repeat) : ''}
       ${n.has_audio ? `<span title="${esc(t("notes.telefondaki_ses_kaydi"))}">${icons.mic}</span>` : ''}
@@ -65,8 +74,7 @@ export function noteCard(n: NoteDoc): string {
       ${folderOf(n) ? `<span class="folder-chip">${folderIcon(folderOf(n))}${esc(folderName(folderOf(n)))}</span>` : ''}
       ${spaceBadge(n)}${commentChip(n.id)}
       <span style="margin-left:auto">${fmtDate(n.updated_at)}</span>
-    </div>
-  </article>`;
+    </div>`;
 }
 
 const copyName = (title: string) => (title ? t("notes.kopya_baslik", { p0: title }) : '');
@@ -82,7 +90,7 @@ function noteActions(n: NoteDoc, select: (id: string) => void): MenuAction[] {
       run: () => background(save('notes', { ...n, is_pinned: !n.is_pinned })),
     },
   ];
-  actions.push({ label: t('notes.share'), icon: icons.external, run: () => shareText(n) });
+  actions.push({ label: t('notes.share'), icon: icons.external, run: () => background(loadNote(n).then(shareText)) });
   actions.push({ label: t('folders.klasore_tasi'), icon: icons.moveTo, hint: 'M', run: () => void moveToFolder([n]) });
   actions.push({ label: t('bulk.sec'), icon: icons.select, hint: 'S', run: () => select(n.id) });
   actions.push({
@@ -109,25 +117,25 @@ function noteActions(n: NoteDoc, select: (id: string) => void): MenuAction[] {
       label: t("notes.cogalt"),
       icon: icons.copy,
       hint: 'D',
-      run: () => {
+      run: () => background(loadNote(n).then((n) => {
         const copy = draft<NoteDoc>('notes', { ...n, id: undefined, created_at: '', updated_at: '', title: copyName(n.title), is_pinned: false } as Partial<NoteDoc>);
         background(save('notes', copy));
         toast(t("notes.kopya_olusturuldu"));
-      },
+      })),
     },
     {
       label: t("notes.metni_kopyala"),
       icon: icons.clipboard,
       hint: 'C',
-      run: () => {
+      run: () => background(loadNote(n).then((n) => {
         const text = [n.title.trim(), plainText(n.content)].filter(Boolean).join('\n\n');
         navigator.clipboard.writeText(text).then(() => toast(t("notes.panoya_kopyalandi")), () => toast(t("notes.kopyalanamadi")));
-      },
+      })),
     },
     {
       label: t('templates.sablon_olarak_kaydet'),
       icon: icons.layout,
-      run: () => void import('./templates').then((m) => m.saveAsTemplate(n)),
+      run: () => background(loadNote(n).then(async (full) => (await import('./templates')).saveAsTemplate(full))),
     },
     deleteAction('notes', n),
   );
@@ -187,7 +195,7 @@ function bindNoteCards(root: HTMLElement, find: (id: string) => NoteDoc | undefi
     }
     if (target.matches('[data-task]')) {
       const box = target as HTMLInputElement;
-      background(save('notes', { ...n, content: toggleTask(n.content, Number(box.dataset.task), box.checked) }));
+      background(loadNote(n).then((full) => save('notes', { ...full, content: toggleTask(full.content, Number(box.dataset.task), box.checked) })));
       return;
     }
     if (target.closest('a, audio')) return;
@@ -195,7 +203,10 @@ function bindNoteCards(root: HTMLElement, find: (id: string) => NoteDoc | undefi
   });
 }
 
+const previews = new WeakMap<HTMLElement, IntersectionObserver>();
+
 export function renderNoteGrid(list: HTMLElement, items: NoteDoc[], empty: string, icon = icons.note) {
+  previews.get(list)?.disconnect();
   if (!items.length) {
     list.innerHTML = emptyState(icon, empty);
     return;
@@ -208,7 +219,54 @@ export function renderNoteGrid(list: HTMLElement, items: NoteDoc[], empty: strin
       ? `<div class="section-title">${t("notes.sabitlenenler")}</div>${grid('pinned', pinned)}
          <div class="section-title">${t("notes.digerleri")}</div>${grid('rest', rest)}`
       : grid(pinned.length ? 'pinned' : 'rest', items);
-  hydrate(list);
+  const byId = new Map(items.map((n) => [n.id, n]));
+  const visible = new Set<HTMLElement>();
+  const queue = new Set<HTMLElement>();
+  let active = 0;
+  const drain = () => {
+    while (active < 4 && queue.size) {
+      const card = queue.values().next().value!;
+      queue.delete(card);
+      const n = byId.get(card.dataset.id!);
+      if (!n || !card.isConnected) continue;
+      active++;
+      void loadPreview(n).then((text) => {
+        if (!visible.has(card) || !card.isConnected) return;
+        const preview = card.querySelector<HTMLElement>('[data-preview]')!;
+        preview.style.height = '';
+        preview.innerHTML = markdownHtml(text);
+        hydrate(preview);
+      }).catch(() => {
+        // The title still opens the editor, which retries and reports a failure.
+      }).finally(() => { active--; drain(); });
+    }
+  };
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const card = entry.target as HTMLElement;
+      const n = byId.get(card.dataset.id!);
+      if (!n || !card.isConnected) continue;
+      if (entry.isIntersecting) {
+        visible.add(card);
+        if (card.firstElementChild?.classList.contains('stub')) {
+          card.innerHTML = cardDetails(n);
+          card.style.minHeight = '';
+        }
+        const preview = card.querySelector<HTMLElement>('[data-preview]');
+        if (preview && !preview.childNodes.length) queue.add(card);
+      } else if (visible.delete(card)) {
+        queue.delete(card);
+        if (card.contains(document.activeElement) || Array.from(card.querySelectorAll('audio')).some((a) => !a.paused)) continue;
+        // Preserve the measured height so releasing a card doesn't move the next column.
+        card.style.minHeight = entry.boundingClientRect.height + 'px';
+        card.innerHTML = `<h3 class="stub"><span class="title">${esc(noteTitle(n))}</span></h3>`;
+        trimAttachmentCache();
+      }
+    }
+    drain();
+  });
+  previews.set(list, observer);
+  list.querySelectorAll('.card.note').forEach((card) => observer.observe(card));
 }
 
 /** Saves a new hand-made order of one group; moving across groups pins or unpins. */
@@ -244,7 +302,8 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
         <button type="button" class="on" data-filter="open" aria-pressed="true">${esc(t('tasks.acik'))}</button>
         <button type="button" data-filter="done" aria-pressed="false">${esc(t('notes.tamamlanan'))}</button>
       </div>` : ''}
-      <span class="status" data-note-count></span><span class="spacer"></span>
+      <span class="status" data-note-count></span>
+      <button type="button" class="btn small" data-search-body hidden>${esc(t('notes.search_body'))}</button><span class="spacer"></span>
       ${tasks ? '' : `<button type="button" class="btn small" data-from-template title="${esc(t('templates.sablondan_not'))}">${icons.layout}<span class="hide-narrow">${t('templates.sablondan')}</span></button>`}
       <button type="button" class="btn small" data-select-mode title="${esc(t('bulk.sec'))}">${icons.select}<span class="hide-narrow">${t('bulk.sec')}</span></button>
     </div>
@@ -353,21 +412,53 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
 
   const inScope = (n: NoteDoc) => scope === 'all' || !openSpaces().some((sp) => sp.modules.notes) || (n._space ?? null) === (scope === 'personal' ? null : scope);
 
+  const searchBody = host.querySelector<HTMLButtonElement>('[data-search-body]')!;
+  let generation = 0;
+  let searched = '';
+  const matches = new Set<NoteDoc>();
   const render = () => {
+    const turn = ++generation;
     const q = getQuery().trim().toLocaleLowerCase(locale());
     const visible = notes.filter((n) => inScope(n) && matchesFilter(n));
+    if (searched !== q) {
+      searched = q;
+      matches.clear();
+    }
     drawFolders(visible, !!q);
     const items = visible
       .filter((n) => {
         if (!q) return folderOf(n) === currentFolder;
-        return [n.title, plainText(n.content), n.tags.join(' '), String(n.transcript ?? '')]
+        return matches.has(n) || [n.title, plainText(n.content || String(n._firstLine ?? '')), n.tags.join(' '), String(n.transcript ?? '')]
           .join('\n')
           .toLocaleLowerCase(locale())
           .includes(q);
       })
-      .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned) || byPosition(a, b));
+      .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned) || byPosition(a, b) || a.id.localeCompare(b.id));
     field(host, '[data-note-count]').textContent = t('notes.kayit', { p0: q || currentFolder ? items.length : visible.length });
     shown = items;
+    searchBody.hidden = !q || !visible.some((n) => n._lazy);
+    searchBody.disabled = false;
+    searchBody.textContent = t('notes.search_body');
+    searchBody.onclick = async () => {
+      searchBody.disabled = true;
+      const found = new Set(items);
+      const pending = visible.filter((n) => n._lazy && !found.has(n));
+      let failed = false;
+      for (let i = 0; i < pending.length; i += 4) {
+        searchBody.textContent = t('document-text.metin_okunuyor', { p0: Math.round(i * 100 / pending.length) });
+        await Promise.all(pending.slice(i, i + 4).map(async (header) => {
+          try {
+            const full = await loadNote(header);
+            if (generation === turn && [plainText(full.content), String(full.transcript ?? '')]
+              .some((s) => s.toLocaleLowerCase(locale()).includes(q))) matches.add(header);
+          } catch { failed = true; }
+        }));
+        if (generation !== turn) return;
+      }
+      render();
+      searchBody.hidden = !failed;
+      if (failed) toast(t('notes.not_duzenleyicisi_acilamadi_sayfayi_yenileyip_tekrar'));
+    };
     const hasFolders = !q && !currentFolder && visible.length > items.length;
     const empty = q ? t(tasks ? 'palette.sonuc_yok' : 'notes.eslesen_not_yok')
       : currentFolder ? t('folders.klasor_bos')
@@ -486,7 +577,7 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     toast(t('bulk.alana_tasindi', { p0: list_.length, p1: to ? spaceName(to) : t('sharing.yalnizca_ben') }));
     endSelect();
   });
-  bar.addEventListener('click', (e) => {
+  bar.addEventListener('click', async (e) => {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-bulk]')?.dataset.bulk;
     if (!act || !selected) return;
     const list_ = picked();
@@ -509,12 +600,16 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     if (act === 'folder') return void moveToFolder(list_).then((moved) => moved && endSelect());
     if (act === 'delete') {
       if (!confirm(t('bulk.silinsin_mi', { p0: list_.length }))) return;
-      list_.forEach((n) => background(remove('notes', n.id, n), t('expenses.silinemedi')));
+      const originals: NoteDoc[] = [];
+      try {
+        for (const n of list_) originals.push(await loadNote(n));
+      } catch { return toast(t('expenses.silinemedi')); }
+      originals.forEach((n) => background(remove('notes', n.id, n), t('expenses.silinemedi')));
       endSelect();
       haptic();
       toast(t('bulk.silindi', { p0: list_.length }), {
         label: t('bulk.geri_al'),
-        run: () => list_.forEach((n) => background(save('notes', { ...n }))),
+        run: () => originals.forEach((n) => background(save('notes', { ...n }))),
       });
     }
   });
@@ -562,6 +657,9 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     searchPlaceholder: t(tasks ? 'tasks.search' : 'home.notlarda_ara'),
     refresh: render,
     stop: () => {
+      generation++;
+      previews.get(list)?.disconnect();
+      trimAttachmentCache();
       stopNotes();
       stopComments();
       drawLater.delete(redraw);
@@ -607,6 +705,12 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
   if (!uid || currentUid() !== uid) return;
   // The card may be older than what has arrived since.
   if (existing) existing = snapshot<NoteDoc>('notes').find((n) => n.id === existing!.id) ?? existing;
+  const initialHeader = existing;
+  if (existing?._lazy) {
+    try { existing = await loadNote(existing); }
+    catch { return toast(t("notes.not_duzenleyicisi_acilamadi_sayfayi_yenileyip_tekrar")); }
+    if (currentUid() !== uid) return;
+  }
   const fresh = existing ? null : preset;
   /** The record as this device has it; what is typed is compared with, and saved on top of, this. */
   let base: NoteDoc = existing ?? draft<NoteDoc>('notes');
@@ -814,8 +918,18 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
     on: 'notes', id: base.id, button: $<HTMLButtonElement>('#commentsBtn'),
     space: () => (created ? (typeof base._space === 'string' ? base._space : null) : undefined),
   });
-  const stopWatch = watch<NoteDoc>('notes', (docs) => {
-    const record = docs.find((n) => n.id === base.id);
+  let revision = 0;
+  let lastHeader = initialHeader ?? undefined;
+  const stopWatch = watch<NoteDoc>('notes', async (docs) => {
+    let record = docs.find((n) => n.id === base.id);
+    if (record && record === lastHeader) return;
+    lastHeader = record;
+    const turn = ++revision;
+    if (record?._lazy) {
+      try { record = await loadNote(record); }
+      catch { if (!discarded && revision === turn) say(t('files.kaydedilemedi'), true); return; }
+      if (discarded || revision !== turn) return;
+    }
     if (!record) {
       if (created && !discarded && !gone) {
         gone = true;

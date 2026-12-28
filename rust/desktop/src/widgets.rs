@@ -1,5 +1,5 @@
 // Home screen widgets in small windows of their own on the desktop, behind the other programs.
-use crate::{Result, err, settings, window};
+use crate::{Result, arrangement, err, grid::Rect, settings, window};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, menu::CheckMenuItem};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
@@ -11,7 +11,6 @@ pub struct Item(pub CheckMenuItem<tauri::Wry>);
 pub fn is_widget(label: &str) -> bool {
     label.starts_with(PREFIX)
 }
-#[cfg(windows)]
 pub fn id(label: &str) -> Option<&str> {
     label.strip_prefix(PREFIX)
 }
@@ -19,7 +18,7 @@ fn label(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
 /// The page names its widgets; anything else is not one.
-fn valid(id: &str) -> bool {
+pub fn valid(id: &str) -> bool {
     (1..=24).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase())
 }
 /// The size asked for, within what makes sense for a widget.
@@ -64,7 +63,7 @@ pub fn set(app: &AppHandle, arg: &Value) -> Result<Value> {
         }
     });
     if open {
-        show(app, id).map_err(err)?;
+        show(app, &[id.into()]).map_err(err)?;
     } else if let Some(w) = app.get_webview_window(&label(id)) {
         remember(app);
         w.destroy().map_err(err)?;
@@ -100,7 +99,7 @@ pub fn pin(w: &WebviewWindow, on: bool) -> tauri::Result<()> {
     Ok(())
 }
 
-fn tell(app: &AppHandle) -> Vec<String> {
+pub fn tell(app: &AppHandle) -> Vec<String> {
     let now = list(app);
     if let Some(item) = app.try_state::<Item>() {
         let _ = item.0.set_checked(!now.is_empty());
@@ -131,29 +130,63 @@ pub fn toggle(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn open_all(app: &AppHandle) {
-    for id in list(app) {
-        if let Err(e) = show(app, &id) {
-            eprintln!("widget {id}: {e}");
-        }
+    if let Err(e) = show(app, &list(app)) {
+        eprintln!("widgets: {e}");
     }
 }
 
+/// The open ones, the last added at the end.
 pub fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    app.webview_windows()
+    let order = app.state::<settings::Store>().get().widgets;
+    let mut open: Vec<_> = app
+        .webview_windows()
         .into_iter()
         .filter_map(|(l, w)| is_widget(&l).then_some(w))
-        .collect()
+        .collect();
+    open.sort_by_key(|w| {
+        id(w.label())
+            .and_then(|id| order.iter().position(|x| x == id))
+            .unwrap_or(order.len())
+    });
+    open
+}
+
+pub fn on_grid(app: &AppHandle) -> bool {
+    app.state::<settings::Store>().get().widgets_grid
+}
+
+/// Whether the widgets keep to the grid, after switching that on or off if asked to.
+pub fn grid(app: &AppHandle, on: Option<bool>) -> tauri::Result<bool> {
+    if let Some(on) = on {
+        app.state::<settings::Store>().set(|s| s.widgets_grid = on);
+        if on {
+            arrangement::align(app)?;
+            #[cfg(windows)]
+            for w in windows(app) {
+                crate::spots::record(app, &w);
+            }
+            remember(app);
+        }
+    }
+    Ok(on_grid(app))
 }
 
 /// Where they stand is written down whenever one is let go: the computer may be turned off without a goodbye.
 pub fn remember(app: &AppHandle) {
-    let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+    // On the main thread: from another one, saving waits for it to say where the windows are while it may
+    // be waiting for the saving to end, to note that a window has moved.
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ =
+            a.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+    });
 }
 
-fn show(app: &AppHandle, id: &str) -> tauri::Result<()> {
+/// A widget's window, and whether it is new: then it is not shown yet.
+pub fn build(app: &AppHandle, id: &str) -> tauri::Result<(WebviewWindow, bool)> {
     let label = label(id);
-    if app.get_webview_window(&label).is_some() {
-        return Ok(());
+    if let Some(w) = app.get_webview_window(&label) {
+        return Ok((w, false));
     }
     let store = app.state::<settings::Store>();
     let w = window(app, &label)?;
@@ -162,17 +195,36 @@ fn show(app: &AppHandle, id: &str) -> tauri::Result<()> {
         store.set(|s| s.widgets_placed.push(id.into()));
     }
     #[cfg(windows)]
-    {
-        crate::spots::watch(&w)?;
-        crate::spots::settle(app)?;
-    }
+    crate::spots::watch(&w)?;
+    Ok((w, true))
+}
+
+pub fn reveal(w: &WebviewWindow) -> tauri::Result<()> {
     w.show()?;
     // Showing a window brings it to the front, whatever it was told before.
     w.set_always_on_bottom(false)?;
     w.set_always_on_bottom(true)
 }
 
-pub type Rect = (i32, i32, i32, i32);
+/// Opens widgets, and shows them once all of them are in their places.
+fn show(app: &AppHandle, ids: &[String]) -> tauri::Result<()> {
+    let mut opened = vec![];
+    for id in ids {
+        match build(app, id) {
+            Ok((w, true)) => opened.push(w),
+            Ok(_) => {}
+            Err(e) => eprintln!("widget {id}: {e}"),
+        }
+    }
+    #[cfg(windows)]
+    crate::spots::settle(app)?;
+    #[cfg(not(windows))]
+    if on_grid(app) {
+        arrangement::align(app)?;
+    }
+    opened.iter().try_for_each(reveal)
+}
+
 /// The first free spot of `size` in `area`: down the right edge, then the next column to the left.
 fn free_spot(area: Rect, size: (i32, i32), taken: &[Rect], gap: i32) -> (i32, i32) {
     let (ax, ay, aw, ah) = area;
@@ -208,10 +260,7 @@ pub fn taken(app: &AppHandle, w: &WebviewWindow) -> Vec<Rect> {
     windows(app)
         .iter()
         .filter(|x| x.label() != w.label())
-        .filter_map(|x| {
-            let (p, s) = (x.outer_position().ok()?, x.outer_size().ok()?);
-            Some((p.x, p.y, s.width as i32, s.height as i32))
-        })
+        .filter_map(|x| arrangement::rect(x).ok())
         .collect()
 }
 
@@ -219,13 +268,17 @@ pub fn place(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
     let Some(m) = app.primary_monitor()? else {
         return Ok(());
     };
-    let (at, area, own) = (m.work_area().position, m.work_area().size, w.outer_size()?);
-    let (x, y) = free_spot(
-        (at.x, at.y, area.width as i32, area.height as i32),
-        (own.width as i32, own.height as i32),
-        &taken(app, w),
-        (12. * m.scale_factor()) as i32,
-    );
+    let m = arrangement::Monitor::new(&m);
+    let own = w.outer_size()?;
+    let own = (own.width as i32, own.height as i32);
+    let mut taken = taken(app, w);
+    if on_grid(app) {
+        taken.retain(|r| m.holds(*r));
+        let grid = m.grid();
+        let taken = grid.tidy(&taken);
+        return arrangement::put(w, grid.pixels(grid.free(own, &taken)));
+    }
+    let (x, y) = free_spot(m.area, own, &taken, (12. * m.scale) as i32);
     w.set_position(PhysicalPosition::new(x, y))
 }
 

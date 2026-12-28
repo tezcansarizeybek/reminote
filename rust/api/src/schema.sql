@@ -8,6 +8,18 @@ PRAGMA journal_mode = WAL;
       PRIMARY KEY (scope, coll, id)
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS records_seq ON records (scope, seq);
+    CREATE TABLE IF NOT EXISTS note_heads (
+      scope TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL,
+      nonce TEXT NOT NULL, head TEXT NOT NULL, PRIMARY KEY(scope,id)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS note_previews (
+      scope TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL,
+      preview TEXT NOT NULL, PRIMARY KEY(scope,id)
+    ) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS forget_note_preview AFTER DELETE ON note_heads
+    BEGIN DELETE FROM note_previews WHERE scope=OLD.scope AND id=OLD.id; END;
+    CREATE TRIGGER IF NOT EXISTS forget_note_head AFTER DELETE ON records WHEN OLD.coll='notes'
+    BEGIN DELETE FROM note_heads WHERE scope=OLD.scope AND id=OLD.id; END;
     CREATE TABLE IF NOT EXISTS docs (
       scope TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL,
       PRIMARY KEY (scope, name)
@@ -38,6 +50,11 @@ PRAGMA journal_mode = WAL;
       PRIMARY KEY (scope, id, ver)
     ) WITHOUT ROWID;
     -- `uid` is the owner: an account, or "s:<space>" for what a shared space holds.
+    CREATE TABLE IF NOT EXISTS attachment_credit (
+      scope TEXT PRIMARY KEY, seq INTEGER NOT NULL, bytes INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS clear_attachment_credit AFTER DELETE ON records
+      BEGIN DELETE FROM attachment_credit WHERE scope=OLD.scope; END;
     CREATE TABLE IF NOT EXISTS attachments (
       uid TEXT NOT NULL, id TEXT NOT NULL, part TEXT NOT NULL, size INTEGER NOT NULL,
       PRIMARY KEY (uid, id, part)

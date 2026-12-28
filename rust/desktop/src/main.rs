@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod arrangement;
 #[cfg(windows)]
 mod drop_target;
 mod files;
 mod google;
+mod grid;
 mod island;
 mod media;
 mod print;
@@ -43,6 +45,11 @@ fn local(url: &tauri::Url) -> bool {
         (url.scheme(), url.host_str()),
         ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
     ) && url.port().is_none()
+}
+/// The Office editor's frame comes from the site; some web views ask about frames as well.
+fn office(url: &tauri::Url) -> bool {
+    SITE.and_then(|site| tauri::Url::parse(site).ok())
+        .is_some_and(|site| site.origin() == url.origin() && url.path().starts_with("/office/"))
 }
 fn external(app: &AppHandle, url: &str) -> Result<()> {
     let url = tauri::Url::parse(url).map_err(err)?;
@@ -203,7 +210,7 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
             true
         })
         .on_navigation(move |url| {
-            if local(url) {
+            if local(url) || office(url) {
                 true
             } else {
                 let _ = external(&a, url.as_str());
@@ -279,6 +286,13 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         "hide" => window.hide().map_err(err)?,
         "widgets" => return Ok(json!(widgets::list(app))),
         "widget" => return widgets::set(app, &arg),
+        "arrangement" => return Ok(arrangement::read(app)),
+        "arrange" => return arrangement::apply(app, &arg),
+        "grid" => {
+            return widgets::grid(app, arg.as_bool())
+                .map(Value::Bool)
+                .map_err(err);
+        }
         "pin" if widgets::is_widget(window.label()) => {
             widgets::pin(&window, arg == true).map_err(err)?
         }
@@ -622,6 +636,10 @@ fn main() {
                 let _ = win.hide();
             }
             WindowEvent::Focused(false) if widgets::is_widget(win.label()) => {
+                // Windows tells when a widget is let go; elsewhere this is the first news of it.
+                if !cfg!(windows) && widgets::on_grid(win.app_handle()) {
+                    let _ = arrangement::align(win.app_handle());
+                }
                 widgets::remember(win.app_handle());
             }
             _ => {}
