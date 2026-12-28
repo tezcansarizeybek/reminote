@@ -123,6 +123,12 @@ impl Api {
         fs::create_dir_all(&att)?;
         let db = Connection::open(data.join("reminote.db"))?;
         db.execute_batch(include_str!("schema.sql"))?;
+        if !db.has_row(
+            "SELECT 1 FROM pragma_table_info('attachments') WHERE name='payload'",
+            [],
+        )? {
+            db.execute_batch("ALTER TABLE attachments ADD COLUMN payload INTEGER")?;
+        }
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(60))
             .redirect(reqwest::redirect::Policy::none())

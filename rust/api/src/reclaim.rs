@@ -72,7 +72,7 @@ mod tests {
     fn credit_is_bounded_private_and_invalidated_by_writes() -> Result<()> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
-        db.execute_batch("INSERT INTO attachments VALUES('alice','file','meta',10),('alice','file','0',20),
+        db.execute_batch("INSERT INTO attachments(uid,id,part,size) VALUES('alice','file','meta',10),('alice','file','0',20),
           ('alice','partial','0',100),('bob','file','meta',100),('s:room','file','meta',100);
           INSERT INTO records VALUES('u:alice','trash','t','{}',1),('u:bob','docs','d','{}',2);
           INSERT INTO history VALUES('u:alice','docs:d',3,'{}','alice',0,0),('u:alice','n',4,'{}','alice',0,0);")?;

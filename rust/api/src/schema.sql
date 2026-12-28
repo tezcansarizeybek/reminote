@@ -56,7 +56,7 @@ PRAGMA journal_mode = WAL;
     CREATE TRIGGER IF NOT EXISTS clear_attachment_credit AFTER DELETE ON records
       BEGIN DELETE FROM attachment_credit WHERE scope=OLD.scope; END;
     CREATE TABLE IF NOT EXISTS attachments (
-      uid TEXT NOT NULL, id TEXT NOT NULL, part TEXT NOT NULL, size INTEGER NOT NULL,
+      uid TEXT NOT NULL, id TEXT NOT NULL, part TEXT NOT NULL, size INTEGER NOT NULL, payload INTEGER,
       PRIMARY KEY (uid, id, part)
     ) WITHOUT ROWID;
     -- Ad removal purchase, tied to one account. Source plus external reference are unique

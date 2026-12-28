@@ -149,7 +149,15 @@ impl Import<'_> {
                 [self.me.uid.as_str(), item, part],
             )?
         {
-            save_part(&db, &self.api.att, &self.me.uid, item, part, &v.to_string())?;
+            save_part(
+                &db,
+                &self.api.att,
+                &self.me.uid,
+                item,
+                part,
+                &v.to_string(),
+                None,
+            )?;
         }
         Ok(())
     }

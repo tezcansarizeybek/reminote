@@ -1,8 +1,58 @@
 use super::*;
 
-/// 500 MB of files for each account and each shared space. They are stored sealed, as Base64 in JSON, which
-/// makes them a third larger.
-const QUOTA: usize = 500 * 1024 * 1024 / 3 * 4 + 1024 * 1024;
+const QUOTA: usize = 500 * 1024 * 1024;
+const CHUNK: usize = 512 * 1024;
+const FILE_LIMIT: usize = 50 * 1024 * 1024;
+// Bound metadata and JSON overhead separately, even for clients that send tiny chunks.
+const STORAGE_LIMIT: usize = QUOTA * 4 / 3 + 1024 * 1024;
+
+// AES-GCM keeps the tag separate, so the ciphertext has the file's original length.
+fn payload(part: &str, sealed: &Value) -> Result<usize> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    if part == "meta" {
+        return Ok(0);
+    }
+    Ok(STANDARD
+        .decode(string(&sealed["ciphertext"]))
+        .map_err(|_| bad(400, "invalid ciphertext"))?
+        .len())
+}
+
+// Measure legacy parts once, on the first write by their owner.
+fn measure_parts(db: &Connection, base: &Path, owner: &str) -> Result<()> {
+    let mut q =
+        db.prepare("SELECT id,part,size FROM attachments WHERE uid=? AND payload IS NULL")?;
+    let rows = q
+        .query_map([owner], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, usize>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (item, part, stored) in rows {
+        let n = if part == "meta" {
+            0
+        } else {
+            ensure!(digits(&part, 4), bad(400, "invalid part"));
+            let path = folder(base, owner)?
+                .join(id(&item)?)
+                .join(format!("{part}.json"));
+            // An unreadable old part should not prevent new uploads.
+            fs::read(path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .and_then(|sealed| payload(&part, &sealed).ok())
+                .unwrap_or(stored)
+        };
+        db.execute(
+            "UPDATE attachments SET payload=? WHERE uid=? AND id=? AND part=?",
+            params![n, owner, item, part],
+        )?;
+    }
+    Ok(())
+}
 
 pub fn doc(db: &Connection, scope: &str, name: &str) -> Result<Value> {
     Ok(db
@@ -142,6 +192,7 @@ pub fn save_part(
     item: &str,
     part: &str,
     data: &str,
+    n: Option<usize>,
 ) -> Result<()> {
     use std::io::Write;
     let dir = folder(base, owner)?.join(id(item)?);
@@ -151,8 +202,8 @@ pub fn save_part(
     tmp.write_all(data.as_bytes())?;
     tmp.persist(dir.join(format!("{part}.json")))?;
     db.execute(
-        "INSERT OR REPLACE INTO attachments VALUES(?,?,?,?)",
-        params![owner, item, part, data.len()],
+        "INSERT OR REPLACE INTO attachments(uid,id,part,size,payload) VALUES(?,?,?,?,?)",
+        params![owner, item, part, data.len(), n],
     )?;
     Ok(())
 }
@@ -470,16 +521,26 @@ impl Context<'_> {
         ensure!(envelope(&b["sealed"]), bad(400, "invalid envelope"));
         let data = b["sealed"].to_string();
         ensure!(data.len() <= 800000, bad(413, "part too large"));
-        let used: usize = db.query_row(
-            "SELECT COALESCE(SUM(size),0) FROM attachments WHERE uid=?",
-            [owner],
-            |r| r.get(0),
+        let n = payload(part, &b["sealed"])?;
+        if part != "meta" {
+            let index = part.parse::<usize>()?;
+            ensure!(
+                index.to_string() == part && index < FILE_LIMIT / CHUNK && n <= CHUNK,
+                bad(413, "file too large")
+            );
+        }
+        measure_parts(db, &self.api.att, owner)?;
+        let (stored,used): (usize,usize) = db.query_row(
+            "SELECT COALESCE(SUM(size),0), COALESCE(SUM(payload),0) FROM attachments WHERE uid=? AND NOT (id=? AND part=?)",
+            [owner,item,part],
+            |r| Ok((r.get(0)?,r.get(1)?)),
         )?;
+        let credit = crate::reclaim::credit(db, owner)?;
         ensure!(
-            used + data.len() <= QUOTA + crate::reclaim::credit(db, owner)?,
+            stored + data.len() <= STORAGE_LIMIT + credit && used + n <= QUOTA + credit * 3 / 4,
             bad(507, "storage full")
         );
-        save_part(db, &self.api.att, owner, item, part, &data)?;
+        save_part(db, &self.api.att, owner, item, part, &data, Some(n))?;
         Ok(Output::Json(json!({"ok":true})))
     }
 }

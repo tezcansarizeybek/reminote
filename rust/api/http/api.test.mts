@@ -196,6 +196,25 @@ test('a verified address is not taken over by an unverified account', async () =
   assert.equal((await call(B, 'GET', '/api/profiles/alice%40example.test')).body.uid, 'alice');
 });
 
+test('50 MiB per attachment and 500 MiB of payload per account, including retries', async () => {
+  const user = token('limits', 'limits@example.test');
+  await call(user, 'PUT', '/api/me/docs/config', { data: { verifier: envelope() } });
+  const put = (part: string, n: number) => call(user, 'PUT', '/api/att/large/' + part, { sealed: envelope(Buffer.alloc(n).toString('base64')) });
+  const chunk = 512 * 1024;
+  assert.equal((await put('99', chunk)).status, 200);
+  assert.equal((await put('100', 1)).status, 413);
+  assert.equal((await put('099', 1)).status, 413);
+  assert.equal((await put('0', chunk + 1)).status, 413);
+  const db = new DatabaseSync(join(fixture, 'reminote.db'));
+  try {
+    db.prepare("UPDATE attachments SET payload=NULL WHERE uid='limits'").run();
+    db.prepare("INSERT INTO attachments(uid,id,part,size,payload) VALUES('limits','older','0',1,?)").run(500 * 1024 * 1024 - chunk);
+  } finally { db.close(); }
+  assert.equal((await put('0', 1)).status, 507);
+  assert.equal((await put('99', chunk)).status, 200);
+  assert.equal((await put('meta', 8)).status, 200);
+});
+
 test('full personal quota can be retried without losing old ciphertext', async () => {
   const user = token('recovery', 'recovery@example.test');
   const put = (path: string) => call(user, 'PUT', '/api/att/' + path, { sealed: envelope() });
