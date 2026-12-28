@@ -22,6 +22,7 @@ export type Desktop = {
   quick(): Promise<void>;
   today(open?: boolean): Promise<void>;
   hide(): Promise<void>;
+  /** Keeps the window above the others; a widget's window in its place instead. */
   pin(pinned: boolean): Promise<void>;
   pinned(): Promise<boolean>;
   keys(): Promise<{ quick: string; today: string }>;

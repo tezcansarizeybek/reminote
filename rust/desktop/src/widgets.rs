@@ -11,6 +11,10 @@ pub struct Item(pub CheckMenuItem<tauri::Wry>);
 pub fn is_widget(label: &str) -> bool {
     label.starts_with(PREFIX)
 }
+#[cfg(windows)]
+pub fn id(label: &str) -> Option<&str> {
+    label.strip_prefix(PREFIX)
+}
 fn label(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
@@ -55,6 +59,9 @@ pub fn set(app: &AppHandle, arg: &Value) -> Result<Value> {
     store.set(|s| {
         s.widgets = now;
         s.widgets_on = true;
+        if !open {
+            s.widgets_pinned.retain(|w| w != id);
+        }
     });
     if open {
         show(app, id).map_err(err)?;
@@ -63,6 +70,34 @@ pub fn set(app: &AppHandle, arg: &Value) -> Result<Value> {
         w.destroy().map_err(err)?;
     }
     Ok(json!(tell(app)))
+}
+
+pub fn pinned(app: &AppHandle, label: &str) -> bool {
+    let s = app.state::<settings::Store>().get();
+    label
+        .strip_prefix(PREFIX)
+        .is_some_and(|id| s.widgets_pinned.iter().any(|w| w == id))
+}
+
+/// A pinned widget keeps its place and size; its page stops dragging it.
+pub fn pin(w: &WebviewWindow, on: bool) -> tauri::Result<()> {
+    let Some(id) = w.label().strip_prefix(PREFIX) else {
+        return Ok(());
+    };
+    w.set_resizable(!on)?;
+    let app = w.app_handle();
+    app.state::<settings::Store>().set(|s| {
+        s.widgets_pinned.retain(|x| x != id);
+        if on {
+            s.widgets_pinned.push(id.into());
+        }
+    });
+    #[cfg(windows)]
+    if on {
+        crate::spots::record(app, w);
+    }
+    remember(app);
+    Ok(())
 }
 
 fn tell(app: &AppHandle) -> Vec<String> {
@@ -103,7 +138,7 @@ pub fn open_all(app: &AppHandle) {
     }
 }
 
-fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
+pub fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
     app.webview_windows()
         .into_iter()
         .filter_map(|(l, w)| is_widget(&l).then_some(w))
@@ -126,13 +161,18 @@ fn show(app: &AppHandle, id: &str) -> tauri::Result<()> {
         place(app, &w)?;
         store.set(|s| s.widgets_placed.push(id.into()));
     }
+    #[cfg(windows)]
+    {
+        crate::spots::watch(&w)?;
+        crate::spots::settle(app)?;
+    }
     w.show()?;
     // Showing a window brings it to the front, whatever it was told before.
     w.set_always_on_bottom(false)?;
     w.set_always_on_bottom(true)
 }
 
-type Rect = (i32, i32, i32, i32);
+pub type Rect = (i32, i32, i32, i32);
 /// The first free spot of `size` in `area`: down the right edge, then the next column to the left.
 fn free_spot(area: Rect, size: (i32, i32), taken: &[Rect], gap: i32) -> (i32, i32) {
     let (ax, ay, aw, ah) = area;
@@ -163,23 +203,27 @@ fn free_spot(area: Rect, size: (i32, i32), taken: &[Rect], gap: i32) -> (i32, i3
     (ax + gap, ay + gap)
 }
 
-fn place(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
-    let Some(m) = app.primary_monitor()? else {
-        return Ok(());
-    };
-    let (at, area, own) = (m.work_area().position, m.work_area().size, w.outer_size()?);
-    let taken: Vec<Rect> = windows(app)
+/// Where the other widgets are.
+pub fn taken(app: &AppHandle, w: &WebviewWindow) -> Vec<Rect> {
+    windows(app)
         .iter()
         .filter(|x| x.label() != w.label())
         .filter_map(|x| {
             let (p, s) = (x.outer_position().ok()?, x.outer_size().ok()?);
             Some((p.x, p.y, s.width as i32, s.height as i32))
         })
-        .collect();
+        .collect()
+}
+
+pub fn place(app: &AppHandle, w: &WebviewWindow) -> tauri::Result<()> {
+    let Some(m) = app.primary_monitor()? else {
+        return Ok(());
+    };
+    let (at, area, own) = (m.work_area().position, m.work_area().size, w.outer_size()?);
     let (x, y) = free_spot(
         (at.x, at.y, area.width as i32, area.height as i32),
         (own.width as i32, own.height as i32),
-        &taken,
+        &taken(app, w),
         (12. * m.scale_factor()) as i32,
     );
     w.set_position(PhysicalPosition::new(x, y))

@@ -16,7 +16,20 @@ pub struct Settings {
     pub widgets: Vec<String>,
     pub widgets_on: bool,
     pub widgets_placed: Vec<String>,
+    /// The ones that cannot be moved or resized.
+    pub widgets_pinned: Vec<String>,
     pub widget_sizes: BTreeMap<String, (f64, f64)>,
+    /// Where each one belongs, the screen it prefers first.
+    pub widget_spots: BTreeMap<String, Vec<Spot>>,
+}
+/// A place on one screen, from its top left corner and without its scale.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Spot {
+    pub screen: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -29,7 +42,9 @@ impl Default for Settings {
             widgets: vec![],
             widgets_on: true,
             widgets_placed: vec![],
+            widgets_pinned: vec![],
             widget_sizes: BTreeMap::new(),
+            widget_spots: BTreeMap::new(),
         }
     }
 }

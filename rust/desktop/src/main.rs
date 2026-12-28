@@ -7,6 +7,8 @@ mod island;
 mod media;
 mod print;
 mod settings;
+#[cfg(windows)]
+mod spots;
 mod tools;
 mod widgets;
 
@@ -160,6 +162,8 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
             .shadow(false)
             .focused(false)
             .always_on_bottom(true)
+            .minimizable(false)
+            .resizable(!widgets::pinned(app, kind))
             .visible_on_all_workspaces(true)
     } else {
         builder
@@ -275,6 +279,12 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         "hide" => window.hide().map_err(err)?,
         "widgets" => return Ok(json!(widgets::list(app))),
         "widget" => return widgets::set(app, &arg),
+        "pin" if widgets::is_widget(window.label()) => {
+            widgets::pin(&window, arg == true).map_err(err)?
+        }
+        "pinned" if widgets::is_widget(window.label()) => {
+            return Ok(json!(widgets::pinned(app, window.label())));
+        }
         "pin" => {
             window.set_always_on_top(arg == true).map_err(err)?;
             if window.label() == "today" {
@@ -597,8 +607,8 @@ fn main() {
                 api.prevent_close();
                 if win.label() == "today" {
                     let _ = show(win.app_handle(), "today", &json!(false));
-                } else if let Some(id) = win.label().strip_prefix("widget-") {
-                    let _ = widgets::set(win.app_handle(), &json!({"id": id, "open": false}));
+                } else if widgets::is_widget(win.label()) {
+                    // Alt+F4 leaves it on the desktop; its own button, the home screen and the tray take it away.
                 } else if win.label() == "island" {
                     island::closed(win.app_handle());
                 } else {

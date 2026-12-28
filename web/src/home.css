@@ -256,6 +256,8 @@ html.desktop-widget body { font-size: 14px; user-select: none; }
 .widget.alone:not(.bare) .widget-body > :not(.w-empty, .w-jot, .w-moon) { flex-shrink: 0; }
 .widget.alone .w-sun { max-width: 230px; }
 .widget.alone .widget-head { margin-bottom: 8px; cursor: grab; }
+.widget.alone.fixed .widget-head { cursor: default; }
+.widget.alone.fixed [data-do='close'] { display: none; }
 .widget.alone .widget-tools { opacity: 0; transition: opacity .15s; }
 .widget.alone:hover .widget-tools, .widget.alone:focus-within .widget-tools { opacity: 1; }
 .widget.alone.bare { padding: 0; }

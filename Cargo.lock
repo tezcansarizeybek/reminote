@@ -3749,7 +3749,7 @@ dependencies = [
 
 [[package]]
 name = "reminote-desktop"
-version = "2.8.2"
+version = "2.8.3"
 dependencies = [
  "arboard",
  "base64 0.22.1",

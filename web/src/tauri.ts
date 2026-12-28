@@ -67,7 +67,7 @@ function adapt(tauri: Shell): Desktop {
     }
   });
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header, .widget.alone') && !e.target.closest('button, a, input, textarea, select, label, [role=button], [data-scroll-x], dialog')) {
+    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header, .widget.alone:not(.fixed)') && !e.target.closest('button, a, input, textarea, select, label, [role=button], [data-scroll-x], dialog')) {
       void current.startDragging();
     }
   });
