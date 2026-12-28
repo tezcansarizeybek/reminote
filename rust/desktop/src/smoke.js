@@ -84,12 +84,13 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       const box = await wait('.layouts form');
       box.elements.name.value = 'Deneme';
       box.requestSubmit();
-      const apply = await wait('.layouts li [data-do=apply]');
+      await wait('.layouts li [data-do=apply]');
       await w.set('clock', false, [0, 0]);
       await w.set('sun', true, [300, 290]);
       const other = { ...before, widgets: before.widgets.map((x) => ({ ...x, id: 'moon', cells: [2, 3, 5, 4] })).slice(0, 1) };
       await w.arrange(other);
-      apply.click();
+      // The list may have been drawn again since: syncing does that.
+      document.querySelector('.layouts li [data-do=apply]').click();
       await until('applied layout', async () => (await w.list()).sort().join() === 'clock,moon');
       await sleep(500);
       const after = await w.arrangement();

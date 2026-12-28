@@ -30,10 +30,10 @@ url = "2"
 percent-encoding = "2"
 encoding_rs = "0.8"
 sha2 = "0.11"
+base64 = "0.22"
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 xcap = "0.11"
-base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 # The versions the web view uses.
