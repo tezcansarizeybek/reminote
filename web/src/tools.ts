@@ -15,7 +15,6 @@ const tools = [
   ...(desktop?.kind === 'main' ? [['convert', icons.image, 'Dosya araçları', 'File tools']] : []),
   ['assistant', icons.ai, 'Kişisel asistan', 'Personal assistant'],
   ['meeting', icons.mic, 'Toplantı asistanı', 'Meeting assistant'],
-  ...(desktop?.openAimece ? [['aimece', icons.command, 'AImece', 'AImece']] : []),
   ['kitchen', icons.utensils, 'Akıllı mutfak', 'Smart kitchen'],
   ['projects', icons.kanban, 'Proje merkezi', 'Project hub'],
   ['flows', icons.play, 'Otomasyonlar', 'Automations'],
@@ -84,9 +83,9 @@ routes.tools = (host, { args }) => {
     'Use the current desktop build for this tool.',
   );
 
-  const howTo = (key: 'assistant' | 'meeting' | 'shelf' | 'snip' | null, steps: string[], label: string, open: () => unknown) => {
-    body.innerHTML = `${key ? '<p><kbd></kbd></p>' : ''}<ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div>${btn('open', label, true)}</div>`;
-    if (key) void desktop!.keys().then((keys) => { if (!signal.aborted) get('kbd').textContent = (keys[key] ?? '').replaceAll('Control', 'Ctrl').replaceAll('+', ' + '); });
+  const howTo = (key: 'assistant' | 'meeting' | 'shelf' | 'snip', steps: string[], label: string, open: () => unknown) => {
+    body.innerHTML = `<p><kbd></kbd></p><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div>${btn('open', label, true)}</div>`;
+    void desktop!.keys().then((keys) => { if (!signal.aborted) get('kbd').textContent = (keys[key] ?? '').replaceAll('Control', 'Ctrl').replaceAll('+', ' + '); });
     bind('open', open);
   };
 
@@ -108,13 +107,6 @@ routes.tools = (host, { args }) => {
           L('Bitince karar ve görev cümlelerini bul. Dökümle birlikte nota kaydet, görevleri listene ekle.', 'At the end find the sentences with decisions and tasks. Save them with the transcript as a note and add the tasks to your list.')],
         L('Pencereyi aç', 'Open the window'), () => desktop!.openAssistant!(id));
     } else cleanup.push((id === 'assistant' ? mountAssistant : mountMeeting)(body).stop);
-  } else if (id === 'aimece') {
-    howTo(null, [
-      L('Claude, Codex, Antigravity, OpenCode ve Ollama tek pencerede çalışır. Birinin kotası dolunca konuşma sıradakiyle sürer.', 'Claude, Codex, Antigravity, OpenCode and Ollama work in one window. When one runs out of quota, the next carries the conversation on.'),
-      L('Bir proje klasörü seç ve işi Sohbet’e yaz. Büyük işlerde Ofis’teki ekip işi bölüşür.', 'Choose a project folder and describe the work in the chat. For larger work the team in the Office shares it out.'),
-      L('Yazdıkların ve işin gerektirdiği dosyalar seçtiğin sağlayıcıya gider. Reminote kayıtların AImece’ye verilmez.', 'What you write and the files the work needs go to the provider you choose. AImece does not get your Reminote records.'),
-      L('Kendi hesabı ve ayarları vardır. Reminote kapansa da açık kalır.', 'It has its own account and settings, and stays open when Reminote quits.'),
-    ], L('AImece’yi aç', 'Open AImece'), () => desktop!.openAimece!());
   } else if (id === 'dev') {
     const ops: Record<string, (s: string) => string> = {
       JSON: (s) => JSON.stringify(JSON.parse(s), null, 2),

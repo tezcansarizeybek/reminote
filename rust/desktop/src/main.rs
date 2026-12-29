@@ -314,7 +314,12 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             let state = app.state::<Mutex<Route>>();
             let mut route = state.lock().map_err(err)?;
             route.ready = true;
-            return Ok(json!(route.waiting.take()));
+            let waiting = route.waiting.take();
+            drop(route);
+            // A page that was loaded again starts without it.
+            #[cfg(windows)]
+            aimece::place(&window, &json!({"rect": null}))?;
+            return Ok(json!(waiting));
         }
         "hide" if window.label() == "today" => show(app, "today", &json!(false)).map_err(err)?,
         "hide" => window.hide().map_err(err)?,
@@ -365,6 +370,9 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             }
         }
         "external" => external(app, arg.as_str().unwrap_or(""))?,
+        #[cfg(windows)]
+        "aimece" if window.label() == "main" => return aimece::place(&window, &arg),
+        #[cfg(not(windows))]
         "aimece" => aimece::open()?,
         "island" if window.label() == "island" => {
             return island::action(&window, &arg);
@@ -586,11 +594,18 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             }
         })
         .on_menu_event(move |app, e| match e.id().as_ref() {
+            #[cfg(windows)]
+            "quit" => {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    aimece::close(&app);
+                    app.exit(0);
+                });
+            }
+            #[cfg(not(windows))]
             "quit" => app.exit(0),
             "aimece" => {
-                if let Err(e) = aimece::open() {
-                    eprintln!("AImece: {e}");
-                }
+                let _ = show(app, "show", &json!("#/aimece"));
             }
             "island" => {
                 let on = island_item.is_checked().unwrap_or(true);
@@ -645,7 +660,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     Ok(())
 }
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let _ = show(app, "show", &Value::Null);
             files::opened(
@@ -675,7 +690,10 @@ fn main() {
                 .build()
                 .unwrap(),
         )
-        .manage(Mutex::new(Route::default()))
+        .manage(Mutex::new(Route::default()));
+    #[cfg(windows)]
+    let builder = builder.manage(aimece::Inside::default());
+    builder
         .invoke_handler(tauri::generate_handler![
             desktop,
             api_request,
@@ -724,6 +742,10 @@ fn main() {
             }
             WindowEvent::DragDrop(event) if win.label() == "island" => {
                 island::dragged(win.app_handle(), event)
+            }
+            #[cfg(windows)]
+            WindowEvent::Focused(true) if win.label() == "main" => {
+                aimece::returned(win.app_handle())
             }
             WindowEvent::Focused(false) if win.label() == "quick" => {
                 let _ = win.hide();

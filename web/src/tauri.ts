@@ -74,7 +74,10 @@ function adapt(tauri: Shell): Desktop {
   const platform = /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux';
   return {
     kind, widget, platform, openShelf: () => action('shelf'), startSnip: () => action('snip'),
-    openAssistant: (which) => action(which), openAimece: () => action<void>('aimece').catch((e) => { throw new Error(String(e)); }), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
+    openAssistant: (which) => action(which), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
+    ...(kind !== 'main' ? {} : platform === 'win32'
+      ? { aimece: (rect, start = false) => invoke<{ state: 'open' | 'starting' | 'closed' | 'busy'; used: boolean }>('desktop', { op: 'aimece', arg: { rect, start } }).catch((e) => { throw new Error(String(e)); }) }
+      : { openAimece: () => action<void>('aimece').catch((e) => { throw new Error(String(e)); }) }) satisfies Partial<Desktop>,
     stats: () => invoke('stats'),
     ...(kind !== 'main' && widget !== 'desktopfiles' ? {} : {
       desktopFiles: () => invoke<DesktopItem[]>('desktop_files', { path: null }),

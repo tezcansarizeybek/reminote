@@ -1,0 +1,5 @@
+html[data-route="aimece"] main { max-width: none; padding: 0; }
+html[data-route="aimece"] .app-fab { display: none; }
+.aimece { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: calc(100dvh - var(--top-h)); padding: 24px; text-align: center; }
+.aimece > svg { width: 36px; height: 36px; color: var(--muted); }
+.aimece h2, .aimece p { margin: 0; }

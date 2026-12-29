@@ -14,7 +14,7 @@
   ${EndIf}
 !macroend
 
-; AImece runs on its own and would keep its file in use.
+; AImece is a program of its own and would keep its file in use.
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-aimece.exe" "AImece"
   !insertmacro RemoveElectron HKCU

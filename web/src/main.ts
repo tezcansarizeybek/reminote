@@ -41,6 +41,7 @@ import './habits';
 import './counters';
 import './meals';
 import './tools';
+import './aimece';
 import { purgeOldTrash } from './trash';
 import { mountFocusPill } from './focus';
 import './templates';
@@ -241,6 +242,7 @@ const moreItems = (): MenuItem[] => [
     ['focus', icons.timer, t('nav.odak')],
   ]],
   ['tools', icons.grid, t('nav.tools')],
+  ...(desktop?.aimece || desktop?.openAimece ? [['aimece', icons.command, 'AImece'] as MenuItem] : []),
   ...(!desktop || desktopWindow() === 'main' ? [['files', icons.folder, t('nav.dosyalar')] as MenuItem] : []),
 ];
 
@@ -423,12 +425,11 @@ function installCommands() {
       { id: 'go:recurring', label: t('recurring.tekrarlayanlar'), icon: icons.repeat, group: t('home.harcamalar'), run: openRecurring },
       { id: 'import:google', label: t('occasions.googledan_aktar'), icon: icons.calendar, group: t('palette.git'), run: () => void import('./occasions').then((m) => m.openGoogleImport()) },
       { id: 'view:split', label: splitPath ? t('palette.yan_gorunumu_kapat') : t('palette.yan_yana_ac'), icon: icons.columns, hint: 'Ctrl \\', group: t('palette.gorunum'), run: () => toggleSplit() },
-      ...navItems().filter(([p]) => p !== 'files').map(([p, icon, label]) => ({ id: `side:${p}`, label, icon, group: t('palette.yanda_ac'), run: () => toggleSplit(p) })),
+      ...navItems().filter(([p]) => !ALONE.includes(p)).map(([p, icon, label]) => ({ id: `side:${p}`, label, icon, group: t('palette.yanda_ac'), run: () => toggleSplit(p) })),
       { id: 'help:keys', label: t('shortcuts.kisayollar'), icon: icons.keyboard, hint: '?', group: t('palette.gorunum'), run: showShortcuts },
       ...(desktop ? [
         { id: 'desk:quick', label: t('palette.hizli_not_penceresi'), icon: icons.note, hint: 'Ctrl Alt N', group: 'Windows', run: () => void desktop!.quick() },
         { id: 'desk:today', label: t('palette.bugun_penceresi'), icon: icons.calendar, hint: 'Ctrl Alt T', group: 'Windows', run: () => void desktop!.today() },
-        ...(desktop.openAimece ? [{ id: 'desk:aimece', label: 'AImece', icon: icons.command, group: 'Windows', run: () => void desktop!.openAimece!().catch((e: Error) => toast(e.message)) }] : []),
         { id: 'desk:folder', label: t('files.klasor_ac'), icon: icons.folderPlus, group: t('files.dosyalar'), run: () => void desktop!.files.openFolder().then(() => { location.hash = '#/files'; refreshView?.(); route(); }) },
         { id: 'desk:file', label: t('files.dosyaya_git'), icon: icons.file, hint: 'Ctrl P', group: t('files.dosyalar'), run: () => { location.hash = '#/files'; void import('./files').then((m) => m.quickOpen()); } },
       ] : []),
@@ -451,6 +452,8 @@ function installCommands() {
 
 // A second screen beside the first (wide windows only), e.g. notes on the left, agenda on the right.
 let splitPath: string | null = null;
+/** Screens that need the whole window. */
+const ALONE = ['files', 'aimece'];
 let splitStop: (() => void) | null = null;
 
 function toggleSplit(path?: string) {
@@ -467,7 +470,7 @@ function openSplit(path: string) {
   const aside = document.createElement('aside');
   aside.className = 'split-side';
   aside.id = 'splitSide';
-  aside.innerHTML = `<div class="split-head"><select aria-label="${esc(t('palette.yanda_ac'))}">${navItems().filter(([p]) => p !== 'files')
+  aside.innerHTML = `<div class="split-head"><select aria-label="${esc(t('palette.yanda_ac'))}">${navItems().filter(([p]) => !ALONE.includes(p))
     .map(([p, , label]) => `<option value="${p}" ${p === path ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
     <span class="spacer"></span><button type="button" class="icon-btn" data-close-split aria-label="${esc(t('create.kapat'))}" title="${esc(t('palette.yan_gorunumu_kapat'))} (Ctrl+\\)">✕</button></div>
     <div class="split-view"></div>`;

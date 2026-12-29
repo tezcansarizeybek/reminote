@@ -2689,7 +2689,11 @@ impl eframe::App for App {
         let asking = s.permits.first();
         if asking != self.asked {
             // Pencere arkadaysa görev çubuğunda yanıp söner.
-            if asking.is_some() && !ctx.input(|i| i.focused) {
+            #[cfg(windows)]
+            let called = crate::embed::call_attention;
+            #[cfg(not(windows))]
+            let called = || false;
+            if asking.is_some() && !ctx.input(|i| i.focused) && !called() {
                 let urgent = egui::UserAttentionType::Informational;
                 ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(urgent));
             }

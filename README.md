@@ -30,7 +30,7 @@
 - **Şifreli kopya paylaş** seçtiğiniz kişisel dosyayı veya klasörü ayrı bir ortak alana kopyalar. Daveti kabul edenler görüntüleme, yorum veya düzenleme yetkisiyle bu kopyaya erişir. Asıl dosya bağımsız kalır. Alan sahibinin davet kabul edildikten sonra anahtarı dağıtmak için çevrimiçi olması gerekir.
 - Kişisel kota dolduğunda uygulama kayıtları, çöp kutusunu ve geçmişi tarar. Kullanılmayan ekler için hesap başına en fazla 32 MiB kota geri kazanılabilir. Çevrimdışı kopyaları korumak için ekler sunucudan silinmez.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
-- **AImece:** Claude, Codex, Antigravity, OpenCode ve Ollama’yı tek pencerede kullanan kodlama aracı. Masaüstü uygulamasıyla birlikte kurulur; Araçlar’dan, komut paletinden ya da simge menüsünden açılır. Ayrıntısı [`rust/aimece/README.md`](rust/aimece/README.md) içinde.
+- **AImece:** Claude, Codex, Antigravity, OpenCode ve Ollama’yı tek pencerede kullanan kodlama aracı. Masaüstü uygulamasıyla birlikte kurulur; Daha fazla menüsünden, komut paletinden ya da simge menüsünden açılır. Windows’ta Reminote penceresinin içinde, macOS ve Linux’ta kendi penceresinde çalışır. Ayrıntısı [`rust/aimece/README.md`](rust/aimece/README.md) içinde.
 - **Arama:** ana sayfadaki arama ve `F1` bütün kayıtların başlıklarında ve metinlerinde arar.
 - **Çevrimdışı:** site de uygulamalar gibi bağlantı olmadan açılır, tarayıcıdan uygulama olarak yüklenebilir.
 - **Android:** başka uygulamaların paylaş menüsünden kaydetme, ana ekran widget'ları, bildirimler ve uygulama içi güncelleme.

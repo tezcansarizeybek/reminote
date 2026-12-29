@@ -6,6 +6,8 @@ mod chat_view;
 mod clients;
 mod cloud;
 mod commands;
+#[cfg(windows)]
+mod embed;
 mod hands;
 mod import;
 #[cfg(target_os = "macos")]
@@ -24,7 +26,7 @@ mod tools;
 mod ui;
 mod workspace;
 
-/// Açık olan pencereyi öne getirir. Reminote'tan ikinci kez açılınca buraya gelinir.
+/// Açık olan pencereyi öne getirir.
 #[cfg(windows)]
 fn show_open_window() -> bool {
     use windows_sys::{
@@ -54,6 +56,10 @@ fn main() -> memory::Result<()> {
     }
     #[cfg(target_os = "macos")]
     mac::find_programs();
+    #[cfg(windows)]
+    let embedded = embed::requested();
+    #[cfg(not(windows))]
+    let embedded = false;
     let folder = memory::data_folder()?;
     let instance = std::fs::OpenOptions::new()
         .create(true)
@@ -63,21 +69,38 @@ fn main() -> memory::Result<()> {
         .open(folder.join("office.lock"))?;
     if instance.try_lock().is_err() {
         #[cfg(windows)]
+        if embedded {
+            std::process::exit(embed::BUSY);
+        }
+        #[cfg(windows)]
         if show_open_window() {
             return Ok(());
         }
         return Err("AImece zaten açık veya veri dizini kilitlenemedi".into());
     }
+    let viewport = eframe::egui::ViewportBuilder::default()
+        .with_icon(
+            eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
+                .unwrap_or_default(),
+        )
+        .with_inner_size([1280.0, 720.0]);
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
-                    .unwrap_or_default(),
-            )
-            .with_inner_size([1280.0, 720.0])
-            .with_min_inner_size([740.0, 540.0]),
+        viewport: if embedded {
+            // Reminote'a bağlanana kadar ekranın dışında durur.
+            viewport
+                .with_position([-20000.0, -20000.0])
+                .with_decorations(false)
+                .with_taskbar(false)
+                .with_active(false)
+        } else {
+            viewport.with_min_inner_size([740.0, 540.0])
+        },
         ..Default::default()
     };
+    #[cfg(windows)]
+    if embedded {
+        embed::catch_window();
+    }
     let result = eframe::run_native(
         "AImece",
         options,

@@ -42,8 +42,10 @@ export type Desktop = {
   startSnip?(): Promise<void>;
   /** Opens an assistant in its own window (missing in older desktop builds). */
   openAssistant?(which: 'assistant' | 'meeting'): Promise<void>;
-  /** Opens AImece, the coding assistants' own program (missing in older desktop builds). */
+  /** Opens AImece, the coding assistants' own program, next to Reminote (macOS and Linux). */
   openAimece?(): Promise<void>;
+  /** Puts AImece's window at `rect` of the main window, in device pixels, or hides it; `start` opens it first (Windows). */
+  aimece?(rect: [x: number, y: number, width: number, height: number] | null, start?: boolean): Promise<{ state: 'open' | 'starting' | 'closed' | 'busy'; used: boolean }>;
   /** Only in the personal assistant's window. */
   clipboardText?(): Promise<string>;
   quick(): Promise<void>;
