@@ -1,5 +1,6 @@
 use crate::model::{
-    Agent, AgentSettings, Choice, Company, Connector, FREE, Fact, Level, NVIDIA, Project, Session,
+    Agent, AgentSettings, Choice, Company, Connector, FREE, Fact, LOCAL, Level, NVIDIA, Project,
+    Session,
 };
 use crate::workspace::Candidate;
 use crate::{chat::Chat, cloud::Link, providers::Pulse};
@@ -83,6 +84,14 @@ impl Memory {
                 }
                 self.0
                     .execute("INSERT INTO preferences VALUES('chains_v3','1')", [])?;
+            }
+            if self.preference("chains_v4")?.is_none() {
+                let mut company = self.company()?;
+                if drop_unasked_nvidia(&mut company) {
+                    self.save_company(&company)?;
+                }
+                self.0
+                    .execute("INSERT INTO preferences VALUES('chains_v4','1')", [])?;
             }
             if self.preference("names_v2")?.is_none() {
                 self.forget_old_names()?;
@@ -679,6 +688,54 @@ fn refresh_chains(company: &mut Company) -> bool {
     changed
 }
 
+/// Nvidia eskiden kendiliğinden listelere yazılıyordu. Sırası hâlâ o günkü gibi duran listeden çıkar.
+/// Sahibinin düzenlediği listeye ve adıyla seçtiği Nvidia modeline dokunulmaz.
+fn drop_unasked_nvidia(company: &mut Company) -> bool {
+    use Connector::{Antigravity, Claude, Codex, OpenCode};
+    let (claude, codex, agy) = ((Claude, ""), (Codex, ""), (Antigravity, ""));
+    let (nvidia, free, local) = ((OpenCode, NVIDIA), (OpenCode, FREE), (OpenCode, LOCAL));
+    let slots = |list: &[(Connector, &str)]| -> Vec<String> {
+        list.iter()
+            .map(|(connector, model)| Choice::new(*connector, model).slot().to_owned())
+            .collect()
+    };
+    let same = |chain: &[Choice], old: &[(Connector, &str)]| {
+        chain.iter().any(|choice| choice.model == NVIDIA)
+            && chain.iter().map(Choice::slot).eq(slots(old).iter())
+    };
+    let mut changed = false;
+    if same(&company.chat, &[claude, codex, agy, nvidia, free, local]) {
+        company.chat.retain(|choice| choice.model != NVIDIA);
+        changed = true;
+    }
+    let worker = [nvidia, free, agy, claude, codex];
+    for (level, old) in [
+        (Level::Cto, [claude, codex, agy, nvidia, free]),
+        (Level::Director, [claude, codex, agy, nvidia, free]),
+        (Level::Lead, [claude, agy, nvidia, free, codex]),
+        (Level::Worker, worker),
+    ] {
+        let Some(chain) = company.chains.get_mut(&level) else {
+            continue;
+        };
+        if !same(chain, &old) {
+            continue;
+        }
+        chain.retain(|choice| choice.model != NVIDIA);
+        if level == Level::Worker {
+            // Kotası çabuk dolan ücretsiz modeller sona, hızlı hesaplar başa geçer.
+            chain.sort_by_key(|choice| match choice.connector {
+                Claude => 0,
+                Codex => 1,
+                Antigravity => 2,
+                _ => 3,
+            });
+        }
+        changed = true;
+    }
+    changed
+}
+
 fn save_candidate(db: &Connection, session: i64, candidate: &Candidate) -> Result<()> {
     // Boş klasörde yazılan yeni dosyaların eski hâli yoktur, onlar da saklanır.
     if candidate.files.is_empty() && candidate.original.is_empty() && candidate.revised.is_empty() {
@@ -762,6 +819,41 @@ mod tests {
         company.spread = true;
         assert!(refresh_chains(&mut company));
         assert_eq!(company, Company::default());
+    }
+
+    #[test]
+    fn nvidia_leaves_only_the_lists_nobody_edited() {
+        let list = |items: &[(Connector, &str)]| -> Vec<Choice> {
+            let items = items.iter();
+            items.map(|(c, model)| Choice::new(*c, model)).collect()
+        };
+        use Connector::{Antigravity, Claude, Codex, OpenCode};
+        let mut company = Company::default();
+        let mut old = vec![(Claude, "opus"), (Codex, ""), (Antigravity, "")];
+        old.extend([(OpenCode, NVIDIA), (OpenCode, FREE)]);
+        company.chains.insert(Level::Cto, list(&old));
+        old[0].1 = "sonnet";
+        company.chains.insert(Level::Director, list(&old));
+        old.push((OpenCode, LOCAL));
+        old[0].1 = "opus";
+        company.chat = list(&old);
+        let worker = [
+            (OpenCode, NVIDIA),
+            (OpenCode, FREE),
+            (Antigravity, ""),
+            (Claude, "haiku"),
+            (Codex, ""),
+        ];
+        company.chains.insert(Level::Worker, list(&worker));
+        assert!(drop_unasked_nvidia(&mut company));
+        assert_eq!(company, Company::default());
+        assert!(!drop_unasked_nvidia(&mut company));
+        // Elle kurulan sıra ve adıyla seçilen model kalır.
+        let own = list(&[(OpenCode, NVIDIA), (Claude, "haiku")]);
+        company.chains.insert(Level::Worker, own.clone());
+        company.chat = list(&[(OpenCode, "nvidia/x/super")]);
+        assert!(!drop_unasked_nvidia(&mut company));
+        assert_eq!(company.chains[&Level::Worker], own);
     }
 
     #[test]

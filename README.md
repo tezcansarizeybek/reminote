@@ -30,7 +30,7 @@ En az birinde hesaba giriş yapılmış olması gerekiyor. Uygulama giriş yapı
 
 Ajan açık projenin klasöründe çalışır: her türlü dosyayı okur, yazar, taşır ve siler, görsellere ve PDF'lere bakar, komut çalıştırır, geliştirme sunucusunu arka planda açık tutar, sayfanın ekran görüntüsünü alıp kontrol eder, web'de arar, gerekirse alt ajan başlatır. Proje dışındaki klasörler için ayrıca izin ister. `.env`, anahtar ve oturum dosyaları tam erişimde de kapalıdır.
 
-Varsayılan sıra Claude, GPT, Antigravity, Nvidia, OpenCode ücretsiz ve yerel model. Mesaj kutusunun altındaki sağlayıcı adına tıklayınca model, düşünme seviyesi ve kalan limit görünür.
+Varsayılan sıra Claude, GPT, Antigravity, OpenCode ücretsiz ve yerel model. Nvidia yalnızca Ayarlar'dan listeye eklenirse kullanılır. Mesaj kutusunun altındaki sağlayıcı adına tıklayınca model, düşünme seviyesi ve kalan limit görünür.
 
 Mesaja dosya veya görsel eklemek için **+ Dosya veya görsel** düğmesini kullan, dosyayı pencereye sürükle ya da ekran görüntüsünü Ctrl+V ile yapıştır. Antigravity görselleri açamadığı için görselli mesajları sıradaki öteki model yanıtlar.
 

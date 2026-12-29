@@ -110,11 +110,10 @@ impl Level {
             }
         }
     }
-    /// Üst kademe daha uzun düşünür, uygulayıcılar hızlı çalışır.
+    /// Yönetici biraz daha uzun düşünür, uygulayıcılar hızlı çalışır. Yüksek seviye planı dakikalarca bekletiyordu.
     pub fn effort(self) -> &'static str {
         match self {
-            Self::Cto => "high",
-            Self::Director | Self::Lead => "medium",
+            Self::Cto | Self::Director | Self::Lead => "medium",
             Self::Worker | Self::Auto => "low",
         }
     }
@@ -340,7 +339,6 @@ impl Default for Company {
                         (Claude, "opus"),
                         (Codex, ""),
                         (Antigravity, ""),
-                        (OpenCode, NVIDIA),
                         (OpenCode, FREE),
                     ]),
                 ),
@@ -350,7 +348,6 @@ impl Default for Company {
                         (Claude, "sonnet"),
                         (Codex, ""),
                         (Antigravity, ""),
-                        (OpenCode, NVIDIA),
                         (OpenCode, FREE),
                     ]),
                 ),
@@ -359,7 +356,6 @@ impl Default for Company {
                     chain(&[
                         (Claude, "sonnet"),
                         (Antigravity, ""),
-                        (OpenCode, NVIDIA),
                         (OpenCode, FREE),
                         (Codex, ""),
                     ]),
@@ -367,11 +363,10 @@ impl Default for Company {
                 (
                     Level::Worker,
                     chain(&[
-                        (OpenCode, NVIDIA),
-                        (OpenCode, FREE),
-                        (Antigravity, ""),
                         (Claude, "haiku"),
                         (Codex, ""),
+                        (Antigravity, ""),
+                        (OpenCode, FREE),
                     ]),
                 ),
             ]),
@@ -389,7 +384,6 @@ impl Default for Company {
                 (Claude, "opus"),
                 (Codex, ""),
                 (Antigravity, ""),
-                (OpenCode, NVIDIA),
                 (OpenCode, FREE),
                 (OpenCode, LOCAL),
             ]),
@@ -928,11 +922,13 @@ mod tests {
             company.routes(Agent::new(3), &own, Level::Worker)[0],
             Choice::new(Connector::Codex, "özel")
         );
-        // Çalışanlar hızlı Nvidia modelleriyle başlar. Dağıtma açılırsa tek sağlayıcıya yığılmaz.
+        // Nvidia yalnızca sahibi eklerse kullanılır. Dağıtma açılırsa tek sağlayıcıya yığılmaz.
         for i in 0..6 {
             let first = &company.routes(Agent::new(i), &AgentSettings::default(), Level::Worker)[0];
-            assert_eq!(first.model, NVIDIA);
+            assert_eq!(first.model, "haiku");
         }
+        let lists = company.chains.values().chain([&company.chat]);
+        assert!(lists.flatten().all(|choice| choice.model != NVIDIA));
         company.spread = true;
         let first = |i| {
             company.routes(Agent::new(i), &AgentSettings::default(), Level::Worker)[0].connector

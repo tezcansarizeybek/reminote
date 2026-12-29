@@ -2165,7 +2165,7 @@ impl App {
                             chain.retain(|c| c.connector == connector && !c.is_local());
                             if chain.is_empty() {
                                 *chain = if connector == Connector::OpenCode {
-                                    [NVIDIA, FREE].map(|m| Choice::new(connector, m)).to_vec()
+                                    vec![Choice::new(connector, FREE)]
                                 } else {
                                     vec![Choice::new(connector, "")]
                                 };

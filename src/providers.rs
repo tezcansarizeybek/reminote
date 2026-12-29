@@ -4469,9 +4469,19 @@ mod tests {
                 ..Probe::default()
             },
         )]);
+        // Nvidia'yı sahibi eklemişse: yöneticide başta, çalışanda sonda.
+        let mut company = Company::default();
+        for (level, chain) in &mut company.chains {
+            let at = if *level == Level::Worker {
+                chain.len()
+            } else {
+                0
+            };
+            chain.insert(at, Choice::new(Connector::OpenCode, NVIDIA));
+        }
         let pick = |level| -> Vec<String> {
             routes(
-                &Company::default(),
+                &company,
                 &probes,
                 Agent::new(0),
                 &AgentSettings::default(),

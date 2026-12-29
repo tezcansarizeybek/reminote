@@ -1994,13 +1994,17 @@ impl Office {
     }
     /// Listede görünen ama yanıt vermeyen ücretsiz modelleri iş başlamadan ayıklar.
     fn take_pulses(&mut self) {
+        // Hiçbir listede olmayan Nvidia modelleri boşuna yoklanmaz.
+        let company = &self.view.company;
+        let mut listed = company.chains.values().chain([&company.chat]).flatten();
+        let nvidia = listed.any(|choice| choice.slot() == "Nvidia");
         let waiting: Vec<Target> = self
             .view
             .probes
             .get(&Connector::OpenCode)
             .into_iter()
             .flat_map(|probe| &probe.models)
-            .filter(|model| model.needs_pulse())
+            .filter(|model| model.needs_pulse() && (nvidia || !model.id.starts_with("nvidia/")))
             .map(|model| self.target(Choice::new(Connector::OpenCode, &model.id), Level::Worker))
             .collect();
         self.view.pulsing = !waiting.is_empty();
@@ -2822,6 +2826,7 @@ impl Office {
             "write lists the paths to be written and must stay inside the given scope. You may name new files. Order tasks that write the same path with depends_on. Everything else runs in parallel.",
             "read lists only existing files that truly need to be read. For a review task with no code change, write is empty and read_only is true.",
             "Workers propose file changes and can run test, build and lint commands in a copy of the project. When the project has a fitting test command, name the exact command in the brief so the worker checks the change with it.",
+            "Everyone waits for this plan, so be quick. If you must read first, ask for everything you need in one single request. Leave the details inside a file to the worker who will read it.",
             "Do not split work needlessly. One task is enough for a small job, and not everyone needs work.",
         ];
         let staffing = format!(
@@ -2908,7 +2913,9 @@ impl Office {
             "files":files,
             "earlier_deliveries":self.reports_of(&task.depends_on),
         });
-        let prompt = self.prompt(boss, level, &rules.join("\n"), &shape.to_string(), data);
+        // Plan yapılırken test veya derleme beklenmez, onları çalışan kendi değişikliğiyle çalıştırır.
+        let (rules, shape) = (rules.join("\n"), shape.to_string());
+        let prompt = self.prompt_for(boss, level, &rules, &shape, data, false);
         let index = self.view.candidate.files.clone();
         let demo = self.view.session.demo;
         let settings = self.view.settings.clone();
@@ -3286,6 +3293,16 @@ impl Office {
         if let Some(topic) = job.work.talk() {
             self.spread(&mut targets, topic, job.agent);
         }
+        let planning = matches!(job.work, Work::Delegate(_));
+        // Kısa toplantının açılışı ve kararı uzun düşünmeyi gerektirmez, arkasında bekleyen vardır.
+        if matches!(
+            job.work,
+            Work::Open | Work::Settle(Topic::Task(_) | Topic::Checkup)
+        ) {
+            for target in &mut targets {
+                target.effort = "low".into();
+            }
+        }
         let talks = self.view.talks.clone();
         let speaker = job.agent;
         let tell = move |change: &dyn Fn(&mut Talk)| {
@@ -3330,9 +3347,14 @@ impl Office {
         let reader = Arc::new(self.view.candidate.clone());
         let shell = Shell {
             enabled: !talks_only
+                && !planning
                 && self.view.company.commands
                 && !self.view.candidate.files.is_empty(),
-            rounds: if talks_only { 3 } else { 7 },
+            rounds: match (talks_only, planning) {
+                (true, _) => 3,
+                (_, true) => 4,
+                _ => 7,
+            },
             full_access: self.view.company.full_access,
             kit: self.kit(),
             agent: job.agent,
@@ -4539,14 +4561,15 @@ impl Office {
         }
         self.schedule()
     }
-    /// Çalışanlar aynı modele yığılmasın ve farklı bakış açıları çıksın diye
-    /// masadaki her kişi sıradaki başka bir sağlayıcıyla başlar.
+    /// Dağıtma açıksa masadaki her kişi sıradaki başka bir sağlayıcıyla başlar.
+    /// Kapalıyken herkes kendi listesinin ilk modelinde kalır.
     fn spread(&self, targets: &mut [Target], topic: Topic, agent: Agent) {
         for target in targets.iter_mut() {
             target.effort = "low".into();
         }
         let own = &self.view.settings[agent.index()];
-        if self.level_of(agent) != Level::Worker
+        if !self.view.company.spread
+            || self.level_of(agent) != Level::Worker
             || own.connector != Connector::Default
             || self.chosen(agent).is_some()
         {
@@ -6515,6 +6538,52 @@ mod tests {
         println!("{:#?}", office.view.session.decisions);
         assert_eq!(office.view.session.stage, Stage::Handoff);
         assert!(office.view.candidate.revised.is_empty());
+        Ok(())
+    }
+
+    /// Gerçek projede hedeften ilk kodlamaya kadar geçen süre: DUSUNME_OFISI_PROJECT.
+    #[tokio::test]
+    #[ignore = "uses real provider quota"]
+    async fn live_planning_time() -> Result<()> {
+        let mut office = office(4)?;
+        let folder = std::env::var("DUSUNME_OFISI_PROJECT")?;
+        office.action(Action::Create("Proje".into(), folder))?;
+        office.probe();
+        while office.view.probing {
+            let event = office.incoming.recv().await.ok_or("kanal")?;
+            office.event(event)?;
+        }
+        let mut start = begin(Mode::Both, false, Budget::default());
+        start.auto = true;
+        start.goal = "Hafıza ekranında notlar düzenlenebilsin ve sohbet listesinde arama kutusu olsun. İki işi ayrı kişilere ver.".into();
+        let begun = Instant::now();
+        office.action(Action::Start(start))?;
+        office.dispatch()?;
+        let coding = |office: &Office| {
+            let mut tasks = office.view.session.tasks.iter();
+            tasks.any(|task| task.parent.is_some() && task.state == Status::Coding)
+        };
+        while office.view.session.stage.running() && !coding(&office) {
+            let event = tokio::time::timeout(Duration::from_secs(500), office.incoming.recv())
+                .await?
+                .ok_or("kanal")?;
+            if let Event::Reply(done) = &event {
+                for a in &done.attempts {
+                    let (now, took) = (begun.elapsed().as_secs(), a.elapsed.as_secs());
+                    let error = a.error.as_ref().map(|error| &error.message);
+                    println!(
+                        "{now:>4} sn {:?} {} {took} sn {error:?}",
+                        done.work,
+                        a.choice.label()
+                    );
+                }
+            }
+            office.event(event)?;
+            office.dispatch()?;
+        }
+        println!("kodlama {} sn sonra başladı", begun.elapsed().as_secs());
+        assert!(coding(&office), "{}", office.view.session.notice);
+        office.halt();
         Ok(())
     }
 
