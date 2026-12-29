@@ -102,6 +102,6 @@ Mac paketi, depo gizli değerlerinde Apple sertifikası varsa imzalanıp Apple'a
 Yeni sürüm için `Cargo.toml` içindeki sürümü artırıp etiketi gönder, paketleri Actions hazırlar:
 
 ```sh
-git tag v0.5.2
-git push origin v0.5.2
+git tag v0.5.3
+git push origin v0.5.3
 ```
