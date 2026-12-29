@@ -115,8 +115,24 @@ fn picture_type(path: &std::path::Path) -> Option<&'static str> {
     })
 }
 
+/// On X11 the program that copies hands the contents out itself. Without one lasting owner everything
+/// this app copies is gone at once, unless the desktop has a clipboard manager.
+#[cfg(target_os = "linux")]
+static OWNER: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+/// Offers the last copy to the clipboard manager before the program ends.
+#[cfg(target_os = "linux")]
+pub fn stop() {
+    if let Ok(mut owner) = OWNER.lock() {
+        *owner = None;
+    }
+}
+
 /// Follows the clipboard while the shelf is switched on.
 pub fn start(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    if let Ok(mut owner) = OWNER.lock() {
+        *owner = arboard::Clipboard::new().ok();
+    }
     app.manage(State::default());
     let app = app.clone();
     std::thread::spawn(move || {

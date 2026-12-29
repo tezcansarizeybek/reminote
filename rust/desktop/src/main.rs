@@ -730,6 +730,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Reminote desktop")
         .run(|_app, _event| {
+            #[cfg(target_os = "linux")]
+            if matches!(_event, tauri::RunEvent::Exit) {
+                shelf::stop();
+            }
             #[cfg(target_os = "macos")]
             match _event {
                 tauri::RunEvent::Opened { urls } => files::opened(
