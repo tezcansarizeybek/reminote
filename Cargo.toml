@@ -1,6 +1,6 @@
 [package]
 name = "aimece"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2024"
 description = "Claude, Codex, Antigravity, OpenCode ve yerel modelleri tek pencerede kullanan masaüstü uygulaması"
 repository = "https://github.com/tezcansarizeybek/aimece"
