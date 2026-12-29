@@ -20,6 +20,8 @@ import document from 'lucide-static/icons/receipt-text.svg?raw';
 import menu from 'lucide-static/icons/menu.svg?raw';
 import close from 'lucide-static/icons/x.svg?raw';
 import pin from 'lucide-static/icons/pin.svg?raw';
+import scissors from 'lucide-static/icons/scissors.svg?raw';
+import scanText from 'lucide-static/icons/scan-text.svg?raw';
 import pinOff from 'lucide-static/icons/pin-off.svg?raw';
 import copy from 'lucide-static/icons/copy.svg?raw';
 import clipboard from 'lucide-static/icons/clipboard-copy.svg?raw';
@@ -59,7 +61,6 @@ import eye from 'lucide-static/icons/eye.svg?raw';
 import barcode from 'lucide-static/icons/barcode.svg?raw';
 import film from 'lucide-static/icons/film.svg?raw';
 import music from 'lucide-static/icons/music.svg?raw';
-import scissors from 'lucide-static/icons/scissors.svg?raw';
 import cropIcon from 'lucide-static/icons/crop.svg?raw';
 import silent from 'lucide-static/icons/volume-x.svg?raw';
 import gauge from 'lucide-static/icons/gauge.svg?raw';
@@ -115,11 +116,11 @@ import droplets from 'lucide-static/icons/droplets.svg?raw';
 export const icons = Object.fromEntries(Object.entries({
   comment, send, at,
   overview, camera, house, refrigerator, cart, book, wallet, plus, more, edit, trash, headphones, note, chevron, search, mic, ai, image, document, menu, close,
-  pin, pinOff, copy, clipboard, check, undo, history, grip, keyboard, users, lock, kanban, tree, todo,
+  pin, pinOff, scissors, scanText, copy, clipboard, check, undo, history, grip, keyboard, users, lock, kanban, tree, todo,
   calendar, bell, timer, user, flag, play, stop, repeat, palette, grid, settings, userPlus,
   folder, folderOpen, file, fileText, folderPlus, filePlus, save, columns, command, eye, refresh, external,
   select, back, moveTo,
-  barcode, film, music, scissors, cropIcon, silent, gauge, splitIcon, combine, eyeOff, shield, shrink, expand, rotate, tableIcon, captions, archive, waves,
+  barcode, film, music, cropIcon, silent, gauge, splitIcon, combine, eyeOff, shield, shrink, expand, rotate, tableIcon, captions, archive, waves,
   calendarDays, habit, hourglass, utensils, chart, download, upload, layout, flame, code, cloud,
   sun, moon, sunrise, sunset, cloudSun, cloudMoon, fog, drizzle, rain, snow, storm,
   monitor, gift, coins, mapPin, widen, cpu, wind, droplets,

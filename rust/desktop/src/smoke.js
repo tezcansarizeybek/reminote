@@ -43,6 +43,50 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       localStorage.setItem('smoke.island', text);
       return;
     }
+    if (bridge.kind === 'shelf') {
+      (await wait('[data-do=on]')).click();
+      await wait('[data-do=off]');
+      await sleep(1200);
+      await bridge.shelf.tell('text', 'Askı denemesi');
+      await until('copied text', () => [...document.querySelectorAll('.shelf-item pre')].some((p) => p.textContent === 'Askı denemesi'));
+      localStorage.setItem('smoke.shelf', 'text');
+      const image = await until('snip on the shelf', () => [...document.querySelectorAll('.shelf-item img')].find((i) => i.naturalWidth > 100));
+      await report(['snip on the shelf', image.naturalWidth, image.naturalHeight, document.querySelectorAll('.shelf-item').length]);
+      localStorage.setItem('smoke.shelf', 'picture');
+      return;
+    }
+    if (bridge.kind === 'snip') {
+      await wait('.snip-hint');
+      await until('snip on screen', () => !document.hidden && innerWidth > 700);
+      await report(['snip', innerWidth, innerHeight, document.querySelector('canvas').width]);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      (await wait('.snip-bar [data-do=copy]')).click();
+      return;
+    }
+    if (bridge.kind === 'assistant') {
+      await window.__TAURI__.core.invoke('desktop', { op: 'clipboard', arg: null });
+      (await wait('[data-do=today]')).click();
+      const text = await until('my day', () => [...document.querySelectorAll('.assist-msg')].map((m) => m.innerText).find((s) => s.includes('Elma')));
+      await report(['assistant', innerWidth, innerHeight, text]);
+      // The note the meeting left: the list has only its title, choosing it opens the text.
+      const pick = document.querySelector('[name=note]');
+      pick.value = (await until('note to choose', () => [...pick.options].find((o) => /^(Toplantı|Meeting)/.test(o.text)))).value;
+      pick.dispatchEvent(new Event('change'));
+      const length = await until('text of the note', () => Number(document.querySelector('[data-source]').innerText.match(/· (\d+)/)?.[1]));
+      if (length < 40) throw Error('the note came without its text: ' + length);
+      await report(['note in the assistant', length]);
+      localStorage.setItem('smoke.assistant', 'day');
+      return;
+    }
+    if (bridge.kind === 'meeting') {
+      const area = await wait('[name=transcript]');
+      area.value = 'Sürüm cuma günü çıkıyor.';
+      document.querySelector('[data-do=save]').click();
+      await until('meeting saved', () => /kaydedildi|Saved/.test(document.body.innerText));
+      await report(['meeting', innerWidth, innerHeight, 'screen sound', !!navigator.mediaDevices?.getDisplayMedia]);
+      localStorage.setItem('smoke.assistant', 'meeting');
+      return;
+    }
     if (bridge.kind !== 'main') return;
     if (run === 'login') {
       const out = await until('page', () => document.querySelector('#google, #logout, #out'));
@@ -130,6 +174,24 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       await until('note from the island', () => [...document.querySelectorAll('dialog[open]')].some((d) =>
         (d.innerText + [...d.querySelectorAll('input, textarea')].map((i) => i.value).join(' ')).includes('Merhaba İzmir')));
       await report('note from the island');
+      for (const [which, done] of [['meeting', 'meeting'], ['assistant', 'day']]) {
+        localStorage.removeItem('smoke.assistant');
+        await bridge.openAssistant(which);
+        await until(which, () => localStorage.getItem('smoke.assistant') === done);
+      }
+      // The list waits while the editor of the island's note is open.
+      document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+      location.hash = '#/notes';
+      const note = await until('meeting note', () => document.querySelector('#view').innerText.match(/(Toplantı|Meeting) \d.*|Meeting [A-Z].*\d/)?.[0]);
+      await report(['meeting note', note]);
+      localStorage.removeItem('smoke.shelf');
+      await bridge.openShelf();
+      await until('text on the shelf', () => localStorage.getItem('smoke.shelf') === 'text');
+      await bridge.startSnip();
+      const snipped = await until('snip', () => localStorage.getItem('smoke.shelf') === 'picture').catch(() => false);
+      // macOS asks the user before a program may see the screen, and nobody answers there.
+      if (!snipped && !/Macintosh/.test(navigator.userAgent)) throw Error('missing snip');
+      await report(['shelf', snipped]);
     } else if (run === 'offline') {
       await wait('.highlights');
       await buy('Armut');

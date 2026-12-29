@@ -42,7 +42,7 @@ jobs:
           fi
           changed=$(git diff --name-only "$base" HEAD)
           echo "$changed"
-          echo "web=$(echo "$changed" | grep -qE '^web/(src|public|index.html|desktop-signin.html|desktop-island.html|package|vite)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "web=$(echo "$changed" | grep -qE '^web/(src|public|index.html|desktop-[a-z]+.html|package|vite)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "office=$(echo "$changed" | grep -qx 'office/VERSION' && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "api=$(echo "$changed" | grep -qE '^(rust/api/|Cargo)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
 

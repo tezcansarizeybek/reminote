@@ -9,6 +9,7 @@ mod island;
 mod media;
 mod print;
 mod settings;
+mod shelf;
 #[cfg(windows)]
 mod spots;
 mod tools;
@@ -34,10 +35,14 @@ const SITE: Option<&str> = option_env!("REMINOTE_SITE");
 fn turkish() -> bool {
     sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("tr"))
 }
-const KEYS: [(&str, &str); 3] = [
+const KEYS: [(&str, &str); 7] = [
     ("Control+Alt+N", "quick"),
     ("Control+Alt+T", "today"),
     ("Control+Alt+B", "board"),
+    ("Control+Alt+V", "shelf"),
+    ("Control+Alt+S", "snip"),
+    ("Control+Alt+A", "assistant"),
+    ("Control+Alt+M", "meeting"),
 ];
 
 fn local(url: &tauri::Url) -> bool {
@@ -131,7 +136,11 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     let (width, height, path) = match kind {
         "quick" => (620., 640., "index.html?window=quick#/"),
         "today" => (340., 480., "index.html?window=today#/agenda"),
+        "assistant" => (440., 640., "index.html?window=assistant#/assistant"),
+        "meeting" => (440., 640., "index.html?window=meeting#/meeting"),
         "island" => (340., 340., "desktop-island.html"),
+        "shelf" => (420., 580., "desktop-shelf.html"),
+        "snip" => (800., 600., "desktop-shelf.html"),
         _ if widgets::is_widget(kind) => {
             let sizes = app.state::<settings::Store>().get().widget_sizes;
             let (w, h) = sizes
@@ -153,7 +162,7 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     };
     #[cfg(windows)]
     let builder = builder.additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
-    let pinned = matches!(kind, "quick" | "island")
+    let pinned = matches!(kind, "quick" | "island" | "shelf" | "snip")
         || kind == "today" && app.state::<settings::Store>().get().today_pinned;
     // Opening the island must not take the focus from the program the file comes from.
     let builder = if kind == "island" {
@@ -172,6 +181,11 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
             .minimizable(false)
             .resizable(!widgets::pinned(app, kind))
             .visible_on_all_workspaces(true)
+    } else if matches!(kind, "shelf" | "snip") {
+        // A shadow would add an edge around the picture of the screen.
+        builder
+            .visible_on_all_workspaces(true)
+            .shadow(kind == "shelf")
     } else {
         builder
     };
@@ -186,14 +200,23 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     } else {
         builder.disable_drag_drop_handler()
     };
+    // The assistants are windows like any other program's: they stay open next to the work.
+    let own = matches!(kind, "main" | "assistant" | "meeting");
+    let title = match (kind, turkish()) {
+        ("assistant", true) => "Kişisel asistan",
+        ("assistant", _) => "Personal assistant",
+        ("meeting", true) => "Toplantı asistanı",
+        ("meeting", _) => "Meeting assistant",
+        _ => "Reminote",
+    };
     let w = builder
-        .title("Reminote")
+        .title(title)
         .inner_size(width, height)
         .min_inner_size(smallest.0, smallest.1)
         .visible(false)
         .center()
-        .decorations(kind == "main")
-        .skip_taskbar(kind != "main")
+        .decorations(own)
+        .skip_taskbar(!own)
         .always_on_top(pinned)
         .zoom_hotkeys_enabled(true)
         // Reminders keep their timing while the window is hidden in the tray.
@@ -226,8 +249,16 @@ fn window(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     Ok(w)
 }
 fn show(app: &AppHandle, kind: &str, arg: &Value) -> tauri::Result<()> {
+    match kind {
+        "shelf" => return shelf::open(app),
+        "snip" => {
+            shelf::snip(app, arg.as_str().unwrap_or_default());
+            return Ok(());
+        }
+        _ => {}
+    }
     let label = match kind {
-        "today" | "quick" => kind,
+        "today" | "quick" | "assistant" | "meeting" => kind,
         _ => "main",
     };
     let exists = app.get_webview_window(label).is_some();
@@ -275,7 +306,9 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             }
             return Ok(json!(std::env::var("REMINOTE_SMOKE").unwrap_or_default()));
         }
-        "show" | "quick" | "today" => show(app, &op, &arg).map_err(err)?,
+        "show" | "quick" | "today" | "shelf" | "snip" | "assistant" | "meeting" => {
+            show(app, &op, &arg).map_err(err)?
+        }
         "ready" if window.label() == "main" => {
             let state = app.state::<Mutex<Route>>();
             let mut route = state.lock().map_err(err)?;
@@ -307,7 +340,16 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             }
         }
         "pinned" => return window.is_always_on_top().map(Value::Bool).map_err(err),
-        "keys" => return Ok(json!({"quick":KEYS[0].0,"today":KEYS[1].0})),
+        "keys" => {
+            return Ok(
+                json!({"quick":KEYS[0].0,"today":KEYS[1].0,"shelf":KEYS[3].0,"snip":KEYS[4].0,"assistant":KEYS[5].0,"meeting":KEYS[6].0}),
+            );
+        }
+        "clipboard" if window.label() == "assistant" => {
+            // Only when its button is pressed. No text is not an error.
+            let text = arboard::Clipboard::new().and_then(|mut c| c.get_text());
+            return Ok(json!(text.unwrap_or_default()));
+        }
         "version" => return Ok(json!(app.package_info().version.to_string())),
         "focus" => {
             if let Some(tray) = app.tray_by_id("main") {
@@ -422,6 +464,10 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             "Bugün penceresi",
             "Dosya Adası",
             "Masaüstü widget’ları",
+            "Askı",
+            "Ekran alıntısı",
+            "Kişisel asistan",
+            "Toplantı asistanı",
             "Oturum açılınca başlat",
             "Çıkış",
         ]
@@ -434,6 +480,10 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             "Today window",
             "File Island",
             "Desktop widgets",
+            "Shelf",
+            "Screen snip",
+            "Personal assistant",
+            "Meeting assistant",
             "Start at login",
             "Quit",
         ]
@@ -442,7 +492,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     let check = CheckMenuItem::with_id(
         app,
         "auto",
-        labels[7],
+        labels[11],
         true,
         auto.is_enabled().unwrap_or(false),
         None::<&str>,
@@ -476,11 +526,39 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         )?)
         .item(&today)
         .item(&widgets_item)
+        .item(&MenuItem::with_id(
+            app,
+            "shelf",
+            labels[7],
+            true,
+            Some(KEYS[3].0),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "snip",
+            labels[8],
+            true,
+            Some(KEYS[4].0),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "assistant",
+            labels[9],
+            true,
+            Some(KEYS[5].0),
+        )?)
+        .item(&MenuItem::with_id(
+            app,
+            "meeting",
+            labels[10],
+            true,
+            Some(KEYS[6].0),
+        )?)
         .separator()
         .item(&island_item)
         .item(&check)
         .separator()
-        .text("quit", labels[8])
+        .text("quit", labels[12])
         .build()?;
     app.manage(TodayItem(today));
     app.manage(widgets::Item(widgets_item));
@@ -520,7 +598,8 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             "widgets" => {
                 let _ = widgets::toggle(app);
             }
-            op @ ("show" | "board" | "convert" | "quick" | "today") => {
+            op @ ("show" | "board" | "convert" | "quick" | "today" | "shelf" | "snip"
+            | "assistant" | "meeting") => {
                 let _ = show(app, op, &Value::Null);
             }
             _ => {}
@@ -543,6 +622,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         main.show()?;
     }
     island::start(handle);
+    shelf::start(handle);
     if today_open {
         show(handle, "today", &json!(true))?;
     }
@@ -568,7 +648,7 @@ fn main() {
         }))
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&["quick", "island"])
+                .with_denylist(&["quick", "island", "shelf", "snip"])
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
@@ -587,15 +667,12 @@ fn main() {
                 .build()
                 .unwrap(),
         )
-        .manage(tools::History::default())
         .manage(Mutex::new(Route::default()))
         .invoke_handler(tauri::generate_handler![
             desktop,
             api_request,
             files::files,
             tools::stats,
-            tools::clips,
-            tools::screen,
             google::google,
             island::island_read,
             island::island_save,
@@ -606,7 +683,12 @@ fn main() {
             island::island_unpack,
             island::island_printers,
             island::island_print,
-            island::island_office
+            island::island_office,
+            shelf::shelf,
+            shelf::shelf_picture,
+            shelf::shelf_copy,
+            shelf::shelf_save,
+            shelf::snip_screen
         ])
         .setup(setup)
         .on_webview_event(|view, event| {
@@ -642,6 +724,7 @@ fn main() {
                 }
                 widgets::remember(win.app_handle());
             }
+            WindowEvent::Focused(false) if win.label() == "shelf" => shelf::left(win.app_handle()),
             _ => {}
         })
         .build(tauri::generate_context!())

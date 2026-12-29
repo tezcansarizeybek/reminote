@@ -6,7 +6,7 @@ import './style.css';
 import './file-tools.css';
 import './island.css';
 import { desktop } from './desktop';
-import { NOTE_CHANNEL } from './island-note';
+import { handOver } from './island-note';
 import { INNER, RADIUS, angle, petal, point } from './file-wheel';
 import { initializeLocale, locale } from './i18n';
 import { icons } from './icons';
@@ -180,15 +180,6 @@ function reason(e: unknown): string {
   ];
   return said.find(([pattern]) => pattern.test(text))?.[1] ?? text;
 }
-
-/** The main window opens the note, when someone is signed in there. */
-const handOver = (kind: string, title: string, content: string) => new Promise<boolean>((resolve) => {
-  const channel = new BroadcastChannel(NOTE_CHANNEL), id = crypto.randomUUID();
-  const done = (taken: boolean) => { clearTimeout(timer); channel.close(); resolve(taken); };
-  const timer = setTimeout(() => done(false), 2500);
-  channel.onmessage = ({ data }) => { if (data?.taken === id) done(true); };
-  channel.postMessage({ id, kind, title, content });
-});
 
 function start(island: NonNullable<typeof shell>) {
   let key = 0, over: Dropped[] = [], at: [number, number] | null = null, anchor: [number, number] | null = null;

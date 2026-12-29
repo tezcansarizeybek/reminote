@@ -57,13 +57,13 @@ async function recognizeRecording(blob: Blob, signal: AbortSignal, progress: () 
   });
 }
 
-export function wireDictation(dlg: HTMLDialogElement, area: HTMLTextAreaElement, button: HTMLButtonElement, status: HTMLElement, localOnly = false) {
+export function wireDictation(dlg: HTMLDialogElement, area: HTMLTextAreaElement, button: HTMLButtonElement, status: HTMLElement) {
   const browser = window as typeof window & {
     SpeechRecognition?: new () => Recognition;
     webkitSpeechRecognition?: new () => Recognition;
   };
   const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-  const recognition = !localOnly && Recognizer ? new Recognizer() : null;
+  const recognition = Recognizer ? new Recognizer() : null;
   const abort = new AbortController();
   const localAvailable = !!(navigator.mediaDevices && window.MediaRecorder && window.OfflineAudioContext && window.Worker);
   let local = !recognition;

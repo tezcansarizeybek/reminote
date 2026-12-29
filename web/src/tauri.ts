@@ -1,5 +1,5 @@
 // Keep the desktop contract synchronous at startup, including the two auxiliary windows.
-import type { Desktop } from './desktop';
+import type { Desktop, ShelfItem } from './desktop';
 
 type Shell = {
   core: { invoke<T>(name: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }): Promise<T> };
@@ -67,14 +67,15 @@ function adapt(tauri: Shell): Desktop {
     }
   });
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header, .widget.alone:not(.fixed)') && !e.target.closest('button, a, input, textarea, select, label, [role=button], [data-scroll-x], dialog')) {
+    if (e.button === 0 && e.target instanceof Element && e.target.closest('.mini-bar, .island-tools > header, .shelf > header, .widget.alone:not(.fixed)') && !e.target.closest('button, a, input, textarea, select, label, [role=button], [data-scroll-x], dialog')) {
       void current.startDragging();
     }
   });
   const platform = /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux';
   return {
-    kind, widget, platform, ...(platform === 'linux' ? {} : { screenImage: () => invoke<string>('screen') }),
-    stats: () => invoke('stats'), clips: (op) => invoke('clips', { op }),
+    kind, widget, platform, openShelf: () => action('shelf'), startSnip: () => action('snip'),
+    openAssistant: (which) => action(which), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
+    stats: () => invoke('stats'),
     show: (hash) => action('show', hash), quick: () => action('quick'), today: (open) => action('today', open),
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
     widgets: {
@@ -99,6 +100,14 @@ function adapt(tauri: Shell): Desktop {
       onProgress: (cb: (n: number) => void) => void on('island-progress', cb),
       onDrag: (cb: (drag: { at?: [number, number] }) => void) => void on('island-drag', cb),
       onKeys: (cb: (keys: number) => void) => void on('island-keys', cb), onClosed: (cb: () => void) => void on('island-closed', cb),
+    } }),
+    ...(kind !== 'shelf' && kind !== 'snip' ? {} : { shelf: {
+      list: () => invoke<{ on: boolean; items: ShelfItem[] }>('shelf', { op: 'list', arg: null }), mode: () => invoke<string | null>('shelf', { op: 'mode', arg: null }),
+      tell: (op: string, arg?: unknown) => invoke<void>('shelf', { op, arg: arg ?? null }),
+      picture: (id: number) => invoke<ArrayBuffer>('shelf_picture', { id }), screen: () => invoke<ArrayBuffer>('snip_screen'),
+      copy: (image: ImageData, id?: number) => invoke<void>('shelf_copy', new Uint8Array(image.data.buffer), { headers: { width: String(image.width), height: String(image.height), ...(id ? { id: String(id) } : {}) } }),
+      save: async (name: string, contents: Blob) => invoke<string>('shelf_save', new Uint8Array(await contents.arrayBuffer()), { headers: { name: encodeURIComponent(name) } }),
+      onChange: (cb: () => void) => void on('shelf-changed', cb), onSnip: (cb: () => void) => void on('snip-start', cb),
     } }),
     pendingFiles: () => file('pending'), onOpenFiles: (cb) => on('open-files', cb),
     files: {

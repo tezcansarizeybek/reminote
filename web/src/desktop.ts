@@ -5,6 +5,9 @@ import type { Job } from './island-media-tools';
 export type FileEntry = { name: string; path: string; dir: boolean };
 export type FileRead = { text?: string; bom?: boolean; eol?: '\n' | '\r\n'; encoding?: string; mtime?: number; size?: number; binary?: boolean; tooBig?: boolean };
 
+/** A copied text, or a picture with its type. */
+export type ShelfItem = { id: number; time: number; text?: string; type?: string };
+
 /** Where the widgets on the desktop stand, in cells of each screen's grid (rust/desktop/src/arrangement.rs). */
 export type Arrangement = {
   screens: [columns: number, rows: number][];
@@ -12,7 +15,7 @@ export type Arrangement = {
 };
 
 export type Desktop = {
-  kind: 'main' | 'quick' | 'today' | 'island' | 'widget';
+  kind: 'main' | 'quick' | 'today' | 'island' | 'widget' | 'shelf' | 'snip' | 'assistant' | 'meeting';
   /** Which widget this window shows, in a widget's own window. */
   widget?: string;
   /** Widgets in windows of their own behind the other programs (missing before 2.8). */
@@ -28,15 +31,20 @@ export type Desktop = {
   };
   show(hash?: string): Promise<void>;
   stats?(): Promise<{ cpu: number; available: number; total: number; diskFree: number; disk: number }>;
-  screenImage?(): Promise<string>;
-  clips?(action: 'start' | 'read' | 'stop'): Promise<string[] | null>;
+  /** Opens the shelf, or lets the user cut a part of the screen (missing in older desktop builds). */
+  openShelf?(): Promise<void>;
+  startSnip?(): Promise<void>;
+  /** Opens an assistant in its own window (missing in older desktop builds). */
+  openAssistant?(which: 'assistant' | 'meeting'): Promise<void>;
+  /** Only in the personal assistant's window. */
+  clipboardText?(): Promise<string>;
   quick(): Promise<void>;
   today(open?: boolean): Promise<void>;
   hide(): Promise<void>;
   /** Keeps the window above the others; a widget's window in its place instead. */
   pin(pinned: boolean): Promise<void>;
   pinned(): Promise<boolean>;
-  keys(): Promise<{ quick: string; today: string }>;
+  keys(): Promise<{ quick: string; today: string; shelf?: string; snip?: string; assistant?: string; meeting?: string }>;
   version(): Promise<string>;
   /** Node's process.platform: win32, darwin or linux (missing before 2.1). */
   platform?: string;
@@ -69,6 +77,21 @@ export type Desktop = {
     office(n: number): Promise<ArrayBuffer>;
     onProgress(cb: (n: number) => void): void;
   };
+  /** Only in the windows of the shelf and the screen snip. */
+  shelf?: {
+    list(): Promise<{ on: boolean; items: ShelfItem[] }>;
+    tell(op: 'on' | 'pin' | 'remove' | 'clear' | 'text' | 'snip' | 'ready' | 'close', arg?: unknown): Promise<void>;
+    picture(id: number): Promise<ArrayBuffer>;
+    /** Puts a picture on the clipboard; without a number it goes on the shelf too. */
+    copy(image: ImageData, id?: number): Promise<void>;
+    save(name: string, contents: Blob): Promise<string>;
+    /** What the snip is for, or null when there is none. */
+    mode(): Promise<string | null>;
+    /** Width and height as 32-bit numbers, then the pixels. */
+    screen(): Promise<ArrayBuffer>;
+    onChange(cb: () => void): void;
+    onSnip(cb: () => void): void;
+  };
   pendingFiles(): Promise<string[]>;
   onOpenFiles(cb: (list: string[]) => void): () => void;
   files: {
@@ -93,8 +116,11 @@ export type Desktop = {
 };
 
 export const desktop = (globalThis as { reminoteDesktop?: Desktop }).reminoteDesktop ?? null;
+/** The windows that hold one assistant and nothing else. */
+export const assistantWindow = desktop?.kind === 'assistant' || desktop?.kind === 'meeting' ? desktop.kind : null;
 export const isDesktop = () => !!desktop;
 /** Which window of the desktop app this page is: the main one, quick add, or Today. */
 export const desktopWindow = () => desktop?.kind ?? null;
 
 if (desktop) document.documentElement.classList.add('desktop', `desktop-${desktop.kind}`);
+if (assistantWindow) document.documentElement.classList.add('desktop-mini');

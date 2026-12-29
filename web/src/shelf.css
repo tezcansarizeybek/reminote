@@ -1,0 +1,34 @@
+html.desktop-shelf, html.desktop-shelf body, html.desktop-snip, html.desktop-snip body { height: 100%; margin: 0; overflow: hidden; }
+#shelf { height: 100%; }
+.shelf { height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); border: 1px solid var(--line); }
+.shelf > header { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
+.shelf > header strong { flex: 1; }
+.shelf > header .on { color: var(--brand); background: var(--brand-soft); }
+.shelf-list { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.shelf-item { flex: none; position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.shelf-item:hover, .shelf-item:focus-within { border-color: var(--brand); }
+.shelf-item > button { display: block; width: 100%; padding: 10px 12px 34px; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.shelf-item pre { margin: 0; font: inherit; font-size: .92rem; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.shelf-item img { display: block; max-width: 100%; max-height: 150px; margin: auto; border-radius: 6px; }
+.shelf-item footer { position: absolute; inset: auto 6px 4px 12px; display: flex; align-items: center; }
+.shelf-item small { flex: 1; color: var(--muted); }
+.shelf-item .icon-btn { width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 5px; }
+.shelf-item .icon-btn svg { width: 16px; height: 16px; }
+.shelf-empty { margin: auto; padding: 20px; max-width: 320px; text-align: center; color: var(--muted); line-height: 1.5; }
+.shelf-foot { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
+.shelf-foot span { flex: 1; }
+.shelf-text { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; padding: 12px; min-height: 0; }
+.shelf-text textarea { resize: none; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; }
+.shelf-text nav { display: flex; gap: 8px; }
+
+.snip { position: fixed; inset: 0; cursor: crosshair; user-select: none; touch-action: none; overflow: hidden; background: #000; }
+.snip canvas { width: 100%; height: 100%; display: block; }
+.snip-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .38); pointer-events: none; }
+.snip-area { position: absolute; box-shadow: 0 0 0 9999px rgb(0 0 0 / .45); outline: 1.5px solid #fff; pointer-events: none; }
+.snip-area small { position: absolute; bottom: 100%; left: 0; margin-bottom: 6px; padding: 2px 7px; border-radius: 6px; background: rgb(0 0 0 / .75); color: #fff; white-space: nowrap; }
+.snip-hint, .snip-bar, .snip-text { position: absolute; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / .4); cursor: default; }
+.snip-hint { top: 24px; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
+.snip-bar { display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 14px; white-space: nowrap; }
+.snip-bar [role=status]:not(:empty) { padding: 0 8px; }
+.snip-text { inset: 0; margin: auto; width: min(620px, 90vw); height: min(420px, 80vh); border-radius: 18px; }
+.shelf-reading { display: contents; }

@@ -166,6 +166,15 @@ Ses ve video [FFmpeg](https://ffmpeg.org) ile işlenir. Bilgisayarda yoksa ilk k
 (Windows ve Apple Silicon); Linux'ta ve Intel Mac'te paket yöneticisinden kurulur. Dosyayı ortaya bırakınca son kullanılan işlem yinelenir.
 Simge menüsünden kapatılabilir. Linux'ta yalnızca X11 oturumlarında çalışır; Wayland'da dosya Reminote penceresinin üstüne sürüklenir.
 
+**Askı ve ekran alıntısı:** `Ctrl+Alt+V` her programda Askı'yı açar: izin verilince kopyalanan son 10 metin ve görsel yalnızca bellekte
+tutulur, parola yöneticilerinin işaretlediği kopyalar alınmaz (Linux'ta böyle bir işaret yok). `Ctrl+Alt+S` imlecin olduğu ekranı
+dondurur; çizilen alan kopyalanır, kaydedilir ya da metni bilgisayarda okunur. Linux'ta ekran alıntısı yalnızca X11 oturumlarında çalışır.
+
+**Asistanlar:** `Ctrl+Alt+A` kişisel asistanı, `Ctrl+Alt+M` toplantı asistanını kendi penceresinde açar; ana pencere kapalı olabilir.
+Kişisel asistan metin, not ya da pano içeriği özetler, soru yanıtlar ve günün kayıtlarını getirir. Toplantı asistanı mikrofonu
+(Windows'ta istenirse sistem sesini de) bilgisayarda yazıya döker, karar ve görev cümlelerini bulur, nota kaydeder; ses saklanmaz. Modeller ilk
+kullanımda indirilir: dil modeli yaklaşık 570 MB ve WebGPU ister, konuşma modeli ekran kartına göre 80–410 MB'tır.
+
 ## Sürüm ve yayın
 
 Sürüm numarası `web/package.json` ve `desktop/package.json` içinde aynı tutulur. Android `versionCode` bu numaradan

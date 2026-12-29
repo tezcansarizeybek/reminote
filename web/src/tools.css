@@ -180,3 +180,4 @@ html.split .toolbox nav {
 .tool-body .tool-drop:hover { border-color: var(--brand); }
 .tool-body textarea { line-height: 1.55; }
 .tool-body .btn[hidden] { display: none; }
+.toolbox ol { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; line-height: 1.5; }

@@ -17,7 +17,11 @@
             "quick",
             "today",
             "island",
-            "widget-*"
+            "widget-*",
+            "shelf",
+            "snip",
+            "assistant",
+            "meeting"
           ],
           "permissions": [
             "core:event:allow-listen",

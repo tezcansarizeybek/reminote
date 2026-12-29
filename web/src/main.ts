@@ -1,5 +1,5 @@
 import { enterView, installPullToRefresh, leaveView } from './feel';
-import { desktop, desktopWindow } from './desktop';
+import { assistantWindow, desktop, desktopWindow } from './desktop';
 import './files';
 import { openPalette, setCommands, type PickItem } from './palette';
 import { snapshot, watch, type NoteDoc as SyncNote } from './sync';
@@ -366,7 +366,7 @@ function renderShell() {
     setMenu(false);
     showShortcuts();
   });
-  installShortcuts(focusSearch);
+  if (!assistantWindow) installShortcuts(focusSearch);
   // In the desktop app only the main window reminds (the quick and Today windows would repeat it).
   if (!desktop || desktop.kind === 'main') {
     startReminders();
@@ -375,7 +375,7 @@ function renderShell() {
     void import('./push').then((m) => m.startPush());
     startWidgets();
   }
-  installCommands();
+  if (!assistantWindow) installCommands();
   if (isNative() || desktop?.kind === 'main') void import('./update').then((u) => u.watchForUpdates());
   app.querySelectorAll('.menu-link').forEach((link) => link.addEventListener('click', () => setMenu(false)));
   stopMentions?.();
@@ -491,14 +491,14 @@ function closeSplit(forget = true) {
 
 function restoreSplit() {
   const saved = localStorage.getItem('remi.split');
-  if (saved !== null && !desktop?.kind.match(/quick|today|widget/) && innerWidth >= 1000 && !document.getElementById('splitSide')) openSplit(saved);
+  if (saved !== null && (!desktop || desktop.kind === 'main') && innerWidth >= 1000 && !document.getElementById('splitSide')) openSplit(saved);
 }
 
 let desktopReady = false;
 
 /** The quick-add window opens the add menu and hides when it is done; Today shows the agenda. */
 function startDesktopWindow() {
-  if (!desktop || desktop.kind === 'main') return;
+  if (!desktop || desktop.kind === 'main' || assistantWindow) return;
   if (desktop.kind === 'today') {
     if (!document.getElementById('miniBar')) {
       const bar = document.createElement('div');
@@ -572,6 +572,12 @@ let pullReady = false;
 function route() {
   const old = document.getElementById('view');
   if (!old) return;
+  // An assistant's window shows nothing else: other screens open in the main window.
+  if (assistantWindow && location.hash !== '#/' + assistantWindow) {
+    if (location.hash.length > 2) void desktop!.show(location.hash);
+    history.replaceState(null, '', '#/' + assistantWindow);
+    if (old.childElementCount) return;
+  }
   leaveView();
   // A fresh element per screen: listeners a screen adds to its host must not pile up
   // across visits (each would open its own dialog).

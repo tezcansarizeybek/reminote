@@ -232,12 +232,17 @@ fn near(w: &WebviewWindow) -> tauri::Result<bool> {
 }
 /// Where on the pointer's screen.
 #[derive(PartialEq)]
-enum Spot {
+pub enum Spot {
     Pointer,
     Middle,
     Bottom,
 }
-fn place(app: &AppHandle, w: &WebviewWindow, size: (f64, f64), spot: Spot) -> tauri::Result<()> {
+pub fn place(
+    app: &AppHandle,
+    w: &WebviewWindow,
+    size: (f64, f64),
+    spot: Spot,
+) -> tauri::Result<()> {
     let c = app.cursor_position()?;
     let Some(m) = app.monitor_from_point(c.x, c.y)?.or(app.primary_monitor()?) else {
         return Ok(());
@@ -684,7 +689,7 @@ pub async fn island_office(window: WebviewWindow, n: usize) -> Result<tauri::ipc
         .map(tauri::ipc::Response::new)
         .map_err(err)
 }
-fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let mut f = std::fs::File::create_new(path)?;
     if let Err(e) = f.write_all(bytes) {
         drop(f);
@@ -766,6 +771,10 @@ pub fn action(w: &WebviewWindow, arg: &Value) -> Result<Value> {
 #[tauri::command]
 pub async fn island_picture(window: WebviewWindow, request: tauri::ipc::Request<'_>) -> Result<()> {
     only_island(&window)?;
+    let (width, height, bytes) = pixels(&request)?;
+    copy_picture(width, height, bytes)
+}
+pub fn pixels(request: &tauri::ipc::Request<'_>) -> Result<(usize, usize, Vec<u8>)> {
     let side = |key: &str| -> Result<usize> {
         let v = request.headers().get(key).and_then(|v| v.to_str().ok());
         v.and_then(|s| s.parse().ok()).ok_or("Missing size".into())
@@ -777,6 +786,9 @@ pub async fn island_picture(window: WebviewWindow, request: tauri::ipc::Request<
     if width.checked_mul(height).and_then(|n| n.checked_mul(4)) != Some(bytes.len()) {
         return Err("Wrong size".into());
     }
+    Ok((width, height, bytes.clone()))
+}
+pub fn copy_picture(width: usize, height: usize, bytes: Vec<u8>) -> Result<()> {
     let image = arboard::ImageData {
         width,
         height,

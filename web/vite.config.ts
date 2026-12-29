@@ -141,7 +141,7 @@ export default defineConfig(({mode}) => ({
   },
   build: {
     rollupOptions: {
-      input: ['index.html', 'desktop-signin.html', 'desktop-island.html'],
+      input: ['index.html', 'desktop-signin.html', 'desktop-island.html', 'desktop-shelf.html'],
       output: {
         // Static hosts already serve .js as JavaScript. PDF.js still loads the worker as a module.
         assetFileNames: (asset) => asset.names.some((name) => name.endsWith('.mjs'))

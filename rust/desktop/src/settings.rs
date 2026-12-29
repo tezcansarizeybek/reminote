@@ -12,6 +12,8 @@ pub struct Settings {
     pub today_placed: bool,
     /// The wheel opens over files dragged outside the app too.
     pub island: bool,
+    /// Copied texts and pictures are kept on the shelf; off until the user asks for it.
+    pub shelf: bool,
     /// Home screen widgets on the desktop, and whether they are shown.
     pub widgets: Vec<String>,
     pub widgets_on: bool,
@@ -41,6 +43,7 @@ impl Default for Settings {
             today_pinned: true,
             today_placed: false,
             island: true,
+            shelf: false,
             widgets: vec![],
             widgets_on: true,
             widgets_placed: vec![],
