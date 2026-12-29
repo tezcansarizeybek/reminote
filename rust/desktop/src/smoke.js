@@ -44,7 +44,9 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       return;
     }
     if (bridge.kind === 'shelf') {
-      (await wait('[data-do=on]')).click();
+      // On a computer that ran this before, it may be on already.
+      const allow = await wait('[data-do=on], [data-do=off]');
+      if (allow.dataset.do === 'on') allow.click();
       await wait('[data-do=off]');
       await sleep(1200);
       await bridge.shelf.tell('text', 'Askı denemesi');
@@ -87,6 +89,11 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       localStorage.setItem('smoke.assistant', 'meeting');
       return;
     }
+    if (bridge.widget === 'desktopfiles') {
+      await wait('.w-files button, .w-empty');
+      localStorage.setItem('smoke.files', String(document.querySelectorAll('.w-files button').length));
+      return;
+    }
     if (bridge.kind !== 'main') return;
     if (run === 'login') {
       const out = await until('page', () => document.querySelector('#google, #logout, #out'));
@@ -107,11 +114,42 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       if (button.id !== 'google') button.click();
       const google = await wait('#google');
       for (const d of await indexedDB.databases()) if (d.name.startsWith('reminote.')) indexedDB.deleteDatabase(d.name);
+      // The emulators have no full Office editor.
+      localStorage.setItem('reminote.office', 'simple');
       google.click();
       await wait('#app nav');
       await report('signed in through the browser');
       await until('opened file', () => location.hash === '#/files' && document.querySelector('.cm-content')?.innerText.includes('Merhaba'));
       await report('file from the command line');
+      // A document opens in its editor, over the text file, and is saved where it was.
+      const editor = (name) => [...document.querySelectorAll('dialog.file-pdf[open]')].find((d) => d.querySelector('h2').textContent === name);
+      const words = await until('document', () => editor('mektup.docx')?.querySelector('.office-text'));
+      if (words.textContent !== 'Sayın Ayşe') throw Error('document shows ' + words.textContent);
+      words.textContent = 'Sayın Çiğdem';
+      words.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      editor('mektup.docx').querySelector('[data-save]').click();
+      await until('saved document', () => !editor('mektup.docx'));
+      await report('document saved');
+      // One that another program changed meanwhile: it asks before it writes over it.
+      const line = await until('table', () => { const l = editor('tablo.xlsx')?.querySelector('.sheet-input'); return l?.value === '41' && l; });
+      line.value = '42';
+      line.dispatchEvent(new Event('change'));
+      const ask = window.confirm;
+      let asked = 0;
+      window.confirm = () => ++asked > 1;
+      await report('change the table');
+      await sleep(1000);
+      const saveTable = editor('tablo.xlsx').querySelector('[data-save]');
+      saveTable.click();
+      await until('kept table', () => asked === 1 && !saveTable.disabled);
+      saveTable.click();
+      await until('saved table', () => !editor('tablo.xlsx'));
+      window.confirm = ask;
+      await report(['table saved after asking', asked]);
+      const savePaper = await until('PDF', () => { const b = editor('belge.pdf')?.querySelector('[data-save]'); return b && !b.disabled && b; });
+      savePaper.click();
+      await until('saved PDF', () => !editor('belge.pdf'));
+      await report('PDF saved');
       location.hash = '#/';
       await wait('.highlights');
       await buy('Elma');
@@ -155,6 +193,16 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       await bridge.show('#/tools/system');
       await sleep(500);
       await report(await bridge.stats());
+      // Some systems in CI have no desktop folder.
+      const lying = await bridge.desktopFiles().catch((e) => String(e));
+      if (bridge.platform === 'win32' && !Array.isArray(lying)) throw Error('desktop files: ' + lying);
+      if (await bridge.openDesktopFile({ path: bridge.platform === 'win32' ? 'C:\\Windows\\notepad.exe' : '/bin/sh' }).then(() => true, () => false)) throw Error('opened from elsewhere');
+      localStorage.removeItem('smoke.files');
+      await w.set('desktopfiles', true, [380, 340]);
+      const shown = await until('desktop files widget', () => localStorage.getItem('smoke.files'));
+      if (Number(shown) !== (Array.isArray(lying) ? lying.length : 0)) throw Error('desktop files shown: ' + shown);
+      await w.set('desktopfiles', false, [0, 0]);
+      await report(['desktop files', Array.isArray(lying) ? lying.length : lying, shown]);
       await bridge.today(true);
       await sleep(1500);
       await bridge.quick();

@@ -99,17 +99,17 @@ export const focus: Widget = {
 // Exchange rates of the European Central Bank and others, through frankfurter.dev; nothing about the user is sent.
 
 const RATES = 'remi.rates', RATE_BASE = 'remi.rates.base';
-const CURRENCIES = ['TRY', 'USD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'INR', 'BRL', 'IDR', 'CAD', 'AUD', 'SEK', 'PLN'];
-const HOME: Partial<Record<string, string>> = { tr: 'TRY', en: 'USD', 'zh-CN': 'CNY', hi: 'INR', mr: 'INR', bn: 'INR', pt: 'BRL', id: 'IDR' };
+export const CURRENCIES = ['TRY', 'USD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'INR', 'BRL', 'IDR', 'CAD', 'AUD', 'SEK', 'PLN'];
+export const HOME: Partial<Record<string, string>> = { tr: 'TRY', en: 'USD', 'zh-CN': 'CNY', hi: 'INR', mr: 'INR', bn: 'INR', pt: 'BRL', id: 'IDR' };
 type Rates = { at: number; date: string; eur: Record<string, number> };
-const savedRates = (): Rates | null => {
+export const savedRates = (): Rates | null => {
   try {
     return JSON.parse(localStorage.getItem(RATES) ?? 'null');
   } catch {
     return null;
   }
 };
-async function loadRates() {
+export async function loadRates() {
   const res = await fetch(`https://api.frankfurter.dev/v2/rates?base=EUR&quotes=${CURRENCIES.filter((c) => c !== 'EUR').join(',')}`, { signal: AbortSignal.timeout(15_000), referrerPolicy: 'no-referrer' });
   if (!res.ok) throw new Error(`Rates ${res.status}`);
   const rows = (await res.json()) as { date: string; quote: string; rate: number }[];

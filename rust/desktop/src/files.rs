@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, ipc};
 
 #[derive(Serialize, Deserialize, Default)]
 struct Access {
@@ -205,6 +205,8 @@ fn mtime(m: &fs::Metadata) -> u128 {
         .unwrap_or_default()
         .as_millis()
 }
+/// The largest file opened whole in the PDF and Office editors.
+const MOST: u64 = 200 * 1024 * 1024;
 const UTF16: &str = "UTF-16 LE";
 const TURKISH: &str = "Windows-1254";
 fn read(p: &Path) -> Result<Value> {
@@ -213,7 +215,7 @@ fn read(p: &Path) -> Result<Value> {
         return Err("Not a file".into());
     }
     if m.len() > 8 * 1024 * 1024 {
-        return Ok(json!({"tooBig":true,"size":m.len()}));
+        return Ok(json!({"tooBig":true,"mtime":mtime(&m),"size":m.len()}));
     }
     let bytes = fs::read(p).map_err(err)?;
     let bom = bytes.starts_with(&[239, 187, 191]);
@@ -238,7 +240,7 @@ fn read(p: &Path) -> Result<Value> {
                 * 10
                 > sample.len()
         {
-            return Ok(json!({"binary":true,"size":m.len()}));
+            return Ok(json!({"binary":true,"mtime":mtime(&m),"size":m.len()}));
         }
         match std::str::from_utf8(if bom { &bytes[3..] } else { &bytes }) {
             Ok(text) => text.to_owned(),
@@ -282,13 +284,66 @@ fn write(p: &Path, text: &str, opt: &Value) -> Result<Value> {
         }
         bytes.extend_from_slice(text.as_bytes());
     }
+    replace(p, &bytes)
+}
+/// Puts the new contents in place in one step, so a failed save leaves the old file.
+fn replace(p: &Path, bytes: &[u8]) -> Result<Value> {
     let mut f = tempfile::NamedTempFile::new_in(p.parent().ok_or("Bad path")?).map_err(err)?;
-    f.write_all(&bytes).map_err(err)?;
+    f.write_all(bytes).map_err(err)?;
     if let Ok(m) = p.metadata() {
         f.as_file().set_permissions(m.permissions()).map_err(err)?
     }
     f.persist(p).map_err(err)?;
     Ok(json!(mtime(&p.metadata().map_err(err)?)))
+}
+/// A PDF or Office file, for the editors that work on the whole file.
+#[tauri::command]
+pub async fn file_read(window: WebviewWindow, path: PathBuf) -> Result<ipc::Response> {
+    if window.label() != "main" {
+        return Err("Main window only".into());
+    }
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let grants = app.state::<Grants>();
+        let p = grants.access.lock().map_err(err)?.allowed(&path)?;
+        let m = p.metadata().map_err(err)?;
+        if !m.is_file() || m.len() > MOST {
+            return Err("Too large".into());
+        }
+        fs::read(&p).map(ipc::Response::new).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+/// Saves it back and returns the new time, or null when it is no longer the file read at `mtime`.
+#[tauri::command]
+pub async fn file_write(window: WebviewWindow, request: ipc::Request<'_>) -> Result<Value> {
+    if window.label() != "main" {
+        return Err("Main window only".into());
+    }
+    let header = |name| request.headers().get(name).and_then(|v| v.to_str().ok());
+    let path = percent_encoding::percent_decode_str(header("path").ok_or("Missing path")?)
+        .decode_utf8()
+        .map_err(err)?;
+    let grants = window.state::<Grants>();
+    let p = grants
+        .access
+        .lock()
+        .map_err(err)?
+        .writable(Path::new(&*path))?;
+    let ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Missing contents".into());
+    };
+    let expected = header("mtime").and_then(|v| v.parse().ok());
+    save_over(&p, bytes, expected)
+}
+fn save_over(p: &Path, bytes: &[u8], expected: Option<u128>) -> Result<Value> {
+    if let (Some(expected), Ok(m)) = (expected, p.metadata())
+        && mtime(&m) != expected
+    {
+        return Ok(Value::Null);
+    }
+    replace(p, bytes)
 }
 /// The files of the drag that just ended. macOS keeps them on its drag pasteboard; the web view
 /// itself only shows names and contents.
@@ -570,6 +625,24 @@ mod tests {
         }
         let old = json!({"encoding": TURKISH});
         assert!(write(&p, "日本", &old).is_err());
+    }
+    #[test]
+    fn a_file_changed_elsewhere_is_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.docx");
+        fs::write(&p, b"PK\0\x01").unwrap();
+        let read_at = read(&p).unwrap();
+        assert_eq!(read_at["binary"], true);
+        let at = u128::from(read_at["mtime"].as_u64().unwrap());
+        assert_eq!(save_over(&p, b"mine", Some(at + 1)).unwrap(), Value::Null);
+        assert_eq!(fs::read(&p).unwrap(), b"PK\0\x01");
+        assert!(save_over(&p, b"mine", Some(at)).unwrap().is_u64());
+        assert_eq!(fs::read(&p).unwrap(), b"mine");
+        // Asked and answered: over whatever is there. Deleted meanwhile: saved back.
+        save_over(&p, b"again", None).unwrap();
+        fs::remove_file(&p).unwrap();
+        save_over(&p, b"back", Some(at)).unwrap();
+        assert_eq!(fs::read(&p).unwrap(), b"back");
     }
     #[test]
     fn folders_left_out() {

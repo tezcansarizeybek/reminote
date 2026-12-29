@@ -113,6 +113,27 @@ import widen from 'lucide-static/icons/move-horizontal.svg?raw';
 import cpu from 'lucide-static/icons/cpu.svg?raw';
 import wind from 'lucide-static/icons/wind.svg?raw';
 import droplets from 'lucide-static/icons/droplets.svg?raw';
+import clockFace from 'lucide-static/icons/clock-3.svg?raw';
+import globe from 'lucide-static/icons/globe.svg?raw';
+import yearRange from 'lucide-static/icons/calendar-range.svg?raw';
+import alarm from 'lucide-static/icons/alarm-clock.svg?raw';
+import stopwatch from 'lucide-static/icons/circle-gauge.svg?raw';
+import calculator from 'lucide-static/icons/calculator.svg?raw';
+import ruler from 'lucide-static/icons/ruler.svg?raw';
+import exchange from 'lucide-static/icons/arrow-left-right.svg?raw';
+import battery from 'lucide-static/icons/battery-medium.svg?raw';
+import glass from 'lucide-static/icons/glass-water.svg?raw';
+import dices from 'lucide-static/icons/dices.svg?raw';
+import bookmark from 'lucide-static/icons/bookmark.svg?raw';
+import tomorrow from 'lucide-static/icons/calendar-arrow-up.svg?raw';
+import lateClock from 'lucide-static/icons/clock-alert.svg?raw';
+import chef from 'lucide-static/icons/chef-hat.svg?raw';
+import receipt from 'lucide-static/icons/receipt.svg?raw';
+import lineChart from 'lucide-static/icons/chart-line.svg?raw';
+import sunLow from 'lucide-static/icons/sun-dim.svg?raw';
+import sticky from 'lucide-static/icons/sticky-note.svg?raw';
+import columnsBoard from 'lucide-static/icons/square-kanban.svg?raw';
+import erase from 'lucide-static/icons/delete.svg?raw';
 export const icons = Object.fromEntries(Object.entries({
   comment, send, at,
   overview, camera, house, refrigerator, cart, book, wallet, plus, more, edit, trash, headphones, note, chevron, search, mic, ai, image, document, menu, close,
@@ -123,5 +144,6 @@ export const icons = Object.fromEntries(Object.entries({
   barcode, film, music, cropIcon, silent, gauge, splitIcon, combine, eyeOff, shield, shrink, expand, rotate, tableIcon, captions, archive, waves,
   calendarDays, habit, hourglass, utensils, chart, download, upload, layout, flame, code, cloud,
   sun, moon, sunrise, sunset, cloudSun, cloudMoon, fog, drizzle, rain, snow, storm,
+  clockFace, globe, yearRange, alarm, stopwatch, calculator, ruler, exchange, battery, glass, dices, bookmark, tomorrow, lateClock, chef, receipt, lineChart, sunLow, sticky, columnsBoard, erase,
   monitor, gift, coins, mapPin, widen, cpu, wind, droplets,
 }).map(([key, svg]) => [key, svg.replace('<svg', '<svg aria-hidden="true" focusable="false"')]));

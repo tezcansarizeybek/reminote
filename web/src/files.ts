@@ -131,6 +131,8 @@ async function restoreSession() {
     };
     if (kind === 'local') {
       if (!desktop || !doc.path) continue;
+      // A tab from before these opened in an editor of their own.
+      if (desktop.files.bytes && editorFormat(doc.path)) continue;
       const disk = await desktop.files.read(doc.path).catch(() => null);
       if (!disk) {
         // Deleted, or its drive is away: unsaved text is kept, as is how the file was written.
@@ -169,6 +171,7 @@ export async function openPath(path: string, group = focused) {
   if (!desktop) return;
   const disk = await desktop.files.read(path).catch((e: Error) => { toast(e.message); return null; });
   if (!disk) return;
+  if (desktop.files.bytes && editorFormat(path)) return openOnDisk(path, disk.mtime);
   const doc: Doc = {
     key: path, kind: 'local', path, name: base(path), saved: disk.text ?? '', text: disk.text ?? '', state: null,
     mtime: disk.mtime ?? 0, bom: !!disk.bom, encoding: disk.encoding, eol: disk.eol ?? '\n', preview: false,
@@ -560,6 +563,49 @@ async function saveBinary(r: DocRec, blob: Blob) {
   toast(t('files.kaydedildi'));
 }
 
+/** The format of a file that opens in the PDF or Office editor instead of a tab. */
+const editorFormat = (name: string) => /\.(pdf|docx|xlsx|pptx)$/i.exec(name)?.[1].toLowerCase();
+
+async function editBinary(name: string, blob: Blob, format: string, save?: (file: Blob) => Promise<void>) {
+  if (format === 'pdf') return (await import('./file-pdf')).editPdf(name, blob, save);
+  const { editOffice } = await import('./file-office');
+  return editOffice(name, blob, format, { save, onFile: (n, file) => void download(n, file) });
+}
+
+/** Files of this computer open in an editor, which saves back to the same place. */
+const onDisk = new Set<string>();
+async function openOnDisk(path: string, mtime?: number) {
+  if (onDisk.has(path)) return;
+  onDisk.add(path);
+  const files = desktop!.files;
+  const name = base(path);
+  let dlg: HTMLDialogElement | undefined;
+  try {
+    const blob = new Blob([await files.bytes!(path)]);
+    dlg = await editBinary(name, blob, editorFormat(path)!, async (file) => {
+      let saved = await files.writeBytes!(path, file, mtime);
+      if (saved === null && confirm(t('files.dosya_disarida_degisti', { p0: name }))) saved = await files.writeBytes!(path, file);
+      if (saved === null) throw new Error(t('files.kaydedilemedi'));
+      mtime = saved;
+      toast(t('files.kaydedildi'));
+    });
+  } catch (e) { toast((e as Error).message); }
+  finally {
+    if (dlg?.open) dlg.addEventListener('close', () => onDisk.delete(path), { once: true });
+    else onDisk.delete(path);
+  }
+}
+
+/** Dragged in where the system does not say from which folder: saving asks for a place. */
+async function openDropped(file: File) {
+  try {
+    await editBinary(file.name, file, editorFormat(file.name)!, async (edited) => {
+      if (!await desktop!.files.saveBinary!(file.name, edited)) throw new Error(t('files.kaydedilemedi'));
+      toast(t('files.kaydedildi'));
+    });
+  } catch (e) { toast((e as Error).message); }
+}
+
 async function openBinary(r: DocRec, downloadOnly = false) {
   const editable = !downloadOnly && !!r.format && ['pdf', 'docx', 'xlsx', 'pptx'].includes(r.format) && canEdit(fileSpace(fileScope(r)));
   const lock = editable ? await lockFile(fileScope(r), r.id) : null;
@@ -577,14 +623,8 @@ async function openBinary(r: DocRec, downloadOnly = false) {
       // The full editor stays open and may save again.
       r = recordById(r.id) ?? r;
     } : undefined;
-    if (!downloadOnly && r.format && ['docx', 'xlsx', 'pptx'].includes(r.format)) {
-      const { editOffice } = await import('./file-office');
-      dlg = await editOffice(name, blob, r.format, { save, onFile: (n, file) => void download(n, file) });
-      return;
-    }
-    if (downloadOnly || r.format !== 'pdf') return await download(name, blob);
-    const { editPdf } = await import('./file-pdf');
-    dlg = await editPdf(name, blob, save);
+    if (downloadOnly || !r.format || !['pdf', 'docx', 'xlsx', 'pptx'].includes(r.format)) return await download(name, blob);
+    dlg = await editBinary(name, blob, r.format, save);
   } catch (e) { toast((e as Error).message); }
   finally {
     const status = dlg?.querySelector('[role=status]');
@@ -679,7 +719,7 @@ async function uploadInto(where: Loc, files: File[]) {
   let done = 0;
   const dir = where.dir ? where.path : parentOf(where.path);
   for (const f of files) {
-    const format = /\.(pdf|docx|xlsx|pptx)$/i.exec(f.name)?.[1].toLowerCase();
+    const format = editorFormat(f.name);
     if (format) {
       try {
         const attachment = await uploadAttachment(f, { name: f.name, space: where.scope, cache: false });
@@ -1413,6 +1453,7 @@ routes.files = (host) => {
       for (const f of files) {
         const p = await api.grantDropped(f).catch(() => null);
         if (!p) {
+          if (api.saveBinary && editorFormat(f.name)) { await openDropped(f); continue; }
           // Only the contents are known here, so they open as a new file.
           const text = f.size <= CLOUD_LIMIT ? await f.text().catch(() => null) : null;
           if (text === null || text.includes('\0')) toast(t('files.ikili_dosya'));

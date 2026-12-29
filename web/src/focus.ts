@@ -161,14 +161,14 @@ async function flushPending() {
 
 let audio: AudioContext | null = null;
 /** Browsers let sound play only after a tap; the start button calls this so the chime can ring later. */
-function primeAudio() {
+export function primeAudio() {
   try {
     audio ??= new AudioContext();
     if (audio.state === 'suspended') void audio.resume();
   } catch { /* No Web Audio here: the end stays silent. */ }
 }
 
-function chime() {
+export function chime() {
   primeAudio();
   if (!audio) return;
   const at = audio.currentTime + 0.05;

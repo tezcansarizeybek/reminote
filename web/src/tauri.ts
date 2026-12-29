@@ -1,5 +1,5 @@
 // Keep the desktop contract synchronous at startup, including the two auxiliary windows.
-import type { Desktop, ShelfItem } from './desktop';
+import type { Desktop, DesktopItem, ShelfItem } from './desktop';
 
 type Shell = {
   core: { invoke<T>(name: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }): Promise<T> };
@@ -76,6 +76,10 @@ function adapt(tauri: Shell): Desktop {
     kind, widget, platform, openShelf: () => action('shelf'), startSnip: () => action('snip'),
     openAssistant: (which) => action(which), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
     stats: () => invoke('stats'),
+    ...(kind !== 'main' && widget !== 'desktopfiles' ? {} : {
+      desktopFiles: () => invoke<DesktopItem[]>('desktop_files', { path: null }),
+      openDesktopFile: (item: DesktopItem) => invoke<void>('desktop_files', { path: item.path }).catch((e) => { throw new Error(String(e)); }),
+    }),
     show: (hash) => action('show', hash), quick: () => action('quick'), today: (open) => action('today', open),
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
     widgets: {
@@ -126,6 +130,9 @@ function adapt(tauri: Shell): Desktop {
       },
       saveAs: (suggested, text) => file('saveAs', suggested, text), closeFolder: (root) => file('close', root),
       list: (dir) => file('list', dir), all: () => file('all'), read: (path) => file('read', path),
+      bytes: (path) => invoke<ArrayBuffer>('file_read', { path }).catch((e) => { throw new Error(String(e)); }),
+      writeBytes: async (path, contents, mtime) => invoke<number | null>('file_write', new Uint8Array(await contents.arrayBuffer()),
+        { headers: { path: encodeURIComponent(path), ...(mtime === undefined ? {} : { mtime: String(mtime) }) } }).catch((e) => { throw new Error(String(e)); }),
       write: (path, text, opts) => file('write', path, text, opts), create: (dir, name, folder) => file('create', dir, name, folder),
       rename: (from, name) => file('rename', from, name), trash: (path) => file('trash', path), reveal: (path) => file('reveal', path),
       watch: () => file('watch'), onChanged: (cb) => on('files-changed', cb),

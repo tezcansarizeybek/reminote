@@ -17,26 +17,21 @@ import { plainText } from './preview';
 import { addToShopping, type ShoppingItem } from './shopping';
 import { currentUid, draft, loadPreview, save, watch, type NoteDoc } from './sync';
 import { background, esc, fmtDate, qty, toast } from './ui';
-import { empty, every, once, type Widget, type WidgetContext } from './widget';
+import { empty, every, on, once, type Widget, type WidgetContext } from './widget';
 
 const ROWS = 6;
 
 /** Opens a note where there is room for the editor. */
-const openNote = (n: NoteDoc, ctx: WidgetContext) =>
+export const openNote = (n: NoteDoc, ctx: WidgetContext) =>
   ctx.alone ? ctx.go(`#/${n.kind === 'todo' ? 'tasks' : 'notes'}/${n.id}`) : void openNoteEditor(n);
-const newNote = (kind: 'note' | 'todo') => (ctx: WidgetContext) =>
+export const newNote = (kind: 'note' | 'todo') => (ctx: WidgetContext) =>
   ctx.alone ? ctx.go(`#/${kind === 'todo' ? 'tasks' : 'notes'}/new`) : void openNoteEditor(null, kind);
 
 const relativeDay = (days: number) => new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(days, 'day');
-const daysUntil = (iso: string) => {
+export const daysUntil = (iso: string) => {
   const a = new Date(), b = new Date(iso);
   return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86_400_000);
 };
-
-function on<K extends keyof HTMLElementEventMap>(host: HTMLElement, type: K, run: (e: HTMLElementEventMap[K]) => void) {
-  host.addEventListener(type, run);
-  return () => host.removeEventListener(type, run);
-}
 
 export const habits: Widget = {
   id: 'habits', icon: icons.habit, label: () => t('nav.aliskanliklar'), size: 2, start: true, window: [380, 210], href: '#/habits',

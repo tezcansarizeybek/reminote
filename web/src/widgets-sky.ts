@@ -7,9 +7,9 @@ import { esc } from './ui';
 import { degrees, lastWeather, onWeather, pickPlace, place, refreshWeather, skyIcon, skyLabel } from './weather';
 import { empty, every, type Widget } from './widget';
 
-const time = (d: Date | null) => d?.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) ?? '—';
-const choose = () => `<button type="button" class="btn small" data-place>${icons.mapPin}${esc(t('weather.sehir_sec'))}</button>`;
-const placeButton = (name: string) => `<button type="button" class="w-place" data-place title="${esc(t('weather.sehir_sec'))}">${icons.mapPin}${esc(name)}</button>`;
+export const time = (d: Date | null) => d?.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) ?? '—';
+export const choose = () => `<button type="button" class="btn small" data-place>${icons.mapPin}${esc(t('weather.sehir_sec'))}</button>`;
+export const placeButton = (name: string) => `<button type="button" class="w-place" data-place title="${esc(t('weather.sehir_sec'))}">${icons.mapPin}${esc(name)}</button>`;
 
 /** Dawn, day, dusk or night: by the sun where the user is, otherwise by the clock. */
 export function partOfDay(now = new Date()): 'dawn' | 'day' | 'dusk' | 'night' {
@@ -28,7 +28,7 @@ export function greeting(now = new Date()) {
 }
 
 /** The parts all three weather-aware widgets need: the place button, and drawing again on news. */
-function live(host: HTMLElement, draw: () => void) {
+export function live(host: HTMLElement, draw: () => void) {
   const click = (e: Event) => { if ((e.target as Element).closest('[data-place]')) pickPlace(); };
   host.addEventListener('click', click);
   const ask = () => void refreshWeather().catch(() => host.classList.add('stale'));

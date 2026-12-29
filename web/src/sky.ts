@@ -5,8 +5,11 @@ const J2000 = Date.UTC(2000, 0, 1, 12);
 
 export type SunDay = { rise: Date | null; set: Date | null; noon: Date; /** Minutes between sunrise and sunset. */ length: number };
 
-/** Sunrise and sunset of a local calendar day, within about a minute; at the poles the sun may do neither. */
-export function sunTimes(day: Date, lat: number, lon: number): SunDay {
+/**
+ * Sunrise and sunset of a local calendar day, within about a minute; at the poles the sun may do neither.
+ * With a `height` in degrees: when the sun passes it.
+ */
+export function sunTimes(day: Date, lat: number, lon: number, height = -0.833): SunDay {
   const noonUtc = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 12);
   const n = Math.round((noonUtc - J2000) / DAY) - lon / 360;
   const anomaly = (357.5291 + 0.98560028 * n) * RAD;
@@ -15,7 +18,7 @@ export function sunTimes(day: Date, lat: number, lon: number): SunDay {
   const transit = J2000 + (n + 0.0053 * Math.sin(anomaly) - 0.0069 * Math.sin(2 * ecliptic)) * DAY;
   const tilt = Math.asin(Math.sin(ecliptic) * Math.sin(23.4397 * RAD));
   // The rim shows a little before the centre, and the air bends its light over the horizon.
-  const cos = (Math.sin(-0.833 * RAD) - Math.sin(lat * RAD) * Math.sin(tilt)) / (Math.cos(lat * RAD) * Math.cos(tilt));
+  const cos = (Math.sin(height * RAD) - Math.sin(lat * RAD) * Math.sin(tilt)) / (Math.cos(lat * RAD) * Math.cos(tilt));
   if (cos > 1) return { rise: null, set: null, noon: new Date(transit), length: 0 };
   if (cos < -1) return { rise: null, set: null, noon: new Date(transit), length: 1440 };
   const half = (Math.acos(cos) / (2 * Math.PI)) * DAY;

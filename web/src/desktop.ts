@@ -14,6 +14,9 @@ export type Arrangement = {
   widgets: { id: string; screen: number; cells: [x: number, y: number, width: number, height: number]; pinned: boolean }[];
 };
 
+/** A file or folder on the computer's own desktop. */
+export type DesktopItem = { name: string; dir: boolean; path: string };
+
 export type Desktop = {
   kind: 'main' | 'quick' | 'today' | 'island' | 'widget' | 'shelf' | 'snip' | 'assistant' | 'meeting';
   /** Which widget this window shows, in a widget's own window. */
@@ -31,6 +34,9 @@ export type Desktop = {
   };
   show(hash?: string): Promise<void>;
   stats?(): Promise<{ cpu: number; available: number; total: number; diskFree: number; disk: number }>;
+  /** What lies on the computer's desktop, only in the main window and that widget's own; the main window shows an item in its folder instead of opening it. */
+  desktopFiles?(): Promise<DesktopItem[]>;
+  openDesktopFile?(item: DesktopItem): Promise<void>;
   /** Opens the shelf, or lets the user cut a part of the screen (missing in older desktop builds). */
   openShelf?(): Promise<void>;
   startSnip?(): Promise<void>;
@@ -105,6 +111,10 @@ export type Desktop = {
     all(): Promise<string[]>;
     read(file: string): Promise<FileRead>;
     write(file: string, text: string, opts?: { bom?: boolean; eol?: string; encoding?: string }): Promise<number>;
+    /** The whole file, for the PDF and Office editors (missing in the Electron version). */
+    bytes?(file: string): Promise<ArrayBuffer>;
+    /** Returns the new time, or null and writes nothing when the file is not the one from `mtime` any more. */
+    writeBytes?(file: string, contents: Blob, mtime?: number): Promise<number | null>;
     create(dir: string, name: string, folder: boolean): Promise<string>;
     rename(from: string, name: string): Promise<string>;
     trash(file: string): Promise<void>;
