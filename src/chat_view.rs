@@ -1,6 +1,6 @@
 //! Tek ajanlı sohbetin ekranı: solda sohbetler, ortada konuşma, altta mesaj kutusu ve model sırası.
 use crate::{
-    chat::{Entry, Who},
+    chat::{Change, Entry, Who},
     hands,
     model::{Choice, Connector},
     office::{Action, Snapshot},
@@ -16,7 +16,11 @@ use eframe::egui::{
     self, Align, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, ScrollArea,
     Stroke, TextEdit, TextFormat, text::LayoutJob,
 };
-use std::{path::PathBuf, sync::PoisonError};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::{Arc, PoisonError},
+};
 
 #[derive(Default)]
 pub struct ChatView {
@@ -1282,6 +1286,12 @@ fn changes(ui: &mut egui::Ui, s: &Snapshot, at: usize, entry: &Entry, actions: &
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(bold(format!("{} dosya değişti", entry.changes.len()), 13.5));
+                let counts = line_counts(ui, (s.chat.id, at), &entry.changes);
+                let (more, less) = counts
+                    .iter()
+                    .fold((0, 0), |sum, count| (sum.0 + count.0, sum.1 + count.1));
+                ui.label(RichText::new(format!("+{more}")).size(12.5).color(rgb(GOOD)));
+                ui.label(RichText::new(format!("−{less}")).size(12.5).color(rgb(BAD)));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add_enabled(!s.chatting, egui::Button::new("Geri al"))
@@ -1292,20 +1302,135 @@ fn changes(ui: &mut egui::Ui, s: &Snapshot, at: usize, entry: &Entry, actions: &
                     }
                 });
             });
-            for (path, (before, after)) in &entry.changes {
-                let new = match (before, after) {
-                    (None, _) => "  ·  yeni",
-                    (_, None) => "  ·  silindi",
-                    _ => "",
-                };
-                let title = [(path.as_str(), rgb(INK)), (new, rgb(MUTED))];
-                let id = ("change", s.chat.id, at, path);
-                panes::fold(ui, id, &title, 13.0, |ui| {
-                    let (before, after) = (before.as_deref(), after.as_deref());
-                    panes::diff(ui, (id, "diff"), before.unwrap_or(""), after.unwrap_or(""));
-                });
-            }
+            changed_files(ui, (s.chat.id, at), &entry.changes);
         });
+}
+
+/// Listede aynı anda görünen dosya sayısı, gerisi kaydırılır.
+const FILES: usize = 8;
+const FILE_ROW: f32 = 27.0;
+
+/// Eklenen ve silinen satır sayısı. Yeri değişen satır sayılmaz.
+fn counted((before, after): &Change) -> (usize, usize) {
+    let mut left: HashMap<&str, usize> = HashMap::new();
+    let before = before.as_deref().unwrap_or("");
+    for line in before.lines() {
+        *left.entry(line).or_default() += 1;
+    }
+    let mut added = 0;
+    for line in after.as_deref().unwrap_or("").lines() {
+        match left.get_mut(line) {
+            Some(count) if *count > 0 => *count -= 1,
+            _ => added += 1,
+        }
+    }
+    (added, left.values().sum())
+}
+/// Biten yanıtın dosyaları değişmez, bu yüzden bir kez sayılır.
+fn line_counts(
+    ui: &egui::Ui,
+    place: (i64, usize),
+    changes: &BTreeMap<String, Change>,
+) -> Arc<Vec<(usize, usize)>> {
+    let key = egui::Id::new(("counts", place, changes.len()));
+    if let Some(known) = ui.data(|d| d.get_temp(key)) {
+        return known;
+    }
+    let counts = Arc::new(changes.values().map(counted).collect::<Vec<_>>());
+    ui.data_mut(|d| d.insert_temp(key, counts.clone()));
+    counts
+}
+
+/// Değişen dosyalar. Seçilenin farkı listenin altında açılır, liste yerinde kalır.
+fn changed_files(ui: &mut egui::Ui, place: (i64, usize), changes: &BTreeMap<String, Change>) {
+    let counts = line_counts(ui, place, changes);
+    let key = egui::Id::new(("open_change", place));
+    let mut open: Option<usize> = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let files: Vec<_> = changes.iter().collect();
+    panes::rows(
+        ui,
+        ("files", place),
+        FILE_ROW,
+        FILES,
+        files.len(),
+        |ui, n| {
+            let (path, change) = files[n];
+            if file_row(ui, path, change, counts[n], open == Some(n)).clicked() {
+                open = (open != Some(n)).then_some(n);
+            }
+        },
+    );
+    ui.data_mut(|d| d.insert_temp(key, open));
+    if let Some((path, (before, after))) = open.and_then(|n| files.get(n)) {
+        ui.add_space(4.0);
+        let (before, after) = (before.as_deref(), after.as_deref());
+        panes::diff(
+            ui,
+            ("diff", place, path),
+            before.unwrap_or(""),
+            after.unwrap_or(""),
+        );
+    }
+}
+fn file_row(
+    ui: &mut egui::Ui,
+    path: &str,
+    (before, after): &Change,
+    (added, removed): (usize, usize),
+    open: bool,
+) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), FILE_ROW);
+    let (area, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, open, path)
+    });
+    let (state, tint) = match (before, after) {
+        (None, _) => ("yeni", GOOD),
+        (_, None) => ("silindi", BAD),
+        _ => ("", ACCENT),
+    };
+    if open || response.hovered() {
+        let fill = rgb(if open { 0xd9e3ff } else { FIELD });
+        ui.painter()
+            .rect_filled(area.shrink2(egui::vec2(0.0, 1.0)), 7.0, fill);
+    }
+    let middle = area.center().y;
+    ui.painter()
+        .circle_filled(egui::pos2(area.left() + 11.0, middle), 3.5, rgb(tint));
+    // Sayılar sağdan sola dizilir, kalan yer dosya adınındır.
+    let mut right = area.right() - 9.0;
+    for (text, color) in [
+        (format!("−{removed}"), BAD),
+        (format!("+{added}"), GOOD),
+        (state.to_owned(), MUTED),
+    ] {
+        let hidden = text.is_empty() || text == "+0" || text == "−0";
+        if !hidden {
+            let at = egui::pos2(right, middle);
+            let font = FontId::proportional(12.0);
+            let drawn = ui
+                .painter()
+                .text(at, egui::Align2::RIGHT_CENTER, text, font, rgb(color));
+            right = drawn.left() - 8.0;
+        }
+    }
+    let (folder, name) = path.rsplit_once(['/', '\\']).unwrap_or(("", path));
+    let left = area.left() + 23.0;
+    let mut job = LayoutJob::default();
+    let format = |size, color| TextFormat::simple(FontId::proportional(size), rgb(color));
+    job.append(name, 0.0, format(13.5, INK));
+    job.append(folder, 9.0, format(12.0, MUTED));
+    job.wrap = egui::text::TextWrapping::truncate_at_width((right - left - 6.0).max(40.0));
+    let galley = ui.fonts(|f| f.layout_job(job));
+    let cut = galley.elided;
+    let at = egui::pos2(left, middle - galley.size().y * 0.5);
+    ui.painter().galley(at, galley, rgb(INK));
+    if cut {
+        response.on_hover_text(path)
+    } else {
+        response
+    }
 }
 
 /// Yanıtlarda geçen Markdown'ın sık kullanılan kısmı: başlık, liste, tablo satırı, kod ve vurgu.
@@ -1511,6 +1636,34 @@ mod tests {
         press(&ctx, &mut view, &s, say("a"), none);
         assert!(press(&ctx, &mut view, &s, line, egui::Modifiers::SHIFT).is_empty());
         assert_eq!(view.text, "a\n");
+    }
+
+    #[test]
+    fn long_file_lists_scroll_and_moved_lines_are_not_counted() {
+        let text = |text: &str| Some(text.to_owned());
+        assert_eq!(counted(&(text("a\nb\nc"), text("b\na\nd\ne"))), (2, 1));
+        assert_eq!(counted(&(None, text("a\na"))), (2, 0));
+        assert_eq!(counted(&(text("a\na"), None)), (0, 2));
+        let height = |count: usize| {
+            let changes: BTreeMap<_, _> = (0..count)
+                .map(|n| (format!("src/klasör/dosya{n}.rs"), (None, text("a"))))
+                .collect();
+            let ctx = egui::Context::default();
+            let mut height = 0.0;
+            for _ in 0..3 {
+                let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let top = ui.cursor().top();
+                        changed_files(ui, (1, 0), &changes);
+                        height = ui.cursor().top() - top;
+                    });
+                });
+            }
+            height
+        };
+        assert!(height(3) < height(FILES));
+        assert!((height(FILES) - height(200)).abs() < 1.0);
+        assert!(height(200) < (FILES + 1) as f32 * FILE_ROW);
     }
 
     #[test]

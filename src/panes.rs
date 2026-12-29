@@ -59,6 +59,32 @@ pub fn paged(
     });
 }
 
+/// Eşit boylu satırlar. `most` satırdan sonrası kutunun içinde kayar, yalnızca görünenler çizilir.
+pub fn rows(
+    ui: &mut egui::Ui,
+    id: impl Hash,
+    height: f32,
+    most: usize,
+    count: usize,
+    mut row: impl FnMut(&mut egui::Ui, usize),
+) {
+    ui.scope(|ui| {
+        bars(ui);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let tall = most as f32 * height;
+        ScrollArea::vertical()
+            .id_salt(id)
+            .max_height(tall)
+            .min_scrolled_height(tall)
+            .auto_shrink([false, true])
+            .show_rows(ui, height, count, |ui, range| {
+                for n in range {
+                    row(ui, n);
+                }
+            });
+    });
+}
+
 /// Yazdıkça büyüyen ama ekranı kaplamadan kendi içinde kayan metin kutusu.
 pub fn typed(
     ui: &mut egui::Ui,
