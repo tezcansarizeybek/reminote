@@ -1,0 +1,76 @@
+name: Sürüm
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Sürüm numarasını denetle
+        shell: bash
+        run: ./packaging/version.sh "$GITHUB_REF_NAME"
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
+      - name: Paketle
+        shell: pwsh
+        run: |
+          $surum = $env:GITHUB_REF_NAME.TrimStart('v')
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive target/release/aimece.exe "dist/aimece-$surum-windows-x64.zip"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc "/DSurum=$surum" packaging\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev pkg-config libxkbcommon-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: ./packaging/version.sh "$GITHUB_REF_NAME"
+      - run: cargo test --locked --release
+      - run: cargo build --locked --release
+      - run: ./packaging/linux.sh "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  mac:
+    uses: ./.github/workflows/mac.yml
+    secrets: inherit
+
+  yayin:
+    needs: [windows, linux, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: sha256sum * > SHA256SUMS.txt
+        working-directory: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
