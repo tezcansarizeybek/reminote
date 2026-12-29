@@ -22,6 +22,7 @@ desktop/site.json
 /target/
 *.key
 /rust/desktop/gen/
+/rust/desktop/binaries/
 /data/
 
 /office/dist/

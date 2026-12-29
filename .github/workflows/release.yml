@@ -94,7 +94,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: rustup update stable && rustup default stable && rustup target add ${{ matrix.target }}
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yqq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libssl-dev pkg-config libxkbcommon-dev
       - name: Site
         env:
           WEB_ENV: ${{ secrets.WEB_ENV }}
@@ -104,7 +104,7 @@ jobs:
           cd web && npm ci --no-audit --no-fund && npx vite build
       - name: Build
         working-directory: rust/desktop
-        run: npx -y @tauri-apps/cli@2 build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: npx -y @tauri-apps/cli@2 build --config tauri.bundle.json --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Collect
         env:
           VERSION: ${{ needs.version.outputs.version }}

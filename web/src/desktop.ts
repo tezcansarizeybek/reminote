@@ -42,6 +42,8 @@ export type Desktop = {
   startSnip?(): Promise<void>;
   /** Opens an assistant in its own window (missing in older desktop builds). */
   openAssistant?(which: 'assistant' | 'meeting'): Promise<void>;
+  /** Opens AImece, the coding assistants' own program (missing in older desktop builds). */
+  openAimece?(): Promise<void>;
   /** Only in the personal assistant's window. */
   clipboardText?(): Promise<string>;
   quick(): Promise<void>;

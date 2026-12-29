@@ -1,0 +1,22 @@
+{
+  "build": {
+    "beforeBuildCommand": {
+      "script": "node aimece.mjs",
+      "cwd": "."
+    }
+  },
+  "bundle": {
+    "externalBin": [
+      "binaries/reminote-aimece"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libssl3 | libssl3t64",
+          "libgl1",
+          "libxkbcommon-x11-0"
+        ]
+      }
+    }
+  }
+}

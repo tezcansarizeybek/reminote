@@ -6,13 +6,9 @@ Claude, Codex, Antigravity, OpenCode ve Ollama'yı tek pencereden kullanmak içi
 
 ## Kurulum
 
-[Releases](../../releases) sayfasından indir:
+Reminote'un masaüstü uygulamasıyla birlikte kurulur. **Araçlar → AImece** bölümünden, komut paletinden (`Ctrl+Shift+P`) ya da simge menüsünden açılır. Reminote kapansa da açık kalır.
 
-- Windows: `…-windows-x64-kurulum.exe` ya da kurulumsuz `.zip`
-- Mac: `.dmg` (Apple ve Intel işlemciler, macOS 11 ve üstü)
-- Linux: `.deb` ya da `.tar.gz` (Windows kadar denenmedi)
-
-Paketler imzalı değil. Windows ilk açılışta uyarı gösterebilir. Mac ilk açılışı engeller: uygulamayı bir kez açmayı dene, sonra **Sistem Ayarları → Gizlilik ve Güvenlik** bölümünden **Yine de Aç** de.
+Daha önce ayrı kurulan AImece ile aynı kayıtları kullanır, sohbetler ve ayarlar olduğu gibi gelir. İkisi aynı anda açılamaz.
 
 Claude Code, Codex, Antigravity ve OpenCode her açılışta denetlenir: eksik olan yayıncısının resmî yolundan kurulur, eski olan güncellenir. **Ayarlar → Sağlayıcılar** bölümünden kapatılabilir. Yolu elle yazılmış istemcinin yerine başkası kurulmaz. Ollama kendiliğinden kurulmaz.
 
@@ -88,20 +84,13 @@ Dosya içerikleri, komut çıktıları, Ofis oturumları, MCP sunucuları, tam e
 
 ## Geliştirme
 
-Rust stable yeterli. Windows'ta ayrıca Visual Studio Build Tools, Linux'ta `libssl-dev`, `pkg-config` ve `libxkbcommon-dev` gerekir.
+Rust stable yeterli. Windows'ta ayrıca Visual Studio Build Tools, Linux'ta `libssl-dev`, `pkg-config` ve `libxkbcommon-dev` gerekir. Komutlar deponun ana klasöründe çalışır:
 
 ```sh
-cargo run --release
-cargo test
+cargo run --release -p aimece
+cargo test -p aimece
 ```
 
 `#[ignore]` işaretli testler gerçek hesapları kullanır ve kota harcar.
 
-Mac paketi, depo gizli değerlerinde Apple sertifikası varsa imzalanıp Apple'a onaylatılır: `MACOS_CERT` (base64 `.p12`), `MACOS_CERT_PASSWORD`, `APPLE_API_KEY` (`.p8` içeriği), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`. Yoksa geçici imzayla çıkar ve ilk açılışta macOS uyarır.
-
-Yeni sürüm için `Cargo.toml` içindeki sürümü artırıp etiketi gönder, paketleri Actions hazırlar:
-
-```sh
-git tag v0.5.4
-git push origin v0.5.4
-```
+Kurulum dosyasına `rust/desktop/tauri.bundle.json` ile girer, sürümler Reminote ile birlikte yayınlanır.

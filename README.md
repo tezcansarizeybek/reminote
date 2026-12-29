@@ -30,6 +30,7 @@
 - **Şifreli kopya paylaş** seçtiğiniz kişisel dosyayı veya klasörü ayrı bir ortak alana kopyalar. Daveti kabul edenler görüntüleme, yorum veya düzenleme yetkisiyle bu kopyaya erişir. Asıl dosya bağımsız kalır. Alan sahibinin davet kabul edildikten sonra anahtarı dağıtmak için çevrimiçi olması gerekir.
 - Kişisel kota dolduğunda uygulama kayıtları, çöp kutusunu ve geçmişi tarar. Kullanılmayan ekler için hesap başına en fazla 32 MiB kota geri kazanılabilir. Çevrimdışı kopyaları korumak için ekler sunucudan silinmez.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
+- **AImece:** Claude, Codex, Antigravity, OpenCode ve Ollama’yı tek pencerede kullanan kodlama aracı. Masaüstü uygulamasıyla birlikte kurulur; Araçlar’dan, komut paletinden ya da simge menüsünden açılır. Ayrıntısı [`rust/aimece/README.md`](rust/aimece/README.md) içinde.
 - **Arama:** ana sayfadaki arama ve `F1` bütün kayıtların başlıklarında ve metinlerinde arar.
 - **Çevrimdışı:** site de uygulamalar gibi bağlantı olmadan açılır, tarayıcıdan uygulama olarak yüklenebilir.
 - **Android:** başka uygulamaların paylaş menüsünden kaydetme, ana ekran widget'ları, bildirimler ve uygulama içi güncelleme.
@@ -79,7 +80,7 @@ Kurulduktan sonra uygulamalar yeni sürümleri kendileri haber verir.
 | --- | --- |
 | [`web/`](web) | İstemci: Vite + TypeScript, çerçeve yok. `web/android/` aynı istemciyi Capacitor ile Android uygulaması yapar (widget'lar Java). |
 | [`desktop/`](desktop) | 2.2 ve öncesinin Electron kabuğu. |
-| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`). |
+| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`), onunla gelen kodlama aracı (`aimece`: egui). |
 | [`office/`](office) | Tam Office düzenleyicisi: ONLYOFFICE'ın tarayıcıda çalışan paketi ve onu Reminote'a bağlayan dosyalar (AGPL-3.0). |
 | [`deploy/`](deploy) | Sunucu kurulumu, systemd birimleri, nginx yapılandırması, yayınlama betikleri. |
 | [`firebase/`](firebase) | Firestore kuralları (eski verilerin ilk girişte sunucuya taşınması için). |
@@ -136,8 +137,10 @@ Rust ve [Tauri'nin sistem gereksinimleri](https://tauri.app/start/prerequisites/
 
 ```sh
 cd web && REMINOTE_NO_GZIP=1 npx vite build
-cd ../rust/desktop && npx @tauri-apps/cli@2 build    # kurulum dosyası: target/release/bundle/
+cd ../rust/desktop && npx @tauri-apps/cli@2 build --config tauri.bundle.json    # AImece’yi de derler; kurulum dosyası: target/release/bundle/
 ```
+
+Geliştirirken AImece’yi Reminote’tan açabilmek için önce `cargo build -p aimece` çalıştırın.
 
 Emülatörle uçtan uca deneme `rust/desktop/smoke.mjs` içinde anlatılır.
 

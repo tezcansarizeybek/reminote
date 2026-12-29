@@ -14,8 +14,14 @@
   ${EndIf}
 !macroend
 
+; AImece runs on its own and would keep its file in use.
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-aimece.exe" "AImece"
   !insertmacro RemoveElectron HKCU
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "dev.reminote.desktop"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Reminote"
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-aimece.exe" "AImece"
 !macroend

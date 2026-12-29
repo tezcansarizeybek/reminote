@@ -428,6 +428,7 @@ function installCommands() {
       ...(desktop ? [
         { id: 'desk:quick', label: t('palette.hizli_not_penceresi'), icon: icons.note, hint: 'Ctrl Alt N', group: 'Windows', run: () => void desktop!.quick() },
         { id: 'desk:today', label: t('palette.bugun_penceresi'), icon: icons.calendar, hint: 'Ctrl Alt T', group: 'Windows', run: () => void desktop!.today() },
+        ...(desktop.openAimece ? [{ id: 'desk:aimece', label: 'AImece', icon: icons.command, group: 'Windows', run: () => void desktop!.openAimece!().catch((e: Error) => toast(e.message)) }] : []),
         { id: 'desk:folder', label: t('files.klasor_ac'), icon: icons.folderPlus, group: t('files.dosyalar'), run: () => void desktop!.files.openFolder().then(() => { location.hash = '#/files'; refreshView?.(); route(); }) },
         { id: 'desk:file', label: t('files.dosyaya_git'), icon: icons.file, hint: 'Ctrl P', group: t('files.dosyalar'), run: () => { location.hash = '#/files'; void import('./files').then((m) => m.quickOpen()); } },
       ] : []),

@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod aimece;
 mod arrangement;
 #[cfg(windows)]
 mod drop_target;
@@ -364,6 +365,7 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             }
         }
         "external" => external(app, arg.as_str().unwrap_or(""))?,
+        "aimece" => aimece::open()?,
         "island" if window.label() == "island" => {
             return island::action(&window, &arg);
         }
@@ -554,6 +556,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             true,
             Some(KEYS[6].0),
         )?)
+        .text("aimece", "AImece")
         .separator()
         .item(&island_item)
         .item(&check)
@@ -584,6 +587,11 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         })
         .on_menu_event(move |app, e| match e.id().as_ref() {
             "quit" => app.exit(0),
+            "aimece" => {
+                if let Err(e) = aimece::open() {
+                    eprintln!("AImece: {e}");
+                }
+            }
             "island" => {
                 let on = island_item.is_checked().unwrap_or(true);
                 app.state::<settings::Store>().set(|s| s.island = on);

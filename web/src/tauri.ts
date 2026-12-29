@@ -74,7 +74,7 @@ function adapt(tauri: Shell): Desktop {
   const platform = /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux';
   return {
     kind, widget, platform, openShelf: () => action('shelf'), startSnip: () => action('snip'),
-    openAssistant: (which) => action(which), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
+    openAssistant: (which) => action(which), openAimece: () => action<void>('aimece').catch((e) => { throw new Error(String(e)); }), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
     stats: () => invoke('stats'),
     ...(kind !== 'main' && widget !== 'desktopfiles' ? {} : {
       desktopFiles: () => invoke<DesktopItem[]>('desktop_files', { path: null }),

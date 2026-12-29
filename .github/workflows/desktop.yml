@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['rust/desktop/**', 'web/src/tauri.ts', '.github/workflows/desktop.yml']
+    paths: ['rust/desktop/**', 'rust/aimece/**', 'web/src/tauri.ts', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read
@@ -58,4 +58,4 @@ jobs:
       - name: Installer
         if: runner.os == 'Windows'
         working-directory: rust/desktop
-        run: npx -y @tauri-apps/cli@2 build --bundles nsis
+        run: npx -y @tauri-apps/cli@2 build --config tauri.bundle.json --bundles nsis

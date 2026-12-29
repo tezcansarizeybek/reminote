@@ -24,6 +24,29 @@ mod tools;
 mod ui;
 mod workspace;
 
+/// Açık olan pencereyi öne getirir. Reminote'tan ikinci kez açılınca buraya gelinir.
+#[cfg(windows)]
+fn show_open_window() -> bool {
+    use windows_sys::{
+        Win32::UI::WindowsAndMessaging::{
+            FindWindowW, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow,
+        },
+        w,
+    };
+    // Sınıf adı winit'indir, aynı başlıklı bir klasör penceresi karışmasın.
+    unsafe {
+        let window = FindWindowW(w!("Window Class"), w!("AImece"));
+        if window.is_null() {
+            return false;
+        }
+        if IsIconic(window) != 0 {
+            ShowWindow(window, SW_RESTORE);
+        }
+        SetForegroundWindow(window);
+    }
+    true
+}
+
 fn main() -> memory::Result<()> {
     // İstemciler araçlara bu uygulamanın kendisi üzerinden bağlanır, pencere açılmaz.
     if std::env::args().nth(1).as_deref() == Some(chat::BRIDGE_ARGUMENT) {
@@ -38,9 +61,13 @@ fn main() -> memory::Result<()> {
         .read(true)
         .write(true)
         .open(folder.join("office.lock"))?;
-    instance
-        .try_lock()
-        .map_err(|_| "AImece zaten açık veya veri dizini kilitlenemedi")?;
+    if instance.try_lock().is_err() {
+        #[cfg(windows)]
+        if show_open_window() {
+            return Ok(());
+        }
+        return Err("AImece zaten açık veya veri dizini kilitlenemedi".into());
+    }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_icon(
