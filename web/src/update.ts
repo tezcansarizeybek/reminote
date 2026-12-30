@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { apiFetch, isNative, SITE } from './native';
 import { unsent } from './sync';
 import { isTauri } from './tauri';
-import { dialog, esc, toast } from './ui';
+import { ask, dialog, esc, toast } from './ui';
 
 type Release = { version: string; url: string; notes?: Record<string, string> | string };
 type Updater = {
@@ -112,7 +112,7 @@ async function install(release: Release) {
     return;
   }
   if (!(await updater.canInstall()).allowed) {
-    if (!confirm(t('update.izin_gerekli'))) return;
+    if (!(await ask(t('update.izin_gerekli')))) return;
     await updater.allowInstalls();
     return;
   }

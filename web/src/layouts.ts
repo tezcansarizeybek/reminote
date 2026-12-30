@@ -6,7 +6,7 @@ import { readLayout, type Known, type Placed } from './home-layout';
 import { locale, t } from './i18n';
 import { icons } from './icons';
 import { currentUid, draft, remove, save, watch, type Doc } from './sync';
-import { background, dialog, esc, formDialog, toast, val } from './ui';
+import { ask, background, dialog, esc, formDialog, toast, val } from './ui';
 
 type Layout = Doc & { name: string; home: Placed[]; desktop: Arrangement | null };
 
@@ -72,7 +72,7 @@ export function openLayouts(home: HomeScreen) {
     draw();
   }
 
-  dlg.addEventListener('click', (e) => {
+  dlg.addEventListener('click', async (e) => {
     const button = (e.target as Element).closest<HTMLElement>('button');
     if (button?.dataset.close !== undefined) return dlg.close();
     const l = list.find((x) => x.id === button?.closest<HTMLElement>('li')?.dataset.id);
@@ -80,9 +80,9 @@ export function openLayouts(home: HomeScreen) {
     const what = button!.dataset.do;
     if (what === 'apply') background(apply(l), t('layouts.uygulanamadi'));
     else if (what === 'update') {
-      if (confirm(t('layouts.guncelle_soru', { p0: l.name }))) background(update(l));
+      if (await ask(t('layouts.guncelle_soru', { p0: l.name }))) background(update(l));
     } else if (what === 'delete') {
-      if (confirm(t('layouts.sil_soru', { p0: l.name }))) background(remove('layouts', l.id, l), t('expenses.silinemedi'));
+      if (await ask(t('layouts.sil_soru', { p0: l.name }), { danger: true })) background(remove('layouts', l.id, l), t('expenses.silinemedi'));
     } else if (what === 'rename') {
       formDialog({
         title: t('folders.yeniden_adlandir'),

@@ -2,10 +2,32 @@
 //! On Windows that window lives inside the main one, where web/src/aimece.ts keeps room for it. Other
 //! systems do not let a program take in another's window, so there it opens next to Reminote.
 use crate::{Result, err, turkish};
+use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
+use tauri::{AppHandle, Manager};
+
+/// The account bundle the web hands over; the sidecar reads it through `REMINOTE_SESSION_FILE`.
+pub fn session_file(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(err)?
+        .join("aimece-session.json"))
+}
+
+/// Stores the Firebase session for AImece, or removes it when the web signs out (null).
+pub fn save_session(app: &AppHandle, session: &Value) -> Result<()> {
+    let path = session_file(app)?;
+    if session.is_null() {
+        let _ = std::fs::remove_file(path);
+        return Ok(());
+    }
+    std::fs::write(&path, serde_json::to_vec_pretty(session).map_err(err)?).map_err(err)?;
+    Ok(())
+}
 
 /// Next to this program: under its installed name, or as cargo builds it in the workspace.
 fn find(dir: &Path) -> Option<PathBuf> {
@@ -15,26 +37,32 @@ fn find(dir: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-fn start(args: &[String]) -> Result<Child> {
+fn start(args: &[String], session: Option<&Path>) -> Result<Child> {
     let own = std::env::current_exe().map_err(err)?;
     let program = own.parent().and_then(find).ok_or(if turkish() {
         "AImece bu kurulumda yok."
     } else {
         "AImece is not part of this installation."
     })?;
-    Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(err)
+        .stderr(Stdio::null());
+    // The path is not a secret itself; the file holds the refresh token and lives in the user's
+    // own app-data directory. Env keeps it out of the process list.
+    if let Some(path) = session {
+        command.env("REMINOTE_SESSION_FILE", path);
+    }
+    command.spawn().map_err(err)
 }
 
 /// Opens it in a window of its own.
 #[cfg(not(windows))]
-pub fn open() -> Result<()> {
-    let mut child = start(&[])?;
+pub fn open(app: &AppHandle) -> Result<()> {
+    let session = session_file(app).ok();
+    let mut child = start(&[], session.as_deref())?;
     // Waited for, so that it does not stay behind as a zombie.
     std::thread::spawn(move || child.wait());
     Ok(())
@@ -142,7 +170,11 @@ mod inside {
         }
         if child.is_none() {
             if wish.start {
-                *child = Some(start(&["--reminote".into(), (main as isize).to_string()])?);
+                let session = super::session_file(view.app_handle()).ok();
+                *child = Some(start(
+                    &["--reminote".into(), (main as isize).to_string()],
+                    session.as_deref(),
+                )?);
                 return state("starting");
             }
             return state(if ended.and_then(|s| s.code()) == Some(BUSY) {

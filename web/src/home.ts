@@ -12,7 +12,7 @@ import { openLayouts } from './layouts';
 import { enableReorder } from './reorder';
 import type { Route } from './routes';
 import { currentUid } from './sync';
-import { background, dialog, esc } from './ui';
+import { ask, background, dialog, esc } from './ui';
 import type { Widget, WidgetContext } from './widget';
 import { greeting } from './widgets-sky';
 
@@ -75,7 +75,7 @@ export const mountHome: Route = (host) => {
       `<button type="button" class="icon-btn${on ? ' on' : ''}" data-do="${act}" title="${esc(label)}" aria-label="${esc(`${label}: ${w.label()}`)}" ${off ? 'disabled' : ''}>${icon}</button>`;
     return `<h2><span class="grip" data-drag-handle>${icons.grip}</span>${name}</h2><span class="widget-tools">
       ${button('back', icons.back, t('home.one_al'), at === 0)}${button('forward', `<span class="flip">${icons.back}</span>`, t('home.arkaya_al'), at === layout.length - 1)}
-      ${button('size', icons.widen, t('home.genislik'))}${desktop?.widgets ? button('desktop', icons.monitor, t('home.masaustunde_goster'), false, outside.includes(w.id)) : ''}
+      ${button('size', icons.widen, t('home.genislik'))}${desktop?.widgets ? button('desktop', icons.monitor, outside.includes(w.id) ? t('home.masaustunden_kaldir') : t('home.masaustunde_goster'), false, outside.includes(w.id)) : ''}
       ${button('remove', icons.close, t('home.kaldir'))}</span>`;
   }
 
@@ -147,7 +147,12 @@ export const mountHome: Route = (host) => {
     const act = target.closest<HTMLElement>('[data-home]')?.dataset.home;
     if (act === 'add') return pick();
     if (act === 'layouts') return openLayouts({ known, now: () => layout, show: keep });
-    if (act === 'reset') return confirm(t('home.varsayilana_don_soru')) ? keep(readLayout(null, known)) : undefined;
+    if (act === 'reset') {
+      void ask(t('home.varsayilana_don_soru'), { danger: true }).then((ok) => {
+        if (ok) keep(readLayout(null, known));
+      });
+      return;
+    }
     if (act) {
       editing = act === 'edit';
       draw();

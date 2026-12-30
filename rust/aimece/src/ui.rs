@@ -2323,14 +2323,18 @@ impl App {
                 {
                     self.action(Action::SyncNow);
                 }
-                if ui
-                    .button("Çıkış yap")
-                    .on_hover_text("Bu cihazdaki kayıtlar durur")
-                    .clicked()
+                if !cloud.managed
+                    && ui
+                        .button("Çıkış yap")
+                        .on_hover_text("Bu cihazdaki kayıtlar durur")
+                        .clicked()
                 {
                     self.action(Action::SignOut);
                 }
             });
+            if cloud.managed {
+                ui.small("Reminote hesabınla bağlısın; çıkış yapmak için Reminote’tan çıkman yeterli.");
+            }
             ui.small("Proje klasörleri, MCP sunucuları, tam erişim izni ve Claude, Codex gibi hesap girişleri her cihazda ayrı kalır.");
         }
         if !cloud.notice.is_empty() {

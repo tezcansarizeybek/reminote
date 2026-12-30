@@ -20,7 +20,7 @@ import { nextOccasion } from './occasions';
 import { onSpaces } from './spaces';
 import { folderIcon, folderName, folderOf, foldersIn, isBuiltIn, pickFolder, storedFolder } from './folders';
 import { readSpaceField, spaceBadge, spaceField } from './sharing';
-import { background, dialog, emptyState, esc, field, fmtDate, formDialog, toast, toLocalInput, val } from './ui';
+import { ask, askText, background, dialog, emptyState, esc, field, fmtDate, formDialog, toast, toLocalInput, val } from './ui';
 
 // Only the primary list supplies defaults for the shell's create button.
 let activeFolder: { kind: NoteDoc['kind']; name: string } | null = null;
@@ -380,7 +380,7 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
         }).join('')}</div>`
       : '';
   };
-  folderBar.addEventListener('click', (e) => {
+  folderBar.addEventListener('click', async (e) => {
     const target = e.target as HTMLElement;
     const tile = target.closest<HTMLElement>('[data-folder]');
     if (tile) {
@@ -399,12 +399,12 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     if (!act || !f) return;
     const inside = notes.filter((n) => inScope(n) && folderOf(n) === f);
     if (act === 'rename') {
-      const name = prompt(t('folders.yeni_ad'), f)?.trim();
+      const name = (await askText(t('folders.yeni_ad'), f))?.trim();
       if (!name || name === f) return;
       inside.forEach((n) => background(save('notes', { ...n, folder: name })));
       currentFolder = name;
     } else if (act === 'empty') {
-      if (!confirm(t('folders.klasoru_kaldir_onay', { p0: folderName(f), p1: inside.length }))) return;
+      if (!(await ask(t('folders.klasoru_kaldir_onay', { p0: folderName(f), p1: inside.length }), { danger: true }))) return;
       inside.forEach((n) => background(save('notes', { ...n, folder: '' })));
       currentFolder = null;
     }
@@ -599,7 +599,7 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
     }
     if (act === 'folder') return void moveToFolder(list_).then((moved) => moved && endSelect());
     if (act === 'delete') {
-      if (!confirm(t('bulk.silinsin_mi', { p0: list_.length }))) return;
+      if (!(await ask(t('bulk.silinsin_mi', { p0: list_.length }), { danger: true }))) return;
       const originals: NoteDoc[] = [];
       try {
         for (const n of list_) originals.push(await loadNote(n));
@@ -1063,8 +1063,8 @@ export async function openNoteEditor(existing: NoteDoc | null, kind: 'note' | 't
     close();
     if (!dlg.open) void import('./templates').then((m) => m.openTemplatePicker());
   });
-  $('#del').addEventListener('click', () => {
-    if (!confirm(t("notes.bu_not_silinsin_mi"))) return;
+  $('#del').addEventListener('click', async () => {
+    if (!(await ask(t("notes.bu_not_silinsin_mi"), { danger: true }))) return;
     const now = current();
     discarded = true;
     background(remove('notes', base.id, now), t("expenses.silinemedi"));

@@ -88,6 +88,56 @@ export function dialog(html: string, className = ''): HTMLDialogElement {
   return dlg;
 }
 
+/** An in-app replacement for `confirm()` (which desktop webviews may not show). Escape or Cancel gives false. */
+export function ask(message: string, opts: { ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
+  return new Promise((resolve) => {
+    const dlg = dialog(`<form method="dialog">
+      <div class="dlg-body"><p style="margin:0;white-space:pre-line">${esc(message)}</p></div>
+      <div class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-act="cancel">${esc(opts.cancel ?? t("ai.vazgec"))}</button>
+        <button type="submit" class="btn ${opts.danger ? 'danger' : 'primary'}">${esc(opts.ok ?? t("ui.tamam"))}</button>
+      </div>
+    </form>`, 'ask-dialog');
+    let result = false;
+    dlg.addEventListener('close', () => resolve(result));
+    dlg.querySelector('[data-act=cancel]')!.addEventListener('click', () => dlg.close());
+    dlg.querySelector('form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      result = true;
+      dlg.close();
+    });
+    dlg.querySelector<HTMLButtonElement>('button[type=submit]')!.focus();
+  });
+}
+
+/** An in-app replacement for `prompt()`. Escape or Cancel gives null; `readonly` just shows copyable text. */
+export function askText(message: string, value = '', opts: { readonly?: boolean } = {}): Promise<string | null> {
+  return new Promise((resolve) => {
+    const dlg = dialog(`<form method="dialog">
+      <div class="dlg-body">
+        <label style="white-space:pre-line">${esc(message)}<input name="value" value="${esc(value)}"${opts.readonly ? ' readonly' : ''}></label>
+      </div>
+      <div class="dlg-foot">
+        <span class="spacer"></span>
+        ${opts.readonly ? '' : `<button type="button" class="btn" data-act="cancel">${t("ai.vazgec")}</button>`}
+        <button type="submit" class="btn primary">${t("ui.tamam")}</button>
+      </div>
+    </form>`, 'ask-dialog');
+    const input = dlg.querySelector<HTMLInputElement>('input')!;
+    let result: string | null = null;
+    dlg.addEventListener('close', () => resolve(result));
+    dlg.querySelector('[data-act=cancel]')?.addEventListener('click', () => dlg.close());
+    dlg.querySelector('form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      result = input.value;
+      dlg.close();
+    });
+    input.focus();
+    input.select();
+  });
+}
+
 export const field = <T extends HTMLElement = HTMLInputElement>(root: ParentNode, selector: string) =>
   root.querySelector<T>(selector)!;
 
@@ -116,9 +166,11 @@ export function formDialog(opts: {
   const form = dlg.querySelector('form')!;
   dlg.querySelector('[data-act=cancel]')!.addEventListener('click', () => dlg.close());
   dlg.querySelector('[data-act=delete]')?.addEventListener('click', () => {
-    if (!confirm(t("ui.silinsin_mi"))) return;
-    opts.onDelete!();
-    dlg.close();
+    void ask(t("ui.silinsin_mi"), { danger: true }).then((ok) => {
+      if (!ok) return;
+      opts.onDelete!();
+      dlg.close();
+    });
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();

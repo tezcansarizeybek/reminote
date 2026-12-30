@@ -5,7 +5,7 @@ import { registerPlugin } from '@capacitor/core';
 import { t } from './i18n';
 import { LOCK_AFTER, mustLock, validPin, waitAfter } from './lock-rules';
 import { haptic, isNative } from './native';
-import { background, esc, formDialog, toast, val } from './ui';
+import { ask, background, esc, formDialog, toast, val } from './ui';
 
 type Lock = { salt: string; hash: string; after: number; /** The phone's fingerprint or face opens it too. */ bio?: boolean; wrong?: number; until?: number };
 const KEY = 'reminote.lock', SEEN = 'reminote.lock.seen';
@@ -82,7 +82,7 @@ export function lockNow() {
     error.textContent = wait ? t('lock.bekleyin', { p0: Math.ceil(wait / 1000) }) : t('lock.yanlis');
   });
   dlg.querySelector('[data-forgot]')!.addEventListener('click', async () => {
-    if (!confirm(t('lock.unuttum_aciklama'))) return;
+    if (!(await ask(t('lock.unuttum_aciklama'), { danger: true }))) return;
     await leave();
   });
   dlg.querySelector('[data-body]')?.addEventListener('click', () => void askBody());

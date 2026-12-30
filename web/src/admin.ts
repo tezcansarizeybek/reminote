@@ -2,7 +2,7 @@ import { t } from './i18n';
 import { api } from './api';
 import { isAdmin } from './ai';
 import { routes } from './routes';
-import { esc, toast } from './ui';
+import { ask, esc, toast } from './ui';
 
 routes.admin = (host) => {
   if (!isAdmin()) {
@@ -45,9 +45,10 @@ routes.admin = (host) => {
       })
       .catch(() => toast(t("admin.kaydedilemedi")));
   });
-  list.addEventListener('click', (e) => {
+  list.addEventListener('click', async (e) => {
     const email = (e.target as HTMLElement).closest<HTMLElement>('[data-del]')?.dataset.del;
-    if (!email || !confirm(t("admin.listeden_cikarilsin_mi", { p0: (email) }))) return;
+    if (!email) return;
+    if (!(await ask(t("admin.listeden_cikarilsin_mi", { p0: (email) }), { danger: true }))) return;
     store(emails.filter((x) => x !== email)).catch(() => toast(t("admin.kaydedilemedi")));
   });
   return { stop: () => {} };

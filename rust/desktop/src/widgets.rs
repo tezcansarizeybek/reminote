@@ -38,6 +38,31 @@ pub fn list(app: &AppHandle) -> Vec<String> {
     if s.widgets_on { s.widgets } else { vec![] }
 }
 
+/// Takes a widget off the desktop for good: its id, pin and window. Returns the ids still there.
+/// Unlike [`set`], this trusts the id (a window label or an existing setting), so a widget whose
+/// id no longer matches the strict web naming rule can still be removed.
+pub fn remove(app: &AppHandle, id: &str) -> Result<Vec<String>> {
+    let store = app.state::<settings::Store>();
+    store.set(|s| {
+        s.widgets.retain(|w| w != id);
+        s.widgets_on = true;
+        s.widgets_pinned.retain(|w| w != id);
+    });
+    if let Some(w) = app.get_webview_window(&label(id)) {
+        remember(app);
+        w.destroy().map_err(err)?;
+    }
+    Ok(tell(app))
+}
+
+/// Removal from a full window label (`widget-<id>`), for the OS close shortcut.
+pub fn remove_label(app: &AppHandle, label: &str) {
+    let Some(id) = id(label) else { return };
+    if let Err(e) = remove(app, id) {
+        eprintln!("widget remove: {e}");
+    }
+}
+
 /// `{ id, open, size }`: puts a widget on the desktop or takes it away; returns the ones that are there.
 pub fn set(app: &AppHandle, arg: &Value) -> Result<Value> {
     let id = arg["id"]
@@ -45,29 +70,20 @@ pub fn set(app: &AppHandle, arg: &Value) -> Result<Value> {
         .filter(|s| valid(s))
         .ok_or("Unknown widget")?;
     let open = arg["open"] == true;
+    if !open {
+        return Ok(json!(remove(app, id)?));
+    }
     let store = app.state::<settings::Store>();
     // Hidden from the tray and one is asked for: the others stay away, only this one comes.
     let mut now = list(app);
     now.retain(|w| w != id);
-    if open {
-        now.push(id.into());
-        store.set(|s| {
-            s.widget_sizes.insert(id.into(), sized(&arg["size"]));
-        });
-    }
+    now.push(id.into());
     store.set(|s| {
         s.widgets = now;
         s.widgets_on = true;
-        if !open {
-            s.widgets_pinned.retain(|w| w != id);
-        }
+        s.widget_sizes.insert(id.into(), sized(&arg["size"]));
     });
-    if open {
-        show(app, &[id.into()]).map_err(err)?;
-    } else if let Some(w) = app.get_webview_window(&label(id)) {
-        remember(app);
-        w.destroy().map_err(err)?;
-    }
+    show(app, &[id.into()]).map_err(err)?;
     Ok(json!(tell(app)))
 }
 

@@ -74,6 +74,12 @@ Sohbet ve Ofis'teki bütün ajanlar aynı hafızayı görür. Bir konuşma bitin
 
 Dosya içerikleri, komut çıktıları, Ofis oturumları, MCP sunucuları, tam erişim izni ve istemci girişleri gönderilmez. Kayıtlar Firebase'de durur, `firestore.rules` her hesabın yalnızca kendi kayıtlarına erişmesini sağlar. Uçtan uca şifreli değildir. Sohbetlerin eşitlenmesi ayrıca kapatılabilir.
 
+### Reminote ile ortak hesap
+
+AImece, Reminote masaüstü uygulamasının içinden açıldığında Reminote'un Firebase hesabını ve proje kimliğini otomatik kullanır; ayrıca giriş yapması gerekmez. Reminote oturum anahtarını uygulama veri klasöründeki `aimece-session.json` dosyası üzerinden aktarır; dosya oturum süresince durur, Reminote'tan çıkış yapılınca silinir. AImece dosyadaki hesabı kendi şifreli hesabı gibi içe alır ve eşitlemeyi o projeye yapar; çalışırken dosyayı dakikada bir denetler, değişiklik ve çıkışları en fazla 60 saniye içinde uygular. Tek başına kurulan AImece kendi `aimece-app` hesabını kullanmayı sürdürür.
+
+Ortak eşitlemenin çalışması için Reminote'un Firebase projesinde AImece'in `users/{uid}/records` kayıtlarını kabul eden kuralın yayınlanması gerekir. Depo kökündeki `firebase/firestore.rules` bunu içerir; kök klasörden `firebase deploy --only firestore:rules` komutuyla yüklenir. Kural yoksa AImece yerelde çalışır ama eşitleme yazma hatası gösterir.
+
 ## Bilinmesi gerekenler
 
 - Yazdıkların ve işin gerektirdiği dosyalar seçili sağlayıcılara gönderilir. `.env`, anahtar ve imza dosyaları okunmaz, yine de gizli bilgiyi proje klasöründe tutmamak en iyisi.

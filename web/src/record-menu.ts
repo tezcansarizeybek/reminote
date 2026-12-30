@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import { icons } from './icons';
 import { remove, type Collection, type Doc } from './sync';
-import { background, esc } from './ui';
+import { ask, background, esc } from './ui';
 import { spaceActions } from './sharing';
 
 export const recordMenuButton = (floating = false) =>
@@ -27,7 +27,9 @@ export const deleteAction = (collection: Collection, record: Doc): MenuAction =>
   danger: true,
   hint: 'Del',
   run: () => {
-    if (confirm(t('ui.silinsin_mi'))) void background(remove(collection, record.id, record), t('expenses.silinemedi'));
+    void ask(t('ui.silinsin_mi'), { danger: true }).then((ok) => {
+      if (ok) void background(remove(collection, record.id, record), t('expenses.silinemedi'));
+    });
   },
 });
 

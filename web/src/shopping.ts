@@ -7,7 +7,7 @@ import { combineAmounts, FOOD, foodKey, foodLabel, guessFoodCategory, options, p
 import { routes } from './routes';
 import { currentUid, defaultSpace, draft, remove, save, snapshot, watch, type Doc } from './sync';
 import { readSpaceField, spaceBadge, spaceField } from './sharing';
-import { background, emptyState, esc, formDialog, num, qty, toast, val } from './ui';
+import { ask, background, emptyState, esc, formDialog, num, qty, toast, val } from './ui';
 
 export type ShoppingItem = Doc & {
   name: string;
@@ -186,9 +186,10 @@ routes.shopping = (host, ctx) => {
       background(save('shopping', { ...item, checked: (e.target as HTMLInputElement).checked }));
     } else editItem(item);
   });
-  const clearBought = () => {
+  const clearBought = async () => {
     const done = items.filter((i) => i.checked);
-    if (!done.length || !confirm(t("shopping.alinmis_urun_listeden_silinsin_mi", { p0: (done.length) }))) return;
+    if (!done.length) return;
+    if (!(await ask(t("shopping.alinmis_urun_listeden_silinsin_mi", { p0: (done.length) }), { danger: true }))) return;
     done.forEach((i) => background(remove('shopping', i.id, i)));
   };
   const moveBought = () => {

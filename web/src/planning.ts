@@ -16,7 +16,7 @@ import { notifyAssigned } from './push';
 import { routes } from './routes';
 import { currentUid as myUid, draft, remove, save, snapshot, watch, type Doc } from './sync';
 import { readSpaceField, spaceActions, spaceBadge, spaceField } from './sharing';
-import { background, dialog, emptyState, esc, field, fmtDate, formDialog, toLocalInput, toast, val } from './ui';
+import { ask, background, dialog, emptyState, esc, field, fmtDate, formDialog, toLocalInput, toast, val } from './ui';
 import {
   asDifficulty, asPriority, asRemind, assigneesOf, avatar, avatars, difficultyChip, difficultyLabel, duration, membersOf, PRIORITIES,
   priorityChip, priorityLabel, priorityRank, REMINDS, remindLabel, selectOptions, spentMinutes, timeChip, isAssigned, withAssignees,
@@ -140,9 +140,9 @@ function deleteBoard(board: Plan) {
   if (location.hash.includes(board.id)) location.hash = '#/planning';
 }
 
-function deleteMilestone(m: Plan) {
+async function deleteMilestone(m: Plan) {
   const cards = cardsOf(all, m.id);
-  if (!confirm(cards.length ? t('planning.kilometre_tasi_ve_kart_silinsin_mi', { p0: cards.length }) : t('ui.silinsin_mi'))) return;
+  if (!(await ask(cards.length ? t('planning.kilometre_tasi_ve_kart_silinsin_mi', { p0: cards.length }) : t('ui.silinsin_mi'), { danger: true }))) return;
   [...cards, m].forEach((p) => background(remove('plans', p.id, p)));
 }
 
@@ -237,8 +237,8 @@ export async function editCard(existing: Plan) {
     dlg.close();
     if (board) editBoard(board);
   });
-  $('#del').addEventListener('click', () => {
-    if (!confirm(t('ui.silinsin_mi'))) return;
+  $('#del').addEventListener('click', async () => {
+    if (!(await ask(t('ui.silinsin_mi'), { danger: true }))) return;
     background(remove('plans', existing.id, existing));
     dlg.close();
   });
@@ -322,7 +322,7 @@ function planActions(p: Plan): MenuAction[] {
         label: t('planning.tasi', { p0: m.title }), icon: icons.chevron,
         run: () => background(save('plans', { ...p, milestone_id: m.id, position: undefined })),
       })),
-      { label: t('notes.sil'), icon: icons.trash, danger: true, hint: 'Del', run: () => confirm(t('ui.silinsin_mi')) && background(remove('plans', p.id, p)) },
+      { label: t('notes.sil'), icon: icons.trash, danger: true, hint: 'Del', run: () => void ask(t('ui.silinsin_mi'), { danger: true }).then((ok) => ok && background(remove('plans', p.id, p))) },
     ];
   }
   if (p.type === 'milestone' && board) {
@@ -340,7 +340,7 @@ function planActions(p: Plan): MenuAction[] {
     { label: t('planning.ac'), icon: icons.kanban, hint: 'Enter', run: () => (location.hash = `#/planning/${p.id}`) },
     { label: t('expense-import.duzenle'), icon: icons.edit, run: () => editBoard(p) },
     ...spaceActions('plans', p, (to) => moveBoard(p, to)),
-    { label: t('notes.sil'), icon: icons.trash, danger: true, hint: 'Del', run: () => confirm(t('planning.pano_silinsin_mi', { p0: p.title })) && deleteBoard(p) },
+    { label: t('notes.sil'), icon: icons.trash, danger: true, hint: 'Del', run: () => void ask(t('planning.pano_silinsin_mi', { p0: p.title }), { danger: true }).then((ok) => ok && deleteBoard(p)) },
   ];
 }
 

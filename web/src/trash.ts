@@ -8,7 +8,7 @@ import { icons } from './icons';
 import { haptic } from './native';
 import { routes } from './routes';
 import { collections, loaded, removeForever, save, spaceName, spacesFor, watch, type Doc, type TrashDoc } from './sync';
-import { background, emptyState, esc, fmtDate, toast } from './ui';
+import { ask, background, emptyState, esc, fmtDate, toast } from './ui';
 import './trash.css';
 
 const purgeExpired = (entries: TrashDoc[]) => {
@@ -163,10 +163,12 @@ routes['trash'] = (host, ctx) => {
     const entry = button && find(button.closest<HTMLElement>('.trash-item')!.dataset.id!);
     if (!entry) return;
     if (button.dataset.act === 'restore') void restoreMany([entry]);
-    else if (button.dataset.act === 'forever' && confirm(t('trash.kalici_silinsin_mi'))) deleteForever([entry]);
+    else if (button.dataset.act === 'forever') {
+      void ask(t('trash.kalici_silinsin_mi'), { danger: true }).then((ok) => { if (ok) deleteForever([entry]); });
+    }
   });
 
-  bar.addEventListener('click', (e) => {
+  bar.addEventListener('click', async (e) => {
     const act = (e.target as Element).closest<HTMLElement>('[data-bulk]')?.dataset.bulk;
     if (!act) return;
     const picked = entries.filter((x) => selected.has(x.id));
@@ -179,15 +181,16 @@ routes['trash'] = (host, ctx) => {
       void restoreMany(picked);
       selected.clear();
     } else if (act === 'forever' && picked.length) {
-      if (!confirm(t('trash.secilenler_kalici_silinsin_mi', { p0: picked.length }))) return;
+      if (!(await ask(t('trash.secilenler_kalici_silinsin_mi', { p0: picked.length }), { danger: true }))) return;
       deleteForever(picked);
       selected.clear();
     }
     paintSelection();
   });
 
-  emptyButton.addEventListener('click', () => {
-    if (!entries.length || !confirm(t('trash.bosaltilsin_mi', { p0: entries.length }))) return;
+  emptyButton.addEventListener('click', async () => {
+    if (!entries.length) return;
+    if (!(await ask(t('trash.bosaltilsin_mi', { p0: entries.length }), { danger: true }))) return;
     deleteForever(entries);
     selected.clear();
     toast(t('trash.bosaltildi'));

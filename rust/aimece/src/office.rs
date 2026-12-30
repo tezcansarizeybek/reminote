@@ -105,6 +105,8 @@ pub struct CloudView {
     pub notice: String,
     pub synced: Option<Instant>,
     pub chats: bool,
+    /// The account is handed over by the Reminote shell; AImece itself does not sign out of it.
+    pub managed: bool,
 }
 /// Yanıtın o anki hâli. Sık değiştiği için kayıttan ayrı tutulur.
 #[derive(Clone, Debug, Default)]
@@ -444,6 +446,10 @@ struct Office {
     account: Option<Account>,
     /// Çıkış yapılınca süren eşitlemenin sonucu yok sayılır.
     cloud_turn: u64,
+    /// The Reminote desktop shell owns the sign-in while a hand-off session is in use.
+    managed: bool,
+    /// The last imported session, so the periodic check only reacts to a change.
+    session_sig: String,
 }
 
 impl Office {
@@ -487,6 +493,8 @@ impl Office {
             chat_swap: chat::Swap::default(),
             account: None,
             cloud_turn: 0,
+            managed: false,
+            session_sig: String::new(),
         };
         office.view.cloud.chats = office.store.shares_chats()?;
         if let Some(sealed) = office.store.account()? {
@@ -498,6 +506,8 @@ impl Office {
                 Err(error) => office.view.cloud.notice = error.to_string(),
             }
         }
+        // A Reminote desktop session wins over a standalone AImece login and points cloud at its project.
+        office.import_shared_session();
         office.pulses = office.store.pulses()?;
         office.view.settings = office.store.settings()?;
         office.view.projects = office.store.projects()?;
@@ -1267,6 +1277,7 @@ impl Office {
         loop {
             let result = tokio::select! {
                 _ = sync.tick() => {
+                    self.import_shared_session();
                     self.sync();
                     Ok(())
                 }
@@ -1598,8 +1609,14 @@ impl Office {
                     let _ = events.send(Event::PasswordMail(done)).await;
                 });
             }
-            Action::SignOut => self.sign_out("")?,
+            Action::SignOut => {
+                // A Reminote-managed session is signed out from Reminote, not from inside AImece.
+                if !self.managed {
+                    self.sign_out("")?;
+                }
+            }
             Action::SyncNow => {
+                self.import_shared_session();
                 if self.busy_for_sync() {
                     self.view.cloud.notice = "Süren iş bitince eşitlenecek.".into();
                 }
@@ -4601,6 +4618,43 @@ impl Office {
     fn busy_for_sync(&self) -> bool {
         self.view.chatting || self.require_idle().is_err()
     }
+    /// Picks up the account the Reminote shell hands over. A changed account is stored through the
+    /// existing sealed path; a removed hand-off signs the managed session out.
+    fn import_shared_session(&mut self) {
+        if let Some((fb, account)) = cloud::shared_session() {
+            let sig = format!("{}|{}|{}", account.uid, account.refresh, fb.project);
+            if sig == self.session_sig {
+                return;
+            }
+            cloud::configure(fb);
+            self.session_sig = sig;
+            self.managed = true;
+            self.view.cloud.managed = true;
+            // Eski hesapla süren isteklerin sonucu yok sayılır.
+            self.cloud_turn += 1;
+            self.view.cloud.busy = false;
+            if self.account.as_ref() != Some(&account) {
+                if let Ok(sealed) = cloud::seal(&account) {
+                    let _ = self.store.save_account(Some(&sealed), &account.uid);
+                }
+                self.view.cloud.email = account.email.clone();
+                self.view.cloud.notice.clear();
+                self.account = Some(account);
+            }
+            return;
+        }
+        // The shell launched this process (the env names the file) but the file is gone: Reminote
+        // signed out. A standalone launch without a channel keeps its own AImece account.
+        if self.managed || cloud::session_channel() {
+            self.session_sig.clear();
+            self.managed = false;
+            self.view.cloud.managed = false;
+            if self.account.is_some() {
+                let _ = self.sign_out("Reminote hesabından çıkış yapıldı.");
+            }
+        }
+    }
+
     fn sync(&mut self) {
         let Some(account) = self.account.clone() else {
             return;

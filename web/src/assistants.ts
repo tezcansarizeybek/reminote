@@ -12,7 +12,7 @@ import { noteTitle, openNoteEditor } from './notes';
 import type { Plan } from './planning';
 import { routes } from './routes';
 import { draft, loaded, loadNote, save, snapshot, watch, type Doc, type NoteDoc } from './sync';
-import { esc, toast } from './ui';
+import { ask as askDialog, esc, toast } from './ui';
 
 const L = (tr: string, en: string) => (locale() === 'tr' ? tr : en);
 type Mounted = { stop: () => void };
@@ -404,14 +404,14 @@ export function mountMeeting(host: HTMLElement): Mounted {
     }
     if (what === 'tasks') {
       const list = tasksIn(summary);
-      if (!confirm(L('Şu görevler eklensin mi?', 'Add these tasks?') + '\n\n' + list.map((s) => '• ' + s).join('\n'))) return;
+      if (!(await askDialog(L('Şu görevler eklensin mi?', 'Add these tasks?') + '\n\n' + list.map((s) => '• ' + s).join('\n')))) return;
       for (const title of list) await save('notes', draft<NoteDoc>('notes', { title, content: '', kind: 'todo', due_at: null }));
       $('[data-do=tasks]').hidden = true;
       return toast(L(`${list.length} görev eklendi`, `${list.length} tasks added`));
     }
     if (what === 'new') {
       if (recording) return say(L('Önce kaydı bitir.', 'Finish the recording first.'));
-      if (!saved && !confirm(L('Kaydedilmemiş döküm silinsin mi?', 'Discard the unsaved transcript?'))) return;
+      if (!saved && !(await askDialog(L('Kaydedilmemiş döküm silinsin mi?', 'Discard the unsaved transcript?'), { danger: true }))) return;
       worker?.terminate();
       worker = undefined;
       waiting = length = 0;

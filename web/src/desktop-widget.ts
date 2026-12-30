@@ -5,7 +5,7 @@ import { desktop } from './desktop';
 import { widgets } from './home-widgets';
 import { t } from './i18n';
 import { icons } from './icons';
-import { esc } from './ui';
+import { esc, toast } from './ui';
 import type { WidgetContext } from './widget';
 
 export function mountDesktopWidget(app: HTMLElement): () => void {
@@ -35,7 +35,14 @@ export function mountDesktopWidget(app: HTMLElement): () => void {
     else if (act === 'pin') {
       const on = !card.classList.contains('fixed');
       void desktop!.pin(on).then(() => showPin(on));
-    } else if (act === 'close') void desktop!.widgets!.set(desktop!.widget!, false, [0, 0]);
+    } else if (act === 'close') {
+      const widgets = desktop!.widgets!;
+      // New shells close by the window's own label (works for pinned and legacy ids); older ones use the id.
+      const done = widgets.close
+        ? widgets.close()
+        : widgets.set(desktop!.widget!, false, [0, 0]);
+      void Promise.resolve(done).catch(() => toast(t('expenses.silinemedi')));
+    }
     const link = target.closest<HTMLAnchorElement>('a[href^="#/"]');
     if (!link) return;
     e.preventDefault();

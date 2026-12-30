@@ -2,7 +2,7 @@
 // in the simple one, which is light, works offline and suits a phone. There text is edited where it stands on
 // the page; what the page cannot show (text boxes, say) is still in the list of texts.
 import { t } from './i18n';
-import { dialog, esc } from './ui';
+import { ask, dialog, esc } from './ui';
 import { MARK, officeModel } from './file-office-model';
 import './file-office.css';
 
@@ -35,9 +35,23 @@ export async function editOffice(name: string, blob: Blob, format: string, { sav
   let leave = new AbortController();
   const onChange = (now: boolean) => { dirty = now; button.disabled = !dirty || saving; };
   dlg.addEventListener('close', () => leave.abort(), { once: true });
-  const canClose = () => !close.disabled && (!dirty || confirm(t('files.kaydedilmemis_degisiklikler_kaybolsun_mu', { p0: name })));
-  close.onclick = () => { if (canClose()) dlg.close(); };
-  dlg.oncancel = (event) => { if (!canClose()) event.preventDefault(); };
+  // False while a save runs; otherwise asks before discarding unsaved edits.
+  const confirmDiscard = async () => {
+    if (close.disabled) return false;
+    return !dirty || ask(t('files.kaydedilmemis_degisiklikler_kaybolsun_mu', { p0: name }), { danger: true });
+  };
+  let closing = false;
+  const tryClose = async () => {
+    if (closing || !(await confirmDiscard())) return;
+    closing = true;
+    dlg.close();
+  };
+  close.onclick = () => void tryClose();
+  dlg.oncancel = (event) => {
+    if (closing) return;
+    event.preventDefault();
+    void tryClose();
+  };
   let editor: Editor | undefined;
   async function mount() {
     leave.abort();
@@ -106,8 +120,8 @@ export async function editOffice(name: string, blob: Blob, format: string, { sav
 
   if (save) button.onclick = () => void store();
   else button.remove();
-  kind.onclick = () => {
-    if (!canClose()) return;
+  kind.onclick = async () => {
+    if (!(await confirmDiscard())) return;
     full = !full;
     localStorage.setItem(CHOICE, full ? 'full' : 'simple');
     status.textContent = '';

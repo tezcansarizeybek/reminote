@@ -22,7 +22,7 @@ import { mergeText } from './note-merge';
 import { openMenu, type MenuAction } from './record-menu';
 import { routes } from './routes';
 import { currentUid, draft, recordVersions, refreshNow, remove, save as saveRecord, snapshot, spaceName, spacesFor, watch, type Doc as Rec } from './sync';
-import { dialog, esc, fmtDate, formDialog, toast, val } from './ui';
+import { ask, dialog, esc, fmtDate, formDialog, toast, val } from './ui';
 
 type CM = typeof import('./code-editor');
 /** A cloud file. `path` is "folder/sub/name.ext"; a path ending in "/" only keeps an empty folder. */
@@ -263,12 +263,12 @@ async function saveToCloud(doc: Doc) {
   render?.();
 }
 
-function close(key: string, group = groupOf(key) ?? focused, force = false) {
+async function close(key: string, group = groupOf(key) ?? focused, force = false) {
   const doc = docs.get(key);
   if (doc && !force) {
     if (doc.kind === 'cloud' && !doc.conflict && !doc.loading) { if (dirty(doc)) void cloudSave(doc); }
     else if (doc.kind === 'cloud' && doc.conflict === 'deleted') { /* Closing is how the user lets it go. */ }
-    else if (dirty(doc) && !doc.loading && !confirm(t('files.kaydedilmemis_degisiklikler_kaybolsun_mu', { p0: doc.name }))) return;
+    else if (dirty(doc) && !doc.loading && !(await ask(t('files.kaydedilmemis_degisiklikler_kaybolsun_mu', { p0: doc.name }), { danger: true }))) return;
   }
   const g = groups[group];
   const at = g.tabs.indexOf(key);
@@ -509,7 +509,7 @@ async function deleteCloud(from: Loc) {
   const list = affected(from);
   const files = list.filter((r) => !isFolderMarker(normalizePath(r.path))).length;
   const question = from.dir ? t('files.klasor_silinsin_mi', { p0: baseName(from.path), p1: files }) : t('files.silinsin_mi', { p0: baseName(from.path) });
-  if (!confirm(question)) return;
+  if (!(await ask(question, { danger: true }))) return;
   for (const r of list) {
     const key = cloudKey(r.id);
     clearTimeout(saveTimers.get(key));
@@ -584,7 +584,7 @@ async function openOnDisk(path: string, mtime?: number) {
     const blob = new Blob([await files.bytes!(path)]);
     dlg = await editBinary(name, blob, editorFormat(path)!, async (file) => {
       let saved = await files.writeBytes!(path, file, mtime);
-      if (saved === null && confirm(t('files.dosya_disarida_degisti', { p0: name }))) saved = await files.writeBytes!(path, file);
+      if (saved === null && await ask(t('files.dosya_disarida_degisti', { p0: name }), { danger: true })) saved = await files.writeBytes!(path, file);
       if (saved === null) throw new Error(t('files.kaydedilemedi'));
       mtime = saved;
       toast(t('files.kaydedildi'));
@@ -1069,7 +1069,7 @@ routes.files = (host) => {
     } catch (e) { toast((e as Error).message); }
   };
   const trash = async (p: string) => {
-    if (!api || !confirm(t('files.geri_donusume_tasinsin_mi', { p0: base(p) }))) return;
+    if (!api || !(await ask(t('files.geri_donusume_tasinsin_mi', { p0: base(p) }), { danger: true }))) return;
     try {
       await api.trash(p);
       children.delete(dirOf(p));

@@ -1,5 +1,5 @@
 import { enterView, installPullToRefresh, leaveView } from './feel';
-import { assistantWindow, desktop, desktopWindow } from './desktop';
+import { assistantWindow, desktop } from './desktop';
 import './files';
 import { openPalette, setCommands, type PickItem } from './palette';
 import { snapshot, watch, type NoteDoc as SyncNote } from './sync';
@@ -42,6 +42,7 @@ import './counters';
 import './meals';
 import './tools';
 import './aimece';
+import { pushAimeceSession } from './aimece-session';
 import { purgeOldTrash } from './trash';
 import { mountFocusPill } from './focus';
 import './templates';
@@ -64,7 +65,7 @@ import {
   stopAllFeeds,
   unlockWithRecoveryKey,
 } from './sync';
-import { dialog, esc, requestClose, toast } from './ui';
+import { ask, dialog, esc, requestClose, toast } from './ui';
 
 const app = document.getElementById('app')!;
 let user: User | null = null;
@@ -162,7 +163,7 @@ function renderSignIn() {
 /** Signs out, asking first when records written here have not reached the server: they go with the device's copy. */
 async function leave() {
   const waiting = await unsent().catch(() => 1);
-  if (waiting && !confirm(t('main.gonderilmemis_kayitlar', { p0: waiting }))) return;
+  if (waiting && !(await ask(t('main.gonderilmemis_kayitlar', { p0: waiting }), { danger: true }))) return;
   adSlot.account(null);
   await signOut();
 }
@@ -217,6 +218,17 @@ type Destination = [path: string, icon: string, label: string];
 /** A menu entry; one with tabs opens on the first and shows the rest above the screen. */
 type MenuItem = [...Destination, tabs?: Destination[]];
 
+/** Files and AImece are top-level destinations in the desktop main window's bar. */
+const desktopNavItems = (): MenuItem[] =>
+  desktop?.kind === 'main'
+    ? [
+        ['files', icons.folder, t('nav.dosyalar')] as MenuItem,
+        ...(desktop.aimece || desktop.openAimece
+          ? ([['aimece', icons.command, 'AImece']] as MenuItem[])
+          : []),
+      ]
+    : [];
+
 const primaryItems = (): MenuItem[] => [
   ['', icons.overview, t('home.ana_sayfa')],
   ['notes', icons.note, t('recipes.notlar')],
@@ -232,6 +244,7 @@ const primaryItems = (): MenuItem[] => [
     ['recipes', icons.book, t('home.tarifler')],
     ['meals', icons.utensils, t('nav.yemek_plani')],
   ]],
+  ...desktopNavItems(),
 ];
 
 const moreItems = (): MenuItem[] => [
@@ -242,8 +255,8 @@ const moreItems = (): MenuItem[] => [
     ['focus', icons.timer, t('nav.odak')],
   ]],
   ['tools', icons.grid, t('nav.tools')],
-  ...(desktop?.aimece || desktop?.openAimece ? [['aimece', icons.command, 'AImece'] as MenuItem] : []),
-  ...(!desktop || desktopWindow() === 'main' ? [['files', icons.folder, t('nav.dosyalar')] as MenuItem] : []),
+  // On the web and phone, Files lives under More; the desktop main window shows it in the bar.
+  ...(!desktop ? [['files', icons.folder, t('nav.dosyalar')] as MenuItem] : []),
 ];
 
 // The palette and split view can open individual tabs directly.
@@ -684,6 +697,8 @@ onUser(async (u) => {
   document.querySelectorAll('dialog[open]').forEach((dlg) => (dlg as HTMLDialogElement).close());
   clearAttachmentCache();
   user = u;
+  // Keep the bundled AImece signed in as the same Reminote account (or signed out with it).
+  void pushAimeceSession();
   if (!u) {
     forgetLock();
     renderSignIn();

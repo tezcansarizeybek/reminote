@@ -7,6 +7,7 @@ import { icons } from './icons';
 import { locale } from './i18n';
 import { routes } from './routes';
 import { esc } from './ui';
+import { pushAimeceSession } from './aimece-session';
 
 const OVER = 'dialog[open], .menu-list:not(.hidden), .record-menu, [popover]:popover-open';
 
@@ -35,7 +36,7 @@ routes.aimece = (host) => {
       ? L('Bu sistemde kendi penceresinde açılır.', 'On this system it opens in its own window.')
       : L('AImece masaüstü uygulamasında kullanılabilir.', 'AImece is available in the desktop app.'),
     desktop?.openAimece ? L('AImece’yi aç', 'Open AImece') : '');
-    button.onclick = () => void desktop!.openAimece!().catch((e: Error) => { status.innerHTML = esc(e.message); });
+    button.onclick = () => void pushAimeceSession().then(() => desktop!.openAimece!()).catch((e: Error) => { status.innerHTML = esc(e.message); });
     return { stop: () => {} };
   }
   const place = desktop.aimece;
@@ -49,6 +50,8 @@ routes.aimece = (host) => {
       const rect = document.querySelector(OVER) ? null : room();
       sent = JSON.stringify(rect);
       try {
+        // Make sure the sidecar finds a current account file when it is first spawned.
+        if (start) await pushAimeceSession();
         const now = await place(rect, start);
         open = now.state === 'open';
         // The lock counts the time without input, and does not see what is typed in there.

@@ -15,9 +15,84 @@ use std::{
     time::Duration,
 };
 
-/// Uygulamanın Firebase kimliği. Gizli değildir, erişimi kurallar ve hesap girişi korur.
+/// Uygulamanın kendi Firebase kimliği. Gizli değildir, erişimi kurallar ve hesap girişi korur.
 const KEY: &str = "AIzaSyCEXH3yDmPQ2xZEKBId2gsqpwEn5EA6Ltw";
 const PROJECT: &str = "aimece-app";
+
+/// The Firebase project the cloud client talks to. Standalone AImece uses its own project; the
+/// Reminote desktop shell hands over Reminote's config so both share one account and Firestore.
+#[derive(Clone, Debug)]
+pub struct Firebase {
+    pub key: String,
+    pub project: String,
+}
+impl Firebase {
+    fn builtin() -> Self {
+        Self { key: KEY.to_owned(), project: PROJECT.to_owned() }
+    }
+}
+static FIREBASE: std::sync::OnceLock<std::sync::RwLock<Firebase>> = std::sync::OnceLock::new();
+fn firebase() -> Firebase {
+    FIREBASE
+        .get_or_init(|| std::sync::RwLock::new(Firebase::builtin()))
+        .read()
+        .unwrap()
+        .clone()
+}
+/// Points sign-in, token refresh and Firestore at another Firebase project.
+pub fn configure(fb: Firebase) {
+    *FIREBASE
+        .get_or_init(|| std::sync::RwLock::new(Firebase::builtin()))
+        .write()
+        .unwrap() = fb;
+}
+
+/// The account bundle the Reminote shell writes for this process (`REMINOTE_SESSION_FILE`).
+#[derive(Deserialize)]
+struct SharedSession {
+    uid: String,
+    email: Option<String>,
+    #[serde(rename = "refreshToken")]
+    refresh_token: String,
+    api_key: String,
+    project_id: String,
+}
+
+/// Reads the handed-off Reminote account together with the Firebase config it belongs to.
+/// Returns None when the shell did not provide a session (standalone AImece or signed out).
+pub fn shared_session() -> Option<(Firebase, Account)> {
+    let path = match std::env::var_os("REMINOTE_SESSION_FILE") {
+        Some(path) => std::path::PathBuf::from(path),
+        // Also accept a copy next to AImece's own database, for launches without the env var.
+        None => crate::memory::data_folder().ok()?.join("reminote-session.json"),
+    };
+    let text = std::fs::read_to_string(path).ok()?;
+    let session: SharedSession = serde_json::from_str(&text).ok()?;
+    if session.uid.is_empty()
+        || session.refresh_token.is_empty()
+        || session.api_key.is_empty()
+        || session.project_id.is_empty()
+    {
+        return None;
+    }
+    let account = Account {
+        uid: session.uid,
+        email: session.email.unwrap_or_default(),
+        refresh: session.refresh_token,
+    };
+    Some((
+        Firebase { key: session.api_key, project: session.project_id },
+        account,
+    ))
+}
+
+/// Whether a hand-off channel is configured for this process even if the file is momentarily absent.
+pub fn session_channel() -> bool {
+    std::env::var_os("REMINOTE_SESSION_FILE").is_some()
+        || crate::memory::data_folder()
+            .map(|d| d.join("reminote-session.json").exists())
+            .unwrap_or(false)
+}
 /// Yalnızca bu cihaza ait ayarlar: dosya yolları, başlatma komutları ve izinler.
 const OWN: [&str; 7] = [
     "executables",
@@ -35,7 +110,8 @@ const LARGEST: usize = 850_000;
 pub struct Account {
     pub uid: String,
     pub email: String,
-    refresh: String,
+    /// Crate-visible so the office can detect a changed hand-off token; never shown in the UI.
+    pub(crate) refresh: String,
 }
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Kind {
@@ -139,7 +215,8 @@ fn client() -> Result<reqwest::Client> {
 }
 pub async fn sign_in(email: &str, password: &str, new: bool) -> Result<Account> {
     let action = if new { "signUp" } else { "signInWithPassword" };
-    let url = format!("{}/v1/accounts:{action}?key={KEY}", base("identitytoolkit"));
+    let key = firebase().key;
+    let url = format!("{}/v1/accounts:{action}?key={key}", base("identitytoolkit"));
     let body = json!({"email":email,"password":password,"returnSecureToken":true});
     let reply = send(client()?.post(url).json(&body)).await?;
     let text = |name: &str| reply[name].as_str().unwrap_or("").to_owned();
@@ -154,8 +231,9 @@ pub async fn sign_in(email: &str, password: &str, new: bool) -> Result<Account> 
     Ok(account)
 }
 pub async fn reset_password(email: &str) -> Result<()> {
+    let key = firebase().key;
     let url = format!(
-        "{}/v1/accounts:sendOobCode?key={KEY}",
+        "{}/v1/accounts:sendOobCode?key={key}",
         base("identitytoolkit")
     );
     let body = json!({"requestType":"PASSWORD_RESET","email":email});
@@ -165,7 +243,8 @@ pub async fn reset_password(email: &str) -> Result<()> {
 }
 /// Bir saatlik erişim anahtarı. Yenileme anahtarı değişmişse hesaba yazılır.
 async fn access(account: &mut Account) -> Result<String> {
-    let url = format!("{}/v1/token?key={KEY}", base("securetoken"));
+    let key = firebase().key;
+    let url = format!("{}/v1/token?key={key}", base("securetoken"));
     let form = [
         ("grant_type", "refresh_token"),
         ("refresh_token", account.refresh.as_str()),
@@ -178,7 +257,8 @@ async fn access(account: &mut Account) -> Result<String> {
     Ok(token.to_owned())
 }
 fn documents() -> String {
-    format!("projects/{PROJECT}/databases/(default)/documents")
+    let project = firebase().project;
+    format!("projects/{project}/databases/(default)/documents")
 }
 /// Buluttan gelenler ve sonraki eşitlemenin başlayacağı an.
 #[derive(Debug, Default)]

@@ -11,7 +11,7 @@ import { enableNotifications, notificationsAsk } from './reminders';
 import type { Route } from './routes';
 import { showShortcuts } from './shortcuts';
 import { auth, recoveryKey, refreshAccount } from './sync';
-import { esc } from './ui';
+import { askText, esc } from './ui';
 
 /** What the shell lends the screen. */
 type Shell = { signOut: () => void; languagePicker: () => string };
@@ -21,7 +21,7 @@ const actions: Record<string, (button: HTMLElement) => void> = {
   lock: openLockSettings,
   key: () => {
     const key = recoveryKey();
-    if (key) prompt(t('main.kurtarma_anahtariniz_guvenli_bir_yerde_saklayin'), key);
+    if (key) void askText(t('main.kurtarma_anahtariniz_guvenli_bir_yerde_saklayin'), key, { readonly: true });
   },
   backup: () => void import('./backup').then((m) => m.openBackup()),
   notifications: (button) => void enableNotifications().then(() => { if (!notificationsAsk()) button.remove(); }),

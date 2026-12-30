@@ -8,7 +8,7 @@ import { icons } from './icons';
 import { notifyMentioned } from './push';
 import { currentUid, draft, removeForever, save, snapshot, spacesFor, watch, type Doc } from './sync';
 import { avatar, membersOf, type Member } from './tasks';
-import { background, esc, fmtDate } from './ui';
+import { ask, background, esc, fmtDate } from './ui';
 import './comments.css';
 
 export type CommentDoc = Doc & {
@@ -228,9 +228,12 @@ export function mountComments(host: HTMLElement, { on, id, space, button }: Plac
     const c = shown.find((one) => one.id === target.closest<HTMLElement>('[data-comment]')?.dataset.comment);
     if (!c) return;
     if (target.closest('[data-edit]')) setEditing(c);
-    else if (target.closest('[data-remove]') && confirm(t('comments.silinsin_mi'))) {
-      if (editing?.id === c.id) setEditing(null);
-      background(removeForever('comments', c.id, c), t('expenses.silinemedi'));
+    else if (target.closest('[data-remove]')) {
+      void ask(t('comments.silinsin_mi'), { danger: true }).then((ok) => {
+        if (!ok) return;
+        if (editing?.id === c.id) setEditing(null);
+        background(removeForever('comments', c.id, c), t('expenses.silinemedi'));
+      });
     }
   });
   button?.addEventListener('click', () => {

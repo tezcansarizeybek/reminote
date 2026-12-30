@@ -126,6 +126,23 @@ service cloud.firestore {
         allow delete: if owns(uid) && syncedCollection()
           && !exists(/databases/$(database)/documents/users/$(uid)/encryption/config);
       }
+
+      // AImece (the bundled coding companion) syncs its own chats, memory and settings here.
+      // It writes plaintext records with this exact shape; the account is the same Reminote user.
+      match /records/{recordId} {
+        function aimeceRecord() {
+          let record = request.resource.data;
+          return record.keys().hasOnly(['kind', 'project', 'data', 'touched', 'gone', 'saved'])
+            && record.kind in ['project', 'fact', 'chat', 'settings']
+            && record.project is string && record.project.size() <= 64
+            && record.data is string && record.data.size() <= 900000
+            && record.touched is int
+            && record.gone is bool
+            && record.saved == request.time;
+        }
+        allow read, delete: if owns(uid);
+        allow create, update: if owns(uid) && aimeceRecord();
+      }
     }
 
     // ---- Shared spaces ------------------------------------------------------------

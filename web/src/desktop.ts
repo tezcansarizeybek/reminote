@@ -25,6 +25,8 @@ export type Desktop = {
   widgets?: {
     list(): Promise<string[]>;
     set(id: string, open: boolean, size: [width: number, height: number]): Promise<string[]>;
+    /** Closes this widget window and removes it, trusting the window label (missing in older builds). */
+    close?(): Promise<string[]>;
     onChanged(cb: (list: string[]) => void): () => void;
     /** What is on the desktop now, null with nothing there; and how to bring a saved one back (missing before 2.9). */
     arrangement?(): Promise<Arrangement | null>;
@@ -46,6 +48,10 @@ export type Desktop = {
   openAimece?(): Promise<void>;
   /** Puts AImece's window at `rect` of the main window, in device pixels, or hides it; `start` opens it first (Windows). */
   aimece?(rect: [x: number, y: number, width: number, height: number] | null, start?: boolean): Promise<{ state: 'open' | 'starting' | 'closed' | 'busy'; used: boolean }>;
+  /** Hands the Reminote Firebase session to the shell, which stores it for AImece; null signs it out. */
+  aimeceSession?(session: {
+    v: number; uid: string; email: string | null; refreshToken: string; apiKey: string; projectId: string;
+  } | null): Promise<void>;
   /** Only in the personal assistant's window. */
   clipboardText?(): Promise<string>;
   quick(): Promise<void>;

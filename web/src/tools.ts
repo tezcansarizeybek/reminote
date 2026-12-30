@@ -4,11 +4,11 @@ import { icons } from './icons';
 import { locale, t } from './i18n';
 import { openNoteEditor, noteTitle } from './notes';
 import { routes } from './routes';
-import { esc } from './ui';
+import { ask, esc } from './ui';
 import { snapshot, watch, type NoteDoc } from './sync';
 import { atHome, type Recipe } from './recipes';
 import type { FridgeItem } from './fridge';
-import { editCard, type Plan } from './planning';
+import { type Plan } from './planning';
 import { mountAssistant, mountMeeting } from './assistants';
 
 const tools = [
@@ -16,12 +16,10 @@ const tools = [
   ['assistant', icons.ai, 'Kişisel asistan', 'Personal assistant'],
   ['meeting', icons.mic, 'Toplantı asistanı', 'Meeting assistant'],
   ['kitchen', icons.utensils, 'Akıllı mutfak', 'Smart kitchen'],
-  ['projects', icons.kanban, 'Proje merkezi', 'Project hub'],
   ['flows', icons.play, 'Otomasyonlar', 'Automations'],
   ['dev', icons.code, 'Geliştirici araçları', 'Developer tools'],
   ['screen', icons.scissors, 'Ekran alıntısı', 'Screen snip'],
   ['clips', icons.clipboard, 'Askı', 'Shelf'],
-  ['system', icons.chart, 'Sistem monitörü', 'System monitor'],
 ];
 
 const saveNote = (title: string, content: string) => openNoteEditor(null, 'note', { title, content });
@@ -149,37 +147,6 @@ routes.tools = (host, { args }) => {
     };
     render();
     cleanup.push(watch('fridge', render), watch('recipes', render));
-  } else if (id === 'projects') {
-    const render = (plans: Plan[]) => {
-      const boards = plans.filter((p) => p.type === 'board');
-      const cards = plans.filter((p) => p.type === 'card');
-      body.innerHTML =
-        boards
-          .map((b) => {
-            const all = cards.filter((c) => c.board_id === b.id);
-            const open = all
-              .filter((c) => !c.done)
-              .sort((a, b) => (a.due_at || 'z').localeCompare(b.due_at || 'z'));
-            return `<article><a class="tool-row" href="#/planning/${encodeURIComponent(b.id)}"><b>${esc(b.title)}</b><span>${all.length - open.length} / ${all.length}</span></a>
-          <progress max="${all.length || 1}" value="${all.length - open.length}"></progress>
-          ${open
-            .slice(0, 5)
-            .map(
-              (c) =>
-                `<button class="tool-row" data-card="${esc(c.id)}">${esc(c.title)} <small>${c.due_at ? esc(new Date(c.due_at).toLocaleDateString(locale())) : ''}</small></button>`,
-            )
-            .join('')}</article>`;
-          })
-          .join('') + `<a href="#/planning">${esc(t('shortcuts.planlama'))} →</a>`;
-      body.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((b) => {
-        b.onclick = () => {
-          const item = cards.find((c) => c.id === b.dataset.card);
-          if (item) void editCard(item);
-        };
-      });
-    };
-    render(snapshot<Plan>('plans'));
-    cleanup.push(watch<Plan>('plans', render));
   } else if (id === 'flows') {
     body.innerHTML = `<p>${L('Tek tıkla kayıtlarından bir not taslağı hazırla veya satırları alışveriş listene ekle.', 'Build a note draft from records, or add lines to your shopping list.')}</p>
       <div>${btn('day', L('Günlük plan', 'Daily plan'), true)} ${btn('report', L('Proje raporu', 'Project report'))}</div>
@@ -230,12 +197,12 @@ routes.tools = (host, { args }) => {
       ];
       if (!items.length || items.length > 50) throw Error(L('1–50 ürün gir.', 'Enter 1–50 items.'));
       if (
-        !confirm(
+        !(await ask(
           L('Varsayılan alışveriş listesine eklensin mi?', 'Add to default shopping list?') +
             ' (' +
             items.length +
             ')',
-        )
+        ))
       )
         return;
       const { addToShopping } = await import('./shopping');
@@ -305,30 +272,6 @@ routes.tools = (host, { args }) => {
       if (!signal.aborted && selected === file) input('result').value = text;
       status.textContent = '';
     });
-  } else if (id === 'system' && desktop?.stats && args[0]) {
-    const gb = (n: number) => (n / 1073741824).toFixed(1);
-    const update = async () => {
-      if (signal.aborted || document.hidden) return;
-      try {
-        const s = await desktop!.stats!();
-        if (signal.aborted) return;
-        body.innerHTML = [
-          ['CPU', s.cpu, 100],
-          ['RAM', s.total - s.available, s.total],
-          [L('Disk', 'Disk'), s.disk - s.diskFree, s.disk],
-        ]
-          .map(
-            ([name, used, total]) =>
-              `<div class="tool-meter"><div class="tool-row"><b>${name}</b>${name === 'CPU' ? used + '%' : gb(+used) + ' / ' + gb(+total) + ' GiB'}</div><progress max="${total}" value="${used}"></progress></div>`,
-          )
-          .join('');
-      } catch {
-        status.textContent = desktopOnly;
-      }
-    };
-    void update();
-    const timer = setInterval(update, 2500);
-    cleanup.push(() => clearInterval(timer));
   } else body.textContent = desktopOnly;
   return { stop: () => cleanup.forEach((fn) => fn()) };
 };

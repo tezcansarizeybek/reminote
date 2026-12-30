@@ -9,7 +9,7 @@ import { openNoteEditor } from './notes';
 import { markdownHtml } from './preview';
 import { draft, remove, save, watch, type Doc, type NoteDoc } from './sync';
 import { fillPlaceholders } from './template-fill';
-import { background, dialog, esc, formDialog, toast, val } from './ui';
+import { ask, background, dialog, esc, formDialog, toast, val } from './ui';
 
 export type Template = Doc & { name: string; title: string; content: string; kind: 'note' | 'todo'; tags: string[]; folder: string };
 
@@ -143,7 +143,9 @@ export function openTemplatePicker(): Promise<void> {
         return;
       }
       if (record && deleteId) {
-        if (confirm(t('templates.sablon_silinsin_mi', { p0: record.name }))) background(remove('templates', record.id, record), t('expenses.silinemedi'));
+        void ask(t('templates.sablon_silinsin_mi', { p0: record.name }), { danger: true }).then((ok) => {
+          if (ok) background(remove('templates', record.id, record), t('expenses.silinemedi'));
+        });
         return;
       }
       const key = target.closest<HTMLElement>('[data-key]')?.dataset.key;

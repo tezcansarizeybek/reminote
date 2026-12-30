@@ -325,6 +325,11 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         "hide" => window.hide().map_err(err)?,
         "widgets" => return Ok(json!(widgets::list(app))),
         "widget" => return widgets::set(app, &arg),
+        // A widget window closes itself; its label is trusted, so odd/legacy ids still work.
+        "widget-close" if widgets::is_widget(window.label()) => {
+            let id = widgets::id(window.label()).unwrap_or("").to_owned();
+            return Ok(json!(widgets::remove(app, &id).map_err(err)?));
+        }
         "arrangement" => return Ok(arrangement::read(app)),
         "arrange" => return arrangement::apply(app, &arg),
         "grid" => {
@@ -370,10 +375,15 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
             }
         }
         "external" => external(app, arg.as_str().unwrap_or(""))?,
+        // The web hands over the Firebase session for the AImece sidecar (null signs it out).
+        "aimece-session" => {
+            aimece::save_session(app, &arg).map_err(err)?;
+            return Ok(json!(true));
+        }
         #[cfg(windows)]
         "aimece" if window.label() == "main" => return aimece::place(&window, &arg),
         #[cfg(not(windows))]
-        "aimece" => aimece::open()?,
+        "aimece" => aimece::open(app)?,
         "island" if window.label() == "island" => {
             return island::action(&window, &arg);
         }
@@ -733,7 +743,11 @@ fn main() {
                 if win.label() == "today" {
                     let _ = show(win.app_handle(), "today", &json!(false));
                 } else if widgets::is_widget(win.label()) {
-                    // Alt+F4 leaves it on the desktop; its own button, the home screen and the tray take it away.
+                    // Alt+F4 / Cmd+W removes it from the desktop for good (the X calls the same path).
+                    // Deferred so the forced destroy does not run inside this close event.
+                    let app = win.app_handle().clone();
+                    let label = win.label().to_owned();
+                    std::thread::spawn(move || widgets::remove_label(&app, &label));
                 } else if win.label() == "island" {
                     island::closed(win.app_handle());
                 } else {

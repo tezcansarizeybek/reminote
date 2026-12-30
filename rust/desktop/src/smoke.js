@@ -134,18 +134,20 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       const line = await until('table', () => { const l = editor('tablo.xlsx')?.querySelector('.sheet-input'); return l?.value === '41' && l; });
       line.value = '42';
       line.dispatchEvent(new Event('change'));
-      const ask = window.confirm;
-      let asked = 0;
-      window.confirm = () => ++asked > 1;
       await report('change the table');
       await sleep(1000);
       const saveTable = editor('tablo.xlsx').querySelector('[data-save]');
+      const askDialog = () => document.querySelector('dialog.ask-dialog[open]');
       saveTable.click();
-      await until('kept table', () => asked === 1 && !saveTable.disabled);
+      // The overwrite question is an in-app dialog now (native confirm is a no-op on macOS).
+      await until('overwrite question', askDialog);
+      askDialog().querySelector('[data-act=cancel]').click();
+      await until('kept table', () => !askDialog() && !saveTable.disabled);
       saveTable.click();
+      await until('overwrite question again', askDialog);
+      askDialog().querySelector('button[type=submit]').click();
       await until('saved table', () => !editor('tablo.xlsx'));
-      window.confirm = ask;
-      await report(['table saved after asking', asked]);
+      await report('table saved after asking');
       const savePaper = await until('PDF', () => { const b = editor('belge.pdf')?.querySelector('[data-save]'); return b && !b.disabled && b; });
       savePaper.click();
       await until('saved PDF', () => !editor('belge.pdf'));
@@ -190,7 +192,7 @@ if (window === window.top) window.addEventListener('DOMContentLoaded', async () 
       a.click();
       await report(['notifications', Notification.permission, 'microphone', !!navigator.mediaDevices?.getUserMedia, 'gpu', !!navigator.gpu]);
       await bridge.setFocusStatus('24:59');
-      await bridge.show('#/tools/system');
+      await bridge.show('#/tools/dev');
       await sleep(500);
       await report(await bridge.stats());
       // Some systems in CI have no desktop folder.

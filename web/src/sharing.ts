@@ -25,7 +25,7 @@ import {
   type Space,
 } from './spaces';
 import { autoSpace, placePrefs, save, setPlacePref, spaceName, spacesFor, type Collection, type Doc } from './sync';
-import { background, esc, toast } from './ui';
+import { ask, askText, background, esc, toast } from './ui';
 
 const moduleLabel = (m: Shareable) =>
   ({
@@ -178,7 +178,7 @@ routes.sharing = (host) => {
 
   const find = (el: Element) => spaces().find((s) => s.id === el.closest<HTMLElement>('[data-space]')?.dataset.space);
 
-  host.addEventListener('click', (e) => {
+  host.addEventListener('click', async (e) => {
     const button = (e.target as HTMLElement).closest<HTMLElement>('button[data-act]');
     if (!button) return;
     const act = button.dataset.act;
@@ -188,15 +188,15 @@ routes.sharing = (host) => {
     const space = find(button);
     if (!space) return;
     if (act === 'rename') {
-      const name = prompt(t('sharing.alan_adi'), space.name)?.trim();
+      const name = (await askText(t('sharing.alan_adi'), space.name))?.trim();
       if (name) void background(renameSpace(space, name));
     } else if (act === 'delete') {
-      if (confirm(t('sharing.silinsin_mi', { p0: space.name }))) void background(deleteSpace(space));
+      if (await ask(t('sharing.silinsin_mi', { p0: space.name }), { danger: true })) void background(deleteSpace(space));
     } else if (act === 'leave') {
-      if (confirm(t('sharing.ayrilinsin_mi', { p0: space.name }))) void background(leaveSpace(space));
+      if (await ask(t('sharing.ayrilinsin_mi', { p0: space.name }), { danger: true })) void background(leaveSpace(space));
     } else if (act === 'remove') {
       const index = space.members.indexOf(button.dataset.uid!);
-      if (confirm(t('sharing.cikarilsin_mi', { p0: space.member_emails[index] ?? '' }))) {
+      if (await ask(t('sharing.cikarilsin_mi', { p0: space.member_emails[index] ?? '' }), { danger: true })) {
         void background(removeMember(space, button.dataset.uid!));
       }
     } else if (act === 'withdraw') {

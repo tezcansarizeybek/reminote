@@ -78,6 +78,8 @@ function adapt(tauri: Shell): Desktop {
     ...(kind !== 'main' ? {} : platform === 'win32'
       ? { aimece: (rect, start = false) => invoke<{ state: 'open' | 'starting' | 'closed' | 'busy'; used: boolean }>('desktop', { op: 'aimece', arg: { rect, start } }).catch((e) => { throw new Error(String(e)); }) }
       : { openAimece: () => action<void>('aimece').catch((e) => { throw new Error(String(e)); }) }) satisfies Partial<Desktop>,
+    // The shell stores this for the AImece sidecar; null removes it (sign-out).
+    aimeceSession: (session) => action('aimece-session', session),
     stats: () => invoke('stats'),
     ...(kind !== 'main' && widget !== 'desktopfiles' ? {} : {
       desktopFiles: () => invoke<DesktopItem[]>('desktop_files', { path: null }),
@@ -87,6 +89,7 @@ function adapt(tauri: Shell): Desktop {
     hide: () => action('hide'), pin: (pinned) => action('pin', pinned), pinned: () => action('pinned'),
     widgets: {
       list: () => action('widgets'), set: (id, open, size) => action('widget', { id, open, size }),
+      close: () => action('widget-close'),
       arrangement: () => action('arrangement'), arrange: (to) => action('arrange', to), grid: (on) => action('grid', on),
       onChanged: (cb) => (kind === 'main' ? on('widgets', cb) : () => {}),
     },

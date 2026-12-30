@@ -388,7 +388,7 @@ html.desktop-widget body { font-size: 14px; user-select: none; }
 .widget.alone .w-sun { max-width: 230px; }
 .widget.alone .widget-head { margin-bottom: 8px; cursor: grab; }
 .widget.alone.fixed .widget-head { cursor: default; }
-.widget.alone.fixed [data-do='close'] { display: none; }
+/* The close button stays available even when pinned: pinning locks movement, not removal. */
 .widget.alone .widget-tools { opacity: 0; transition: opacity .15s; }
 .widget.alone:hover .widget-tools, .widget.alone:focus-within .widget-tools { opacity: 1; }
 .widget.alone.bare { padding: 0; }

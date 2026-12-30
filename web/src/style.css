@@ -1152,6 +1152,21 @@ html:has(.bulk-bar:not([hidden])) .app-fab { display: none; }
   .nav a,.nav-more { min-width:40px; justify-content:center; }
   header.top { padding-inline:12px; gap:8px; }
 }
+/* The desktop main window carries Files and AImece in the bar too: give the bar a little more room. */
+@media (min-width:761px) {
+  html.desktop-main nav.nav { max-width:72%; }
+}
+/* A desktop window narrowed to phone width reuses the bottom bar; keep all destinations in one row. */
+@media (max-width:760px) {
+  html.desktop nav.nav {
+    grid-template-columns:none;
+    grid-auto-flow:column;
+    grid-auto-columns:66px;
+    overflow-x:auto;
+    scrollbar-width:none;
+  }
+  html.desktop nav.nav::-webkit-scrollbar { display:none; }
+}
 /* Home summaries, list controls and shared section tabs. */
 .modules.highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1024px) {

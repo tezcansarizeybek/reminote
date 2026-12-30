@@ -1,7 +1,7 @@
 import EmbedPDF, { DocumentManagerPlugin, ExportPlugin, HistoryPlugin } from '@embedpdf/snippet';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import { locale, t } from './i18n';
-import { dialog, esc } from './ui';
+import { ask, dialog, esc } from './ui';
 
 /** One document per dialog. Only the original document can be saved to this record. */
 export async function editPdf(name: string, blob: Blob, save?: (pdf: Blob) => Promise<void>): Promise<HTMLDialogElement> {
@@ -14,8 +14,21 @@ export async function editPdf(name: string, blob: Blob, save?: (pdf: Blob) => Pr
   const button = dlg.querySelector<HTMLButtonElement>('[data-save]')!;
   const close = dlg.querySelector<HTMLButtonElement>('[data-close]')!;
   if (!save) button.remove();
-  close.onclick = () => dlg.close();
-  dlg.oncancel = (event) => { if (close.disabled) event.preventDefault(); };
+  // Unsaved-mark check, wired once: Escape must be prevented synchronously, then the in-app ask runs.
+  let canLeave = () => true;
+  let closing = false;
+  const tryClose = async () => {
+    if (closing || close.disabled) return;
+    if (!canLeave() && !(await ask(t('files.kaydedilmemis_degisiklikler_kaybolsun_mu', { p0: name }), { danger: true }))) return;
+    closing = true;
+    dlg.close();
+  };
+  close.onclick = () => void tryClose();
+  dlg.oncancel = (event) => {
+    if (closing) return;
+    event.preventDefault();
+    void tryClose();
+  };
   try {
     const viewer = EmbedPDF.init({
       type: 'container', target: dlg.querySelector('.pdf-view')!, tabBar: 'never',
@@ -40,10 +53,7 @@ export async function editPdf(name: string, blob: Blob, save?: (pdf: Blob) => Pr
     await ready;
     if (!dlg.open || !save) return dlg;
     const history = registry.getPlugin<HistoryPlugin>('history')!.provides().forDocument(documentId);
-    const canClose = () => !close.disabled && (!history.canUndo() ||
-      confirm(t('files.kaydedilmemis_degisiklikler_kaybolsun_mu', { p0: name })));
-    close.onclick = () => { if (canClose()) dlg.close(); };
-    dlg.oncancel = (event) => { if (!canClose()) event.preventDefault(); };
+    canLeave = () => !history.canUndo();
     button.disabled = false;
     button.onclick = async () => {
       button.disabled = close.disabled = true;
