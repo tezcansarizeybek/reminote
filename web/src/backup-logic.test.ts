@@ -74,3 +74,12 @@ test('notes become one Markdown file, newest first', () => {
     '## Old', '', '**Folder:** Work  \n**Tags:** #a #b', '', 'body',
   ].join('\n') + '\n');
 });
+
+test('exported notes keep their blank lines for other Markdown readers', () => {
+  const md = notesMarkdown(
+    [{ title: 'Not', content: 'İlk\n\n\n\n&nbsp;\n\nSon', updated_at: daysAgo(1) }],
+    { untitled: 'Untitled', folder: 'Folder', tags: 'Tags' },
+    () => null,
+  );
+  assert.ok(md.includes('İlk\n\n&nbsp;\n\n&nbsp;\n\nSon'));
+});

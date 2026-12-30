@@ -8,9 +8,10 @@ import Image from '@tiptap/extension-image';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
 import { Fragment, type Node } from '@tiptap/pm/model';
-import { commonPairs } from './note-merge';
 import { icons } from './icons';
 import { MAX_AUDIO_SECONDS, MAX_ATTACHMENT_BYTES, renderAttachment, prepareImage, uploadAttachment } from './attachments';
+import { noteMarkdown } from './note-markdown';
+import { planPatch } from './editor-patch';
 
 /** Images and audio stored as encrypted attachments, written as ![alt](att:id) / ![alt](att:id "audio"). */
 const Attachment = Image.extend({
@@ -80,29 +81,18 @@ const blocksOf = (doc: Node) => Array.from({ length: doc.childCount }, (_, i) =>
 const isBlank = (node: Node) => node.type.name === 'paragraph' && !node.content.size;
 
 function patchEditor(editor: Editor, from: string, to: string) {
-  const read = (markdown: string) => blocksOf(editor.schema.nodeFromJSON(editor.markdown!.parse(markdown))).filter((b) => !isBlank(b));
+  const read = (markdown: string) => blocksOf(editor.schema.nodeFromJSON(editor.markdown!.parse(markdown)));
   const text = (blocks: Node[]) => blocks.map((b) => JSON.stringify(b.toJSON()));
   const { tr } = editor.state;
   const [was, will] = [read(from), read(to)];
-  // Empty paragraphs (the one just started, say) are not in the text and keep their place.
-  const inDoc = blocksOf(tr.doc).flatMap((b, i) => (isBlank(b) ? [] : [i]));
-  if (inDoc.length !== was.length) throw new Error('the document differs from its text');
-  const pairs = [...commonPairs(text(was), text(will)), [was.length, will.length]];
-  const changes: { a: [number, number]; b: [number, number] }[] = [];
-  let a = 0;
-  let b = 0;
-  for (const [x, y] of pairs) {
-    if (x > a || y > b) changes.push({ a: [a, x], b: [b, y] });
-    a = x + 1;
-    b = y + 1;
-  }
+  // Empty paragraphs at the ends (the one just started, say) are not in the text and keep their
+  // place; blank lines inside the note are part of it, so changes to them are applied too.
+  const doc = blocksOf(tr.doc).map((b) => ({ blank: isBlank(b), text: JSON.stringify(b.toJSON()) }));
+  const changes = planPatch(doc, text(was), text(will)).reverse();
   // From the end, so that earlier positions still hold.
-  for (const change of changes.reverse()) {
-    const [first, end] = change.a;
-    const at = first < inDoc.length ? inDoc[first] : inDoc.length ? inDoc[inDoc.length - 1] + 1 : 0;
-    const until = end > first ? inDoc[end - 1] + 1 : at;
+  for (const change of changes) {
     const blocks = blocksOf(tr.doc);
-    blocks.splice(at, until - at, ...will.slice(...change.b));
+    blocks.splice(change.at, change.remove, ...will.slice(change.from, change.to));
     if (!blocks.length) blocks.push(editor.schema.nodes.paragraph.create());
     const target = tr.doc.copy(Fragment.from(blocks));
     const start = tr.doc.content.findDiffStart(target.content);
@@ -359,7 +349,7 @@ export function createEditor(mount: HTMLElement, markdown: string, { onChange, s
 
   return {
     editor,
-    markdown: () => editor.getMarkdown().replace(/\n{3,}/g, '\n\n').trim(),
+    markdown: () => noteMarkdown(editor.getMarkdown()),
     patch: (from, to) => {
       try {
         patchEditor(editor, from, to);

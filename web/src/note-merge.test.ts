@@ -26,6 +26,11 @@ test('long notes have bounded excerpts without splitting a surrogate pair', () =
   assert.equal(previewText('📌'), '📌');
 });
 
+test('the first line used as a title skips blank-line markers', () => {
+  const n = { title: '', content: '&nbsp;\n\n&nbsp;\n\nGerçek başlık\nmore' } as unknown as NoteDoc;
+  assert.equal(noteHead(n)._firstLine, 'Gerçek başlık');
+});
+
 test('changes in different places are both kept', () => {
   assert.equal(mergeText('a\nb\nc\nd', 'A\nb\nc\nd', 'a\nb\nc\nD'), 'A\nb\nc\nD');
   assert.equal(mergeText('a\nb\nc', 'a\nc', 'a\nb\nc\nd'), 'a\nc\nd');
@@ -40,6 +45,11 @@ test('one side unchanged takes the other as it is', () => {
   assert.equal(mergeText('x', 'y', 'x'), 'y');
   assert.equal(mergeText('x', 'y', 'y'), 'y');
   assert.equal(mergeText('', '', 'y'), 'y');
+});
+
+test('blank lines written or removed by one side are kept', () => {
+  assert.equal(mergeText('a\n\n\n\nb', 'a\n\n\n\nb', 'a\n\n\n\n&nbsp;\n\nb'), 'a\n\n\n\n&nbsp;\n\nb');
+  assert.equal(mergeText('a\n\n\n\n&nbsp;\n\nb', 'a\n\n\n\n&nbsp;\n\nb', 'a\n\n\n\nb'), 'a\n\n\n\nb');
 });
 
 test('both adding in one place keeps both', () => {

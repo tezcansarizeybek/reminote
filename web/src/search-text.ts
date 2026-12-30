@@ -9,7 +9,7 @@ export const foldText = (s: string) =>
 
 /** What a reader sees of Markdown: no attachments, addresses or marks. */
 export const plainText = (md: string) =>
-  md.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^[ \t]*(?:[#>*+-]+|\d+\.)[ \t]+(?:\[[ xX]\][ \t]*)?/gm, '')
+  md.replace(/&nbsp;|\u00a0/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^[ \t]*(?:[#>*+-]+|\d+\.)[ \t]+(?:\[[ xX]\][ \t]*)?/gm, '')
     .replace(/[*_~`|]{1,3}/g, '').replace(/\s+/g, ' ').normalize('NFC').trim();
 
 /** Every word of the query has to be there. Higher is better: the whole phrase, then the start of words. */

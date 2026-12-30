@@ -1,6 +1,8 @@
 // The parts of the trash and of backups that need no browser: labels, ages, the backup file
-// format and how an imported copy is merged with what is already here. Kept free of imports so
-// the node tests can load it.
+// format and how an imported copy is merged with what is already here. Kept free of browser
+// imports so the node tests can load it.
+
+import { readableNoteMarkdown } from './note-markdown.ts';
 
 export const TRASH_DAYS = 30;
 const DAY = 86_400_000;
@@ -116,7 +118,7 @@ export function notesMarkdown(notes: Fields[], labels: MarkdownLabels, folderOf:
     const tags = Array.isArray(n.tags) ? n.tags.map(String).filter(Boolean) : [];
     if (tags.length) meta.push(`**${labels.tags}:** ${tags.map((t) => `#${t}`).join(' ')}`);
     if (meta.length) lines.push(meta.join('  \n'), '');
-    const body = text(n.content);
+    const body = readableNoteMarkdown(text(n.content));
     if (body) lines.push(body, '');
     return lines.join('\n');
   });

@@ -15,6 +15,7 @@ test('every word is needed, the phrase counts more', () => {
 });
 test('text without its Markdown', () => {
   assert.equal(plainText('# Liste\n- [ ] **süt**\n- [x] [ekmek](https://x.y)\n![foto](reminote:ab)\n\n> alıntı'), 'Liste süt ekmek alıntı');
+  assert.equal(plainText('İlk\n\n&nbsp;\n\n&nbsp;\n\nSon'), 'İlk Son');
 });
 test('an excerpt shows the word', () => {
   const text = 'a '.repeat(80) + 'aranan kelime burada ' + 'b '.repeat(80), out = excerpt(text, foldText(text), wordsOf('kelime'));
