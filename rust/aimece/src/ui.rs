@@ -2333,7 +2333,9 @@ impl App {
                 }
             });
             if cloud.managed {
-                ui.small("Reminote hesabınla bağlısın; çıkış yapmak için Reminote’tan çıkman yeterli.");
+                ui.small(
+                    "Reminote hesabınla bağlısın; çıkış yapmak için Reminote’tan çıkman yeterli.",
+                );
             }
             ui.small("Proje klasörleri, MCP sunucuları, tam erişim izni ve Claude, Codex gibi hesap girişleri her cihazda ayrı kalır.");
         }

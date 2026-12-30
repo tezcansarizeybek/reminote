@@ -28,7 +28,10 @@ pub struct Firebase {
 }
 impl Firebase {
     fn builtin() -> Self {
-        Self { key: KEY.to_owned(), project: PROJECT.to_owned() }
+        Self {
+            key: KEY.to_owned(),
+            project: PROJECT.to_owned(),
+        }
     }
 }
 static FIREBASE: std::sync::OnceLock<std::sync::RwLock<Firebase>> = std::sync::OnceLock::new();
@@ -64,7 +67,9 @@ pub fn shared_session() -> Option<(Firebase, Account)> {
     let path = match std::env::var_os("REMINOTE_SESSION_FILE") {
         Some(path) => std::path::PathBuf::from(path),
         // Also accept a copy next to AImece's own database, for launches without the env var.
-        None => crate::memory::data_folder().ok()?.join("reminote-session.json"),
+        None => crate::memory::data_folder()
+            .ok()?
+            .join("reminote-session.json"),
     };
     let text = std::fs::read_to_string(path).ok()?;
     let session: SharedSession = serde_json::from_str(&text).ok()?;
@@ -81,7 +86,10 @@ pub fn shared_session() -> Option<(Firebase, Account)> {
         refresh: session.refresh_token,
     };
     Some((
-        Firebase { key: session.api_key, project: session.project_id },
+        Firebase {
+            key: session.api_key,
+            project: session.project_id,
+        },
         account,
     ))
 }
