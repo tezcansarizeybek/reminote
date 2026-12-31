@@ -3,6 +3,7 @@
 import { desktop } from './desktop';
 import { focusSettings, focusState, phaseLabel, toggleFocus } from './focus';
 import { clock, progress, remainingMs } from './focus-timer';
+import { isTask } from './folders';
 import { daysLeft, isIncome } from './food';
 import { locale, t } from './i18n';
 import { icons } from './icons';
@@ -19,9 +20,9 @@ const tiles: Tile[] = [
     summary: (docs) => t('notes.kayit', { p0: docs.filter((n) => n.kind === 'note').length }),
   },
   {
-    path: 'tasks', icon: icons.todo, label: () => t('shortcuts.planlama'), color: '#2563EB', collection: 'notes',
+    path: 'tasks', icon: icons.todo, label: () => t('notes.gorevler'), color: '#2563EB', collection: 'notes',
     summary: (docs) => {
-      const open = docs.filter((n) => n.kind === 'todo' && !n.is_done);
+      const open = docs.filter((n) => isTask(n) && !n.is_done);
       const late = open.filter((n) => typeof n.due_at === 'string' && Date.parse(n.due_at) < Date.now()).length;
       return `${t('tasks.openCount', { p0: open.length })}${late ? ` · <b class="warn">${t('tasks.geciken_sayi', { p0: late })}</b>` : ''}`;
     },

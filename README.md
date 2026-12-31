@@ -17,7 +17,7 @@
 
 - **Notlar:** klasörler, renkler, sabitleme, şablonlar ve dosya ekleri.
 - **Ana sayfa:** sırası, genişliği ve içeriği düzenlenebilen widget'lar: notlar, görevler, ajanda, alışveriş, alışkanlıklar, harcama özeti, hava durumu, gün doğumu, döviz, saatler ve zamanlayıcılar, hesap makinesi, çeviriciler, bilgisayarın masaüstündeki dosyalar ve daha fazlası; toplam 47 çeşit. Masaüstü uygulamasında her biri masaüstüne de konabilir, ızgaraya hizalanır. Düzenler adla kaydedilir ve başka cihazlarda seçilip uygulanır.
-- **Planlama:** görevler, ajanda, takvim ve panolar. Tekrar, ertelenebilen hatırlatıcılar ve birden fazla kişiye atama. Başlığa yazılan “yarın 9'da” gibi zamanlar tarihe çevrilir. Ajanda takvim dosyası (`.ics`) olarak dışa aktarılır.
+- **Planlama:** notlar, görevler, planlar ve takvim tek bölümde. Takvim liste (ajanda), ay ve hafta olarak görünür; özel günler ve Google Takvim etkinlikleri burada durur, görev listesine karışmaz. Google’dan gelen doğum günleri ve yıldönümleri her yıl tekrarlanır. Tekrar, ertelenebilen hatırlatıcılar ve birden fazla kişiye atama. Başlığa yazılan “yarın 9'da” gibi zamanlar tarihe çevrilir. Ajanda takvim dosyası (`.ics`) olarak dışa aktarılır.
 - **Ev:** alışveriş listesi, buzdolabı, tarifler ve haftalık yemek planı. Ürünler barkodla eklenir; adı ilk seferde sorulur, sonra hatırlanır.
 - **Harcamalar:** aylık takip, bütçeler, günü gelince kendiliğinden eklenen kira, fatura ve abonelikler.
 - **Takip:** alışkanlıklar, gün sayaçları ve odak sayacı.
@@ -30,6 +30,7 @@
 - **Şifreli kopya paylaş** seçtiğiniz kişisel dosyayı veya klasörü ayrı bir ortak alana kopyalar. Daveti kabul edenler görüntüleme, yorum veya düzenleme yetkisiyle bu kopyaya erişir. Asıl dosya bağımsız kalır. Alan sahibinin davet kabul edildikten sonra anahtarı dağıtmak için çevrimiçi olması gerekir.
 - Kişisel kota dolduğunda uygulama kayıtları, çöp kutusunu ve geçmişi tarar. Kullanılmayan ekler için hesap başına en fazla 32 MiB kota geri kazanılabilir. Çevrimdışı kopyaları korumak için ekler sunucudan silinmez.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
+- **Yerel pencereler** (masaüstü, webview’suz): arama ve çalıştırma, renk seçici, üzerine çizilebilen ekran görüntüsü, kopyalama bildirimi, gerçek zamanlı akvaryum ve sanal bebek.
 - **AImece:** Claude, Codex, Antigravity, OpenCode ve Ollama’yı tek pencerede kullanan kodlama aracı. Masaüstü uygulamasıyla birlikte kurulur; masaüstünde üst gezinme çubuğundan, web ve telefonda Daha fazla menüsünden, ayrıca komut paletinden ya da simge menüsünden açılır. Windows’ta Reminote penceresinin içinde, macOS ve Linux’ta kendi penceresinde çalışır. Reminote hesabını ortak kullanır; ayrıntısı [`rust/aimece/README.md`](rust/aimece/README.md) içinde.
 - **Arama:** ana sayfadaki arama ve `F1` bütün kayıtların başlıklarında ve metinlerinde arar.
 - **Çevrimdışı:** site de uygulamalar gibi bağlantı olmadan açılır, tarayıcıdan uygulama olarak yüklenebilir.
@@ -80,7 +81,7 @@ Kurulduktan sonra uygulamalar yeni sürümleri kendileri haber verir.
 | --- | --- |
 | [`web/`](web) | İstemci: Vite + TypeScript, çerçeve yok. `web/android/` aynı istemciyi Capacitor ile Android uygulaması yapar (widget'lar Java). |
 | [`desktop/`](desktop) | 2.2 ve öncesinin Electron kabuğu. |
-| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`), onunla gelen kodlama aracı (`aimece`: egui). |
+| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`), onunla gelen kodlama aracı (`aimece`: egui) ve webview kullanmayan pencereler (`native`: egui). |
 | [`office/`](office) | Tam Office düzenleyicisi: ONLYOFFICE'ın tarayıcıda çalışan paketi ve onu Reminote'a bağlayan dosyalar (AGPL-3.0). |
 | [`deploy/`](deploy) | Sunucu kurulumu, systemd birimleri, nginx yapılandırması, yayınlama betikleri. |
 | [`firebase/`](firebase) | Firestore kuralları (eski verilerin ilk girişte sunucuya taşınması için). |
@@ -140,7 +141,7 @@ cd web && REMINOTE_NO_GZIP=1 npx vite build
 cd ../rust/desktop && npx @tauri-apps/cli@2 build --config tauri.bundle.json    # AImece’yi de derler; kurulum dosyası: target/release/bundle/
 ```
 
-Geliştirirken AImece’yi Reminote’tan açabilmek için önce `cargo build -p aimece` çalıştırın.
+Geliştirirken AImece’yi Reminote’tan açabilmek için önce `cargo build -p aimece`, yerel pencereler için `cargo build -p reminote-native` çalıştırın. Bir pencere tek başına da açılır: `cargo run -p reminote-native -- aquarium` (`baby`, `color`, `launcher`, `snip`).
 
 Emülatörle uçtan uca deneme `rust/desktop/smoke.mjs` içinde anlatılır.
 
@@ -151,6 +152,8 @@ Kısayollar:
 | `Ctrl+Alt+B` | Ana sayfa |
 | `Ctrl+Alt+N` | Hızlı not |
 | `Ctrl+Alt+T` | Bugün penceresi |
+| `Ctrl+Alt+Space` | Ara ve çalıştır |
+| `Ctrl+Alt+C` | Renk seçici |
 | `Ctrl+Shift+P` | Komut paleti |
 | `Ctrl+\` | Yan yana görünüm |
 | `Ctrl+P` | Dosyaya git |
@@ -170,8 +173,9 @@ Ses ve video [FFmpeg](https://ffmpeg.org) ile işlenir. Bilgisayarda yoksa ilk k
 Simge menüsünden kapatılabilir. Linux'ta yalnızca X11 oturumlarında çalışır; Wayland'da dosya Reminote penceresinin üstüne sürüklenir.
 
 **Askı ve ekran alıntısı:** `Ctrl+Alt+V` her programda Askı'yı açar: izin verilince kopyalanan son 10 metin ve görsel yalnızca bellekte
-tutulur, parola yöneticilerinin işaretlediği kopyalar alınmaz (Linux'ta böyle bir işaret yok). `Ctrl+Alt+S` imlecin olduğu ekranı
-dondurur; çizilen alan kopyalanır, kaydedilir ya da metni bilgisayarda okunur. Linux'ta ekran alıntısı yalnızca X11 oturumlarında çalışır.
+tutulur, parola yöneticilerinin işaretlediği kopyalar alınmaz (Linux'ta böyle bir işaret yok). Askı açıkken her kopyadan sonra ekranın üstünden kısa bir bildirim sarkar; tam ekran film, oyun
+ve sunumlarda çıkmaz, simge menüsünden kapatılır. `Ctrl+Alt+S` imlecin olduğu ekranı dondurur; alanın üzerine ok, şekil, yazı, numara
+ve bulanıklaştırma eklenir, sonra kopyalanır, kaydedilir, ekrana sabitlenir ya da metni bilgisayarda okunur (Linux'ta çizim araçları yok). Linux'ta ekran alıntısı yalnızca X11 oturumlarında çalışır.
 
 **Asistanlar:** `Ctrl+Alt+A` kişisel asistanı, `Ctrl+Alt+M` toplantı asistanını kendi penceresinde açar; ana pencere kapalı olabilir.
 Kişisel asistan metin, not ya da pano içeriği özetler, soru yanıtlar ve günün kayıtlarını getirir. Toplantı asistanı mikrofonu

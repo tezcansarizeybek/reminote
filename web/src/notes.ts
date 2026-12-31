@@ -18,7 +18,7 @@ import { hydrate, markdownHtml, plainText, toggleTask } from './preview';
 import { currentUid, loadNote, loadPreview, draft, openSpaces, remove, removeForever, save, setViewingSpace, snapshot, spaceName, spacesFor, watch, type NoteDoc } from './sync';
 import { nextOccasion } from './occasions';
 import { onSpaces } from './spaces';
-import { folderIcon, folderName, folderOf, foldersIn, isBuiltIn, pickFolder, storedFolder } from './folders';
+import { folderIcon, folderName, folderOf, foldersIn, isBuiltIn, isSpecial, pickFolder, storedFolder } from './folders';
 import { readSpaceField, spaceBadge, spaceField } from './sharing';
 import { ask, askText, background, dialog, emptyState, esc, field, fmtDate, formDialog, toast, toLocalInput, val } from './ui';
 
@@ -293,7 +293,6 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
   let currentFolder: string | null = null;
   let done = false;
   host.innerHTML = `
-    ${tasks ? '' : `<h1 class="page-title">${esc(t('recipes.notlar'))}</h1>`}
     <div class="scope-tabs" role="tablist" aria-label="${esc(t(tasks ? 'notes.gorevler' : 'places.kimin_notlari'))}"></div>
     ${tasks ? `<form class="line-add task-add"><input name="title" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="${esc(t('shortcuts.yeni_gorev'))}" placeholder="${esc(t('tasks.hizli_ekle'))}">
       <button class="btn primary">${icons.plus}<span class="hide-narrow">${esc(t('admin.ekle'))}</span></button></form>` : ''}
@@ -638,7 +637,8 @@ export function mountNotes(host: HTMLElement, getQuery: () => string, kind: Note
   let focusAfterRender = '';
   const redraw = () => { drawTabs(); render(); };
   const stopNotes = watch<NoteDoc>('notes', (docs) => {
-    notes = docs.filter((n) => n.kind === kind);
+    // Special days and calendar events are on the calendar.
+    notes = docs.filter((n) => n.kind === kind && !isSpecial(n));
     if (editorsOpen) return void drawLater.add(redraw);
     redraw();
   });

@@ -1,25 +1,30 @@
-// Folders for notes and to-dos. A note's `folder` is a name the user typed; imported birthdays and
-// calendar events fall into two built-in folders until they are moved. An empty string means
+// Folders for notes and to-dos. A note's `folder` is a name the user typed; special days and calendar
+// events fall into one built-in folder until they are moved. An empty string means
 // "no folder" on purpose (so an imported record can be taken out of its built-in folder).
 import { t } from './i18n';
 import { icons } from './icons';
 import type { NoteDoc } from './sync';
 import { dialog, esc } from './ui';
 
-export const BIRTHDAYS = '@birthdays';
-export const CALENDAR = '@calendar';
+export const SPECIAL = '@birthdays';
+/** Calendar events had a built-in folder of their own once; records may still name it. */
+const CALENDAR = '@calendar';
+
+/** Special days and calendar events are stored like to-dos, but they are days, not something to do. */
+export const isSpecial = (n: Record<string, unknown>) =>
+  n.kind === 'todo' && ((!!n.occasion && typeof n.occasion === 'object') || (typeof n.source === 'string' && n.source.startsWith('google:event:')));
+/** Something to do: not a note, and not a special day either. */
+export const isTask = (n: Record<string, unknown>) => n.kind === 'todo' && !isSpecial(n);
 
 export function folderOf(n: NoteDoc): string | null {
-  if (typeof n.folder === 'string') return n.folder.trim() || null;
-  if (n.occasion && typeof n.occasion === 'object') return BIRTHDAYS;
-  if (typeof n.source === 'string' && n.source.startsWith('google:event:')) return CALENDAR;
-  return null;
+  if (typeof n.folder === 'string') return n.folder.trim() === CALENDAR ? SPECIAL : n.folder.trim() || null;
+  return isSpecial(n) ? SPECIAL : null;
 }
 
-export const isBuiltIn = (f: string | null) => f === BIRTHDAYS || f === CALENDAR;
+export const isBuiltIn = (f: string | null) => f === SPECIAL;
 export const folderName = (f: string | null) =>
-  f === BIRTHDAYS ? t('folders.ozel_gunler') : f === CALENDAR ? t('folders.takvim') : f ?? t('folders.klasorsuz');
-export const folderIcon = (f: string | null) => (f === BIRTHDAYS ? '🎂' : f === CALENDAR ? '📅' : icons.folder);
+  f === SPECIAL ? t('folders.ozel_gunler') : f ?? t('folders.klasorsuz');
+export const folderIcon = (f: string | null) => (f === SPECIAL ? '🎂' : icons.folder);
 
 /** Every folder in use: built-in ones first, then the user's by name. */
 export function foldersIn(notes: NoteDoc[]): string[] {
@@ -29,7 +34,7 @@ export function foldersIn(notes: NoteDoc[]): string[] {
     if (f) set.add(f);
   });
   const own = [...set].filter((f) => !isBuiltIn(f)).sort((a, b) => a.localeCompare(b));
-  return [...[BIRTHDAYS, CALENDAR].filter((f) => set.has(f)), ...own];
+  return [...(set.has(SPECIAL) ? [SPECIAL] : []), ...own];
 }
 
 /** The value to store for a folder picked by the user ('' takes a note out of every folder). */

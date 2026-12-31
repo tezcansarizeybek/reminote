@@ -73,7 +73,7 @@ function adapt(tauri: Shell): Desktop {
   });
   const platform = /Windows/.test(navigator.userAgent) ? 'win32' : /Macintosh/.test(navigator.userAgent) ? 'darwin' : 'linux';
   return {
-    kind, widget, platform, openShelf: () => action('shelf'), startSnip: () => action('snip'),
+    kind, widget, platform, openShelf: () => action('shelf'), ...(kind === 'main' ? { openNative: (which: string) => action<void>('native', which).catch((e) => { throw new Error(String(e)); }) } : {}), startSnip: () => action('snip'),
     openAssistant: (which) => action(which), ...(kind !== 'assistant' ? {} : { clipboardText: () => action<string>('clipboard') }),
     ...(kind !== 'main' ? {} : platform === 'win32'
       ? { aimece: (rect, start = false) => invoke<{ state: 'open' | 'starting' | 'closed' | 'busy'; used: boolean }>('desktop', { op: 'aimece', arg: { rect, start } }).catch((e) => { throw new Error(String(e)); }) }

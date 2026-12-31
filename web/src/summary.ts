@@ -1,5 +1,6 @@
 // The summary widgets: a month of spending, the current week's progress and how the budgets stand.
 import './summary.css';
+import { isTask } from './folders';
 import { locale, t } from './i18n';
 import { icons } from './icons';
 import {
@@ -158,7 +159,7 @@ function mountPart(host: HTMLElement, part: Part, ctx: WidgetContext): () => voi
     const lastWeek = weekStart(now, -1);
     const nextWeek = weekStart(now, 1);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const doneTasks = notes.filter((n) => n.kind === 'todo' && n.is_done);
+    const doneTasks = notes.filter((n) => isTask(n) && n.is_done);
     const doneCards = plans.filter((p) => p.type === 'card' && p.done);
     const tasksNow = countBetween(doneTasks, 'updated_at', thisWeek, nextWeek);
     const tasksBefore = countBetween(doneTasks, 'updated_at', lastWeek, thisWeek);

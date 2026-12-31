@@ -14,6 +14,8 @@ pub struct Settings {
     pub island: bool,
     /// Copied texts and pictures are kept on the shelf; off until the user asks for it.
     pub shelf: bool,
+    /// What was just copied hangs down from the top of the screen for a moment.
+    pub shelf_notice: bool,
     /// Home screen widgets on the desktop, and whether they are shown.
     pub widgets: Vec<String>,
     pub widgets_on: bool,
@@ -44,6 +46,7 @@ impl Default for Settings {
             today_placed: false,
             island: true,
             shelf: false,
+            shelf_notice: true,
             widgets: vec![],
             widgets_on: true,
             widgets_placed: vec![],

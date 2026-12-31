@@ -218,3 +218,8 @@ html:is([data-route='sharing'], [data-route='mentions'], [data-route='trash'], [
   .bought .spacer { flex-basis: 60%; }
   .dlg-body, .dlg-foot { padding-inline: 16px; }
 }
+
+/* Special days stand among the tasks as days: a sign in place of the box, no line through them. */
+.day-sign { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; color: #b83265; background: color-mix(in srgb, #d24d7e 14%, transparent); }
+.day-sign svg { width: 15px; height: 15px; }
+@media (prefers-color-scheme: dark) { .day-sign { color: #f5a3c0; } }

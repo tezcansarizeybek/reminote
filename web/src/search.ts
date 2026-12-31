@@ -11,6 +11,7 @@ import { editCard, type Plan } from './planning';
 import { editRecurring, isRecurring, recurringName } from './recurring';
 import { excerpt, foldText, matches, plainText, wordsOf } from './search-text';
 import { snapshot, type Collection, type Doc, type NoteDoc } from './sync';
+import { isSpecial } from './folders';
 import { fmtDay, money } from './ui';
 
 type Entry = { item: PickItem; title: string; text: string; foldedTitle: string; folded: string; at: string };
@@ -31,7 +32,8 @@ function entries(): Entry[] {
   const notes = snapshot<NoteDoc>('notes'), plans = snapshot<Plan>('plans');
   const openNote = (n: NoteDoc) => () => void openNoteEditor(n);
   for (const n of notes) {
-    add('notes', n, n.kind === 'todo' ? icons.todo : icons.note, n.kind === 'todo' ? t('notes.gorev') : t('notes.not'),
+    const special = isSpecial(n);
+    add('notes', n, special ? icons.gift : n.kind === 'todo' ? icons.todo : icons.note, special ? t('folders.ozel_gunler') : n.kind === 'todo' ? t('notes.gorev') : t('notes.not'),
       n.title || plainText((n.content || str(n._firstLine)).slice(0, 300)).slice(0, 60), `${n.content}\n${n.tags.join(' ')} ${str(n.transcript)}`, openNote(n));
   }
   const boards = new Map(plans.filter((p) => p.type === 'board').map((b) => [b.id, b.title]));

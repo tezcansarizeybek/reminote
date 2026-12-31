@@ -5,6 +5,7 @@ import { locale, t } from './i18n';
 import { openNoteEditor, noteTitle } from './notes';
 import { routes } from './routes';
 import { ask, esc } from './ui';
+import { isTask } from './folders';
 import { snapshot, watch, type NoteDoc } from './sync';
 import { atHome, type Recipe } from './recipes';
 import type { FridgeItem } from './fridge';
@@ -20,6 +21,12 @@ const tools = [
   ['dev', icons.code, 'Geliştirici araçları', 'Developer tools'],
   ['screen', icons.scissors, 'Ekran alıntısı', 'Screen snip'],
   ['clips', icons.clipboard, 'Askı', 'Shelf'],
+  ...(desktop?.openNative ? [
+    ['launcher', icons.search, 'Ara ve çalıştır', 'Search and run'],
+    ['color', icons.palette, 'Renk seçici', 'Colour picker'],
+    ['aquarium', icons.fish, 'Akvaryum', 'Aquarium'],
+    ['baby', icons.baby, 'Sanal bebek', 'Virtual baby'],
+  ] : []),
 ];
 
 const saveNote = (title: string, content: string) => openNoteEditor(null, 'note', { title, content });
@@ -81,9 +88,9 @@ routes.tools = (host, { args }) => {
     'Use the current desktop build for this tool.',
   );
 
-  const howTo = (key: 'assistant' | 'meeting' | 'shelf' | 'snip', steps: string[], label: string, open: () => unknown) => {
-    body.innerHTML = `<p><kbd></kbd></p><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div>${btn('open', label, true)}</div>`;
-    void desktop!.keys().then((keys) => { if (!signal.aborted) get('kbd').textContent = (keys[key] ?? '').replaceAll('Control', 'Ctrl').replaceAll('+', ' + '); });
+  const howTo = (key: 'assistant' | 'meeting' | 'shelf' | 'snip' | 'launcher' | 'color' | null, steps: string[], label: string, open: () => unknown) => {
+    body.innerHTML = `${key ? '<p><kbd></kbd></p>' : ''}<ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div>${btn('open', label, true)}</div>`;
+    if (key) void desktop!.keys().then((keys) => { if (!signal.aborted) get('kbd').textContent = (keys[key] ?? '').replaceAll('Control', 'Ctrl').replaceAll('+', ' + '); });
     bind('open', open);
   };
 
@@ -105,6 +112,24 @@ routes.tools = (host, { args }) => {
           L('Bitince karar ve görev cümlelerini bul. Dökümle birlikte nota kaydet, görevleri listene ekle.', 'At the end find the sentences with decisions and tasks. Save them with the transcript as a note and add the tasks to your list.')],
         L('Pencereyi aç', 'Open the window'), () => desktop!.openAssistant!(id));
     } else cleanup.push((id === 'assistant' ? mountAssistant : mountMeeting)(body).stop);
+  } else if (desktop?.openNative && (id === 'launcher' || id === 'color' || id === 'aquarium' || id === 'baby')) {
+    const open = () => desktop!.openNative!(id);
+    const label = L('Pencereyi aç', 'Open the window');
+    if (id === 'launcher') howTo(id, [
+      L('Hangi programda olursan ol kısayola bas ve yaz: uygulama, dosya, klasör ya da Reminote ekranı.', 'Press the keys in any program and type: a program, file, folder or a screen of Reminote.'),
+      L('Enter açar, Ctrl+Enter dosyayı klasöründe gösterir. 200*18% gibi bir işlem yazarsan sonucu çıkar.', 'Enter opens it, Ctrl+Enter shows a file in its folder. A sum such as 200*18% gives its result.'),
+      L('Masaüstü, Belgeler, İndirilenler, Resimler, Videolar ve Müzik klasörlerindeki adlar aranır. Liste bu bilgisayarda kalır.', 'It looks through the names in Desktop, Documents, Downloads, Pictures, Videos and Music. The list stays on this computer.')], label, open);
+    else if (id === 'color') howTo(id, [
+      L('Alandan bir renk seç ya da kodunu yaz.', 'Choose a colour in the field or type its code.'),
+      L('Ekrandan seç ile büyütecin altındaki pikselin rengi alınır ve kopyalanır.', 'Pick from screen takes and copies the colour of the pixel under the magnifier.')], label, open);
+    else if (id === 'aquarium') howTo(null, [
+      L('Balıklarını her gün besle. Pencere kapalıyken de zaman geçer; günlerce aç kalan balık ölür.', 'Feed your fish every day. Time goes on while the window is closed; fish left without food for days die.'),
+      L('Suyu değiştir, filtreyi ve camı temizle. Fazla yem suyu kirletir.', 'Change the water, clean the filter and the glass. Too much food spoils the water.'),
+      L('Mağaza ve Tasarım’dan balık, bitki ve dekor ekle, yerlerini değiştir.', 'Add fish, plants and decorations in the shop and the design tab, and move them.')], label, open);
+    else howTo(null, [
+      L('Bebeği besle, uyut, yıka, altını değiştir. Pencere kapalıyken de zaman geçer.', 'Feed the baby, put it to sleep, bathe and change it. Time goes on while the window is closed.'),
+      L('Oyunlarda altın kazan; Dolap ve Mağaza’dan giydir, odasını düzenle.', 'Earn coins in the games, then dress it and furnish its room.'),
+      L('İhmal edilen bebek hastalanır ve hastaneye gider, ama ölmez.', 'A neglected baby falls ill and goes to hospital, but it does not die.')], label, open);
   } else if (id === 'dev') {
     const ops: Record<string, (s: string) => string> = {
       JSON: (s) => JSON.stringify(JSON.parse(s), null, 2),
@@ -156,7 +181,7 @@ routes.tools = (host, { args }) => {
       const end = new Date();
       end.setHours(23, 59, 59, 999);
       const tasks = snapshot<NoteDoc>('notes')
-        .filter((n) => n.kind === 'todo' && !n.is_done && n.due_at && new Date(n.due_at) <= end)
+        .filter((n) => isTask(n) && !n.is_done && n.due_at && new Date(n.due_at) <= end)
         .map(noteTitle);
       const cards = snapshot<Plan>('plans')
         .filter((c) => c.type === 'card' && !c.done && c.due_at && new Date(c.due_at) <= end)
@@ -218,10 +243,11 @@ routes.tools = (host, { args }) => {
     const cut = id === 'screen', steps = cut
       ? [L('Hangi programda olursan ol kısayola bas. İmlecin bulunduğu ekran donar.', 'Press the keys in any program. The screen under the pointer freezes.'),
         L('Fareyle bir alan çiz ya da tüm ekran için Enter’a bas.', 'Draw an area, or press Enter for the whole screen.'),
-        L('Kopyala, Kaydet veya Metni oku’yu seç. Kopyaladığın alıntı Askı’ya da eklenir, kaydettiğin Resimler klasörüne gider.', 'Choose Copy, Save or Read text. A copied snip goes on the shelf too, a saved one into your Pictures folder.'),
+        L('Ok, şekil, kalem, yazı, numara ve bulanıklaştırma ekle; sonra Kopyala, Kaydet, Sabitle veya Metni oku’yu seç. Kopyaladığın alıntı Askı’ya da eklenir, kaydettiğin Resimler klasörüne gider.', 'Add arrows, shapes, pen, text, numbers and blur, then choose Copy, Save, Pin or Read text. A copied snip goes on the shelf too, a saved one into your Pictures folder.'),
         L('Metin bu bilgisayarda okunur. Dil dosyası ilk kullanımda indirilir.', 'Text is read on this computer. The language file is downloaded the first time.')]
       : [L('Kısayola bas, Askı imlecin yanında açılır. İlk açılışta kopyalananları izlemesine izin ver.', 'Press the keys and the shelf opens by the pointer. The first time, let it follow what you copy.'),
         L('Kopyaladığın son 10 metin ve görsel burada durur. Birine tıkla ya da 1–9 ve 0 tuşuna bas, panoya döner.', 'The last 10 texts and pictures you copied stay there. Click one, or press 1–9 or 0, to copy it again.'),
+        L('Askı açıkken her kopyadan sonra ekranın üstünden kısa bir bildirim sarkar. Üstüne gelirsen kalır; oradan yeniden kopyalayabilir ya da silebilirsin.', 'While the shelf is on, a notice hangs down from the top of the screen after every copy. Point at it and it stays: copy again or remove from there.'),
         L('Görsellerdeki metni okutabilir, bir metni nota çevirebilirsin.', 'Read the text in a picture, or turn a text into a note.'),
         L('Öğeler yalnızca bellekte durur ve Reminote kapanınca silinir. Elle kopyaladığın parolalar da görünür.', 'Items stay in memory only and are gone when Reminote quits. Passwords you copy by hand show up too.')];
     howTo(cut ? 'snip' : 'shelf', steps, cut ? L('Ekran alıntısı al', 'Snip the screen') : L('Askı’yı aç', 'Open the shelf'), () => (cut ? desktop!.startSnip!() : desktop!.openShelf!()));

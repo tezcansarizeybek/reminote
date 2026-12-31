@@ -41,6 +41,8 @@ export type Desktop = {
   openDesktopFile?(item: DesktopItem): Promise<void>;
   /** Opens the shelf, or lets the user cut a part of the screen (missing in older desktop builds). */
   openShelf?(): Promise<void>;
+  /** Opens one of the windows that need no web view (rust/native). */
+  openNative?(kind: 'aquarium' | 'baby' | 'color' | 'launcher'): Promise<void>;
   startSnip?(): Promise<void>;
   /** Opens an assistant in its own window (missing in older desktop builds). */
   openAssistant?(which: 'assistant' | 'meeting'): Promise<void>;
@@ -60,7 +62,7 @@ export type Desktop = {
   /** Keeps the window above the others; a widget's window in its place instead. */
   pin(pinned: boolean): Promise<void>;
   pinned(): Promise<boolean>;
-  keys(): Promise<{ quick: string; today: string; shelf?: string; snip?: string; assistant?: string; meeting?: string }>;
+  keys(): Promise<{ quick: string; today: string; shelf?: string; snip?: string; assistant?: string; meeting?: string; launcher?: string; color?: string }>;
   version(): Promise<string>;
   /** Node's process.platform: win32, darwin or linux (missing before 2.1). */
   platform?: string;

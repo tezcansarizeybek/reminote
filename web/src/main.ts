@@ -231,12 +231,12 @@ const desktopNavItems = (): MenuItem[] =>
 
 const primaryItems = (): MenuItem[] => [
   ['', icons.overview, t('home.ana_sayfa')],
-  ['notes', icons.note, t('recipes.notlar')],
-  ['tasks', icons.todo, t('shortcuts.planlama'), [
+  ['notes', icons.note, t('shortcuts.planlama'), [
+    ['notes', icons.note, t('recipes.notlar')],
     ['tasks', icons.todo, t('notes.gorevler')],
-    ['agenda', icons.calendar, t('tasks.ajanda')],
-    ['calendar', icons.calendarDays, t('nav.takvim')],
     ['planning', icons.kanban, t('planning.panolar')],
+    ['calendar', icons.calendarDays, t('nav.takvim')],
+    ['agenda', icons.calendar, t('tasks.ajanda')],
   ]],
   ['shopping', icons.house, t('nav.household'), [
     ['shopping', icons.cart, t('food.alisveris')],
@@ -266,6 +266,9 @@ const navItems = (): NavItem[] =>
     tabs ? tabs.map((tab): NavItem => [...tab, label]) : [[path, icon, label]]);
 /** Whether a menu entry is, or holds, the screen at `path`. */
 const holds = ([own, , , tabs]: MenuItem, path: string) => own === path || !!tabs?.some(([tab]) => tab === path);
+
+/** The agenda is the calendar's list: the two share a tab. */
+const tabOf = (path: string) => (path === 'agenda' ? 'calendar' : path);
 
 /** #/notes/<id> opens that note over its list and #/notes/new a new one, which is how desktop widgets hand over. */
 const noteScreen = (kind: 'note' | 'todo'): Route => (host, ctx) => {
@@ -631,8 +634,8 @@ function route() {
   if (titled && tabs && desktop?.kind !== 'today') {
     const heading = esc(titled[2]);
     view.innerHTML = `<h1 class="page-title">${heading}</h1>
-      <nav class="section-nav" aria-label="${heading}">${tabs
-        .map(([p, icon, label]) => `<a href="#/${p}" ${p === path ? 'aria-current="page"' : ''}>${icon}${esc(label)}</a>`).join('')}</nav>`;
+      <nav class="section-nav" aria-label="${heading}">${tabs.filter(([p]) => tabOf(p) === p)
+        .map(([p, icon, label]) => `<a href="#/${p}" ${p === tabOf(path) ? 'aria-current="page"' : ''}>${icon}${esc(label)}</a>`).join('')}</nav>`;
     content = document.createElement('section');
     view.append(content);
   }

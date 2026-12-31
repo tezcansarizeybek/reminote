@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["rust/core", "rust/desktop", "rust/api", "rust/aimece"]
+members = ["rust/core", "rust/desktop", "rust/api", "rust/aimece", "rust/native"]
 default-members = ["rust/core", "rust/api"]
 
 [profile.dev]

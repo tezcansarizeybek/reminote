@@ -1,6 +1,6 @@
 // More widgets that show records: tomorrow, what is late, pinned notes, one whole note, boards, spending, a recipe.
 
-import { agendaItems, openAgendaItem, type AgendaItem } from './agenda';
+import { agendaItems, itemBox, openAgendaItem, type AgendaItem } from './agenda';
 import { addDays, dayKey, occurrences, type Repeat } from './calendar-grid';
 import { overdue } from './due';
 import { editExpense, type Expense } from './expenses';
@@ -25,7 +25,7 @@ function tasks(host: HTMLElement, ctx: WidgetContext, pick: (all: AgendaItem[]) 
   const draw = once(() => {
     const all = pick(agendaItems(notes, plans, false));
     items = all.slice(0, ROWS);
-    host.innerHTML = `${before()}${items.length ? `<ul class="w-list">${items.map((i) => `<li data-row="${esc(i.id)}">${i.kind === 'milestone' ? icons.flag : `<input type="checkbox" aria-label="${esc(`${t('notes.tamamlandi')} · ${i.title}`)}">`}
+    host.innerHTML = `${before()}${items.length ? `<ul class="w-list">${items.map((i) => `<li data-row="${esc(i.id)}">${i.kind === 'milestone' ? icons.flag : itemBox(i, '')}
       <button type="button"><span>${esc(i.title)}</span></button><small>${esc(small(i))}</small></li>`).join('')}</ul>${all.length > ROWS ? `<a class="w-more" href="#/agenda">+${all.length - ROWS}</a>` : ''}` : empty(none)}`;
   });
   const stops = [

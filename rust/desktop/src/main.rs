@@ -8,6 +8,7 @@ mod google;
 mod grid;
 mod island;
 mod media;
+mod native;
 mod print;
 mod settings;
 mod shelf;
@@ -20,7 +21,7 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, path::PathBuf, sync::Mutex, time::Duration};
 use tauri::{
     AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-    menu::{CheckMenuItem, MenuBuilder, MenuItem},
+    menu::{CheckMenuItem, MenuBuilder, MenuItem, SubmenuBuilder},
     tray::TrayIconBuilder,
     webview::DownloadEvent,
 };
@@ -36,7 +37,7 @@ const SITE: Option<&str> = option_env!("REMINOTE_SITE");
 fn turkish() -> bool {
     sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("tr"))
 }
-const KEYS: [(&str, &str); 7] = [
+const KEYS: [(&str, &str); 9] = [
     ("Control+Alt+N", "quick"),
     ("Control+Alt+T", "today"),
     ("Control+Alt+B", "board"),
@@ -44,6 +45,8 @@ const KEYS: [(&str, &str); 7] = [
     ("Control+Alt+S", "snip"),
     ("Control+Alt+A", "assistant"),
     ("Control+Alt+M", "meeting"),
+    ("Control+Alt+Space", "launcher"),
+    ("Control+Alt+C", "color"),
 ];
 
 fn local(url: &tauri::Url) -> bool {
@@ -256,6 +259,9 @@ fn show(app: &AppHandle, kind: &str, arg: &Value) -> tauri::Result<()> {
             shelf::snip(app, arg.as_str().unwrap_or_default());
             return Ok(());
         }
+        "aquarium" | "baby" | "color" | "launcher" => {
+            return native::open(app, kind).map_err(|e| std::io::Error::other(e).into());
+        }
         _ => {}
     }
     let label = match kind {
@@ -294,6 +300,7 @@ fn show(app: &AppHandle, kind: &str, arg: &Value) -> tauri::Result<()> {
     Ok(())
 }
 struct TodayItem(CheckMenuItem<tauri::Wry>);
+struct NoticeItem(CheckMenuItem<tauri::Wry>);
 
 #[tauri::command]
 async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value> {
@@ -309,6 +316,9 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         }
         "show" | "quick" | "today" | "shelf" | "snip" | "assistant" | "meeting" => {
             show(app, &op, &arg).map_err(err)?
+        }
+        "native" if window.label() == "main" => {
+            native::open(app, arg.as_str().unwrap_or_default())?
         }
         "ready" if window.label() == "main" => {
             let state = app.state::<Mutex<Route>>();
@@ -353,7 +363,7 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         "pinned" => return window.is_always_on_top().map(Value::Bool).map_err(err),
         "keys" => {
             return Ok(
-                json!({"quick":KEYS[0].0,"today":KEYS[1].0,"shelf":KEYS[3].0,"snip":KEYS[4].0,"assistant":KEYS[5].0,"meeting":KEYS[6].0}),
+                json!({"quick":KEYS[0].0,"today":KEYS[1].0,"shelf":KEYS[3].0,"snip":KEYS[4].0,"assistant":KEYS[5].0,"meeting":KEYS[6].0,"launcher":KEYS[7].0,"color":KEYS[8].0}),
             );
         }
         "clipboard" if window.label() == "assistant" => {
@@ -474,6 +484,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     }
     let today_open = store.get().today_open;
     let island_on = store.get().island;
+    let notice_on = store.get().shelf_notice;
     app.manage(store);
     let labels = if turkish() {
         [
@@ -519,6 +530,19 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     )?;
     let island_item =
         CheckMenuItem::with_id(app, "island", labels[5], true, island_on, None::<&str>)?;
+    let own = |turkish_text, english| if turkish() { turkish_text } else { english };
+    let notice_item = CheckMenuItem::with_id(
+        app,
+        "notice",
+        own("Kopyalama bildirimi", "Notice after copying"),
+        true,
+        notice_on,
+        None::<&str>,
+    )?;
+    let play = SubmenuBuilder::new(app, own("Eğlence", "Play"))
+        .text("aquarium", own("Akvaryum", "Aquarium"))
+        .text("baby", own("Sanal bebek", "Virtual baby"))
+        .build()?;
     let widgets_item = CheckMenuItem::with_id(
         app,
         "widgets",
@@ -529,6 +553,13 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
     )?;
     let menu = MenuBuilder::new(app)
         .text("show", labels[0])
+        .item(&MenuItem::with_id(
+            app,
+            "launcher",
+            own("Ara ve çalıştır", "Search and run"),
+            true,
+            Some(KEYS[7].0),
+        )?)
         .item(&MenuItem::with_id(
             app,
             "board",
@@ -562,6 +593,14 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         )?)
         .item(&MenuItem::with_id(
             app,
+            "color",
+            own("Renk seçici", "Colour picker"),
+            true,
+            Some(KEYS[8].0),
+        )?)
+        .item(&play)
+        .item(&MenuItem::with_id(
+            app,
             "assistant",
             labels[9],
             true,
@@ -577,11 +616,13 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         .text("aimece", "AImece")
         .separator()
         .item(&island_item)
+        .item(&notice_item)
         .item(&check)
         .separator()
         .text("quit", labels[12])
         .build()?;
     app.manage(TodayItem(today));
+    app.manage(NoticeItem(notice_item));
     app.manage(widgets::Item(widgets_item));
     TrayIconBuilder::with_id("main")
         .menu(&menu)
@@ -628,12 +669,20 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
                 let _ = if on { a.enable() } else { a.disable() };
                 let _ = check.set_checked(a.is_enabled().unwrap_or(false));
             }
+            "notice" => {
+                let on = app
+                    .try_state::<NoticeItem>()
+                    .is_some_and(|i| i.0.is_checked().unwrap_or(true));
+                app.state::<settings::Store>().set(|s| s.shelf_notice = on);
+            }
             "widgets" => {
                 let _ = widgets::toggle(app);
             }
             op @ ("show" | "board" | "convert" | "quick" | "today" | "shelf" | "snip"
-            | "assistant" | "meeting") => {
-                let _ = show(app, op, &Value::Null);
+            | "assistant" | "meeting" | "launcher" | "color" | "aquarium" | "baby") => {
+                if let Err(e) = show(app, op, &Value::Null) {
+                    eprintln!("{op}: {e}");
+                }
             }
             _ => {}
         })
@@ -700,7 +749,8 @@ fn main() {
                 .build()
                 .unwrap(),
         )
-        .manage(Mutex::new(Route::default()));
+        .manage(Mutex::new(Route::default()))
+        .manage(native::Windows::default());
     #[cfg(windows)]
     let builder = builder.manage(aimece::Inside::default());
     builder

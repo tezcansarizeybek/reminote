@@ -1,10 +1,11 @@
 // The widgets that show records: notes, tasks, the agenda, shopping, meals, the fridge, special days and a month.
 
-import { agendaItems, openAgendaItem, type AgendaItem } from './agenda';
+import { agendaItems, itemBox, openAgendaItem, type AgendaItem } from './agenda';
 import { addDays, dayKey, firstDayOfWeek, monthGrid, occurrences, type Repeat } from './calendar-grid';
 import { colorClass } from './colors';
 import { mountPinnedCounters, openCounterEditor } from './counters';
 import { overdue } from './due';
+import { isSpecial, isTask } from './folders';
 import { daysLeft } from './food';
 import type { FridgeItem } from './fridge';
 import { mountHabitStrip, openHabitEditor } from './habits';
@@ -98,7 +99,7 @@ export const todo: Widget = {
     let list: NoteDoc[] = [];
     const stops = [
       watch<NoteDoc>('notes', (docs) => {
-        const open = docs.filter((n) => n.kind === 'todo' && !n.is_done);
+        const open = docs.filter((n) => isTask(n) && !n.is_done);
         list = open.sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned) || (a.due_at || 'z').localeCompare(b.due_at || 'z') || b.updated_at.localeCompare(a.updated_at)).slice(0, ROWS);
         host.innerHTML = list.length ? `<ul class="w-list">${list.map((n) => `<li data-row="${esc(n.id)}"><input type="checkbox" aria-label="${esc(`${t('notes.tamamlandi')} · ${noteTitle(n)}`)}">
           <button type="button">${n.is_pinned ? icons.pin : ''}<span>${esc(noteTitle(n))}</span></button>${n.due_at ? `<small>${esc(fmtDate(n.due_at, false))}</small>` : ''}</li>`).join('')}</ul>
@@ -129,7 +130,7 @@ export const agenda: Widget = {
         const name = late && days < 0 ? t('tasks.geciken') : relativeDay(days);
         const head = name === group ? '' : `<li class="w-group${late ? ' late' : ''}">${esc(name)}</li>`;
         group = name;
-        return `${head}<li data-row="${esc(i.id)}">${i.kind === 'milestone' ? icons.flag : `<input type="checkbox" aria-label="${esc(`${t('notes.tamamlandi')} · ${i.title}`)}">`}
+        return `${head}<li data-row="${esc(i.id)}">${i.kind === 'milestone' ? icons.flag : itemBox(i, '')}
           <button type="button"><span>${esc(i.title)}</span></button>
           <small>${days < 0 ? esc(fmtDate(i.due!, false)) : i.wholeDay ? '' : esc(new Date(i.due!).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</small></li>`;
       }).join('')}</ul>` : empty(t('widgets.yaklasan_bir_sey_yok'));
@@ -280,7 +281,7 @@ export const occasions: Widget = {
     };
     const stops = [
       watch<NoteDoc>('notes', (docs) => {
-        list = docs.filter((n) => n.occasion && n.due_at && !n.is_done).sort((a, b) => a.due_at!.localeCompare(b.due_at!)).slice(0, ROWS);
+        list = docs.filter((n) => isSpecial(n) && n.due_at && !n.is_done).sort((a, b) => a.due_at!.localeCompare(b.due_at!)).slice(0, ROWS);
         draw();
       }),
       every(10 * 60_000, draw),

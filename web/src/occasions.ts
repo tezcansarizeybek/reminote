@@ -3,9 +3,12 @@
 // even when nobody ticks it.
 import { t } from './i18n';
 import { icons } from './icons';
-import { defaultSpace, draft, save, snapshot, watch, type NoteDoc } from './sync';
+import { defaultSpace, draft, remove, save, snapshot, watch, type NoteDoc } from './sync';
 import { background, dialog, esc, formDialog, toast } from './ui';
+import { repeatLabel } from './tasks';
 import { browserGoogle, isTauri } from './tauri';
+import { isDayOf, isWholeDay, keyOf, kindOf, repeatOf, startOf, type GoogleEvent } from './google-events';
+import { nextOccurrence, type Repeat } from './recurrence';
 
 type Kind = 'birthday' | 'anniversary' | 'other';
 type Occasion = { type: Kind; name: string; month: number; day: number; year: number | null };
@@ -68,8 +71,12 @@ function rollOver(notes: NoteDoc[]) {
     if (rolling.has(n.id)) continue;
     // A calendar event that has passed is over: it should not wait as "late".
     if (typeof n.source === 'string' && n.source.startsWith('google:event:') && !n.is_done && n.due_at && new Date(n.due_at) < today) {
-      roll({ ...n, is_done: true });
-      continue;
+      // One of a series goes on to its next day instead.
+      const next = n.repeat && n.repeat !== 'none' && !n.occasion ? nextOccurrence(n.due_at, n.repeat as Repeat, new Date(today.getTime() - 1), n.repeat_day) : null;
+      if (!n.occasion) {
+        roll(next ? { ...n, due_at: next } : { ...n, is_done: true });
+        continue;
+      }
     }
     const o = occasionOf(n);
     if (!o || !n.due_at || new Date(n.due_at) >= today) continue;
@@ -158,20 +165,30 @@ async function getJson(url: string, token: string) {
   return res.json();
 }
 
-type Found = { key: string; label: string; detail: string; make: () => NoteDoc };
+type Found = { key: string; label: string; detail: string; make: () => NoteDoc; /** Its single days from an earlier import, which it takes the place of. */ replaces?: NoteDoc[] };
+
+const dayText = (o: Occasion) => `${pad(o.day)}.${pad(o.month)}${o.year ? `.${o.year}` : ''}`;
 
 async function contactsBirthdays(token: string): Promise<Found[]> {
   const out: Found[] = [];
   let page = '';
   for (let i = 0; i < 10; i++) {
-    const r = await getJson(`https://people.googleapis.com/v1/people/me/connections?personFields=names,birthdays&pageSize=1000${page ? `&pageToken=${page}` : ''}`, token);
+    const r = await getJson(`https://people.googleapis.com/v1/people/me/connections?personFields=names,birthdays,events&pageSize=1000${page ? `&pageToken=${page}` : ''}`, token);
     for (const p of r.connections ?? []) {
       const name = p.names?.[0]?.displayName;
       const date = (p.birthdays ?? []).map((b: { date?: { year?: number; month?: number; day?: number } }) => b.date).find((d: { month?: number; day?: number } | undefined) => d?.month && d?.day);
-      if (!name || !date) continue;
+      if (!name) continue;
+      (p.events ?? []).forEach((e: { type?: string; formattedType?: string; date?: { year?: number; month?: number; day?: number } }, i: number) => {
+        if (!e.date?.month || !e.date.day) return;
+        const anniversary = e.type === 'anniversary';
+        const day: Occasion = { type: anniversary ? 'anniversary' : 'other', name: anniversary || !e.formattedType ? name : `${name} · ${e.formattedType}`, month: e.date.month, day: e.date.day, year: e.date.year ?? null };
+        const id = `google:${p.resourceName}:${e.type ?? i}:${day.month}-${day.day}`;
+        out.push({ key: id, label: `${EMOJI[day.type]} ${day.name}`, detail: dayText(day), make: () => occasionNote(day, 1440, { source: id } as Partial<NoteDoc>) });
+      });
+      if (!date) continue;
       const o: Occasion = { type: 'birthday', name, month: date.month, day: date.day, year: date.year ?? null };
       const key = `google:${p.resourceName}`;
-      out.push({ key, label: `🎂 ${name}`, detail: `${pad(o.day)}.${pad(o.month)}${o.year ? `.${o.year}` : ''}`, make: () => occasionNote(o, 1440, { source: key } as Partial<NoteDoc>) });
+      out.push({ key, label: `🎂 ${name}`, detail: dayText(o), make: () => occasionNote(o, 1440, { source: key } as Partial<NoteDoc>) });
     }
     page = r.nextPageToken ?? '';
     if (!page) break;
@@ -179,24 +196,51 @@ async function contactsBirthdays(token: string): Promise<Found[]> {
   return out;
 }
 
+/** All of a query's events, page after page. */
+async function listEvents(token: string, query: string): Promise<GoogleEvent[]> {
+  const out: GoogleEvent[] = [];
+  let page = '';
+  for (let i = 0; i < 10; i++) {
+    const r = await getJson(`https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=2500&${query}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`, token);
+    out.push(...(r.items ?? []));
+    page = r.nextPageToken ?? '';
+    if (!page) break;
+  }
+  return out.filter((e) => e.status !== 'cancelled' && e.summary);
+}
+
+/** Series come in once and repeat here; everything else as the single days of the next year. */
 async function calendarEvents(token: string): Promise<Found[]> {
-  const from = new Date();
-  const to = new Date(Date.now() + 180 * 86400_000);
-  const r = await getJson(`https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=${from.toISOString()}&timeMax=${to.toISOString()}`, token);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const from = `timeMin=${today.toISOString()}`;
+  const to = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
+  const notes = snapshot<NoteDoc>('notes');
   const out: Found[] = [];
-  for (const e of r.items ?? []) {
-    if (e.status === 'cancelled' || !e.summary) continue;
-    const allDay = !e.start?.dateTime;
-    const start = allDay ? new Date(`${e.start.date}T09:00:00`) : new Date(e.start.dateTime);
-    if (!Number.isFinite(start.getTime())) continue;
-    const key = `google:event:${e.id}`;
-    out.push({
-      key, label: `📅 ${e.summary}`, detail: start.toLocaleString(undefined, allDay ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' }),
-      make: () => draft<NoteDoc>('notes', {
-        kind: 'todo', title: e.summary, content: [e.location, e.description].filter(Boolean).join('\n\n').slice(0, 4000),
-        due_at: start.toISOString(), repeat: 'none', remind: allDay ? 0 : 30, all_day: allDay, source: key, _space: defaultSpace('notes'),
-      } as Partial<NoteDoc>),
-    });
+  const series = new Set<string>();
+  const event = (e: GoogleEvent, start: Date, repeat: Repeat, day?: number) => draft<NoteDoc>('notes', {
+    kind: 'todo', title: e.summary, content: [e.location, e.description].filter(Boolean).join('\n\n').slice(0, 4000),
+    due_at: start.toISOString(), repeat, ...(day ? { repeat_day: day } : {}), remind: isWholeDay(e) ? 0 : 30, all_day: isWholeDay(e), source: keyOf(e), _space: defaultSpace('notes'),
+  } as Partial<NoteDoc>);
+  const when = (d: Date, e: GoogleEvent) => d.toLocaleString(undefined, isWholeDay(e) ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' });
+  for (const e of await listEvents(token, `singleEvents=false&${from}`)) {
+    const first = startOf(e), repeat = repeatOf(e);
+    if (!first || !repeat) continue;
+    series.add(e.id);
+    const replaces = notes.filter((n) => isDayOf(n.source, e.id));
+    if (repeat === 'yearly' && isWholeDay(e)) {
+      // The year of the first event is not always the year of birth, so no age is made up from it.
+      const o: Occasion = { type: kindOf(e), name: e.summary!, month: first.getMonth() + 1, day: first.getDate(), year: null };
+      out.push({ key: keyOf(e), label: `${EMOJI[o.type]} ${o.name}`, detail: `${dayText(o)} · ${repeatLabel('yearly')}`, replaces, make: () => occasionNote(o, 1440, { source: keyOf(e) } as Partial<NoteDoc>) });
+      continue;
+    }
+    const next = first >= today ? first : new Date(nextOccurrence(first.toISOString(), repeat, new Date(today.getTime() - 1))!);
+    out.push({ key: keyOf(e), label: `📅 ${e.summary}`, detail: `${when(next, e)} · ${repeatLabel(repeat)}`, replaces, make: () => event(e, next, repeat, repeat === 'monthly' || repeat === 'yearly' ? first.getDate() : undefined) });
+  }
+  for (const e of await listEvents(token, `singleEvents=true&orderBy=startTime&${from}&timeMax=${to.toISOString()}`)) {
+    const start = startOf(e);
+    if (!start || (e.recurringEventId && series.has(e.recurringEventId))) continue;
+    out.push({ key: `google:event:${e.id}`, label: `📅 ${e.summary}`, detail: when(start, e), make: () => ({ ...event(e, start, 'none'), source: `google:event:${e.id}` }) });
   }
   return out;
 }
@@ -209,7 +253,7 @@ export function openGoogleImport() {
     title: t('occasions.googledan_aktar'),
     body: `<p class="hint">${esc(t('occasions.google_aciklama'))}</p>
       <label class="check-row"><input type="checkbox" name="contacts" checked> ${esc(t('occasions.kisilerdeki_dogum_gunleri'))}</label>
-      <label class="check-row"><input type="checkbox" name="calendar"> ${esc(t('occasions.takvim_etkinlikleri'))}</label>`,
+      <label class="check-row"><input type="checkbox" name="calendar" checked> ${esc(t('occasions.takvim_etkinlikleri'))}</label>`,
     submitLabel: t('occasions.devam'),
     onSubmit: (form) => {
       const contacts = (form.elements.namedItem('contacts') as HTMLInputElement).checked;
@@ -232,7 +276,8 @@ export function openGoogleImport() {
           return;
         }
         const have = new Set(snapshot<NoteDoc>('notes').map((n) => String(n.source ?? '')).filter(Boolean));
-        found = found.filter((f) => !have.has(f.key));
+        // A contact's birthday is in Contacts and in Calendar; the first, with the year, counts.
+        found = found.filter((f) => !have.has(f.key) && have.add(f.key));
         if (!found.length) return toast(t('occasions.yeni_bir_sey_yok'));
         pickAndImport(found);
       })();
@@ -253,7 +298,7 @@ function pickAndImport(found: Found[]) {
   dlg.querySelector('form')!.addEventListener('submit', (e) => {
     e.preventDefault();
     const chosen = [...dlg.querySelectorAll<HTMLInputElement>('input[name=pick]:checked')].map((c) => found[Number(c.value)]);
-    chosen.forEach((f) => background(save('notes', f.make())));
+    chosen.forEach((f) => background(save('notes', f.make()).then(() => { f.replaces?.forEach((n) => background(remove('notes', n.id, n))); })));
     dlg.close();
     toast(t('occasions.aktarildi', { p0: chosen.length }));
   });

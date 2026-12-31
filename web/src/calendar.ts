@@ -2,7 +2,7 @@
 // items; on a desktop a task or card can be dragged to another day.
 
 import './calendar.css';
-import { agendaItems, openAgendaItem, type AgendaItem } from './agenda';
+import { agendaItems, canSwitch, itemBox, openAgendaItem, VIEW_KEY, viewSwitch, type AgendaItem } from './agenda';
 import { addDays, dayKey, firstDayOfWeek, fromKey, monthGrid, moveToDay, occurrences, weekDays, type Repeat } from './calendar-grid';
 import { locale, t } from './i18n';
 import { icons } from './icons';
@@ -15,7 +15,6 @@ import { background, esc, toast } from './ui';
 type View = 'month' | 'week';
 type Entry = { item: AgendaItem; key: string; /** Another day of a repeating item, not its own due date. */ repeated: boolean };
 
-const VIEW_KEY = 'remi.calendar.view';
 const PER_CELL = 3;
 const REPEATS = new Set<Repeat>(['none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly']);
 const wide = () => matchMedia('(min-width: 761px)').matches;
@@ -26,14 +25,13 @@ const LEGEND: [string, () => string][] = [
   ['plans', () => t('planning.panolar')],
   ['milestone', () => t('planning.kilometre_tasi')],
   ['occasions', () => t('folders.ozel_gunler')],
-  ['calendar', () => t('folders.takvim')],
 ];
 const colorOf = (i: AgendaItem) => (i.kind === 'milestone' ? 'milestone' : i.sort);
 /** Occasions follow their stored day and month, so only tasks, cards and milestones move. */
-const movable = (e: Entry) => !e.repeated && e.item.sort !== 'occasions';
+const movable = (e: Entry) => !e.repeated && !e.item.fixed;
 
 function timeLabel(i: AgendaItem) {
-  if (!i.due || i.sort === 'occasions') return '';
+  if (!i.due || (i.sort === 'occasions' && i.wholeDay)) return '';
   const d = new Date(i.due);
   // Cards and milestones without a time are stored at noon.
   if (i.kind !== 'todo' && d.getHours() === 12 && d.getMinutes() === 0) return '';
@@ -89,7 +87,7 @@ routes.calendar = (host, ctx) => {
   const chip = (e: Entry, withTime: boolean) => {
     const time = withTime ? timeLabel(e.item) : '';
     const drag = canDrag() && movable(e);
-    return `<li class="cal-chip k-${colorOf(e.item)} ${e.item.done ? 'done' : ''}" data-id="${e.item.id}" data-kind="${e.item.kind}" data-day="${e.key}"
+    return `<li class="cal-chip k-${colorOf(e.item)} ${e.item.done && e.item.sort !== 'occasions' ? 'done' : ''}" data-id="${e.item.id}" data-kind="${e.item.kind}" data-day="${e.key}"
       ${drag ? 'draggable="true"' : ''} title="${esc(e.item.title)}"><span class="cal-dot" aria-hidden="true"></span>${time ? `<span class="cal-time">${esc(time)}</span>` : ''}<span class="cal-t">${esc(e.item.title)}</span></li>`;
   };
 
@@ -117,8 +115,8 @@ routes.calendar = (host, ctx) => {
       <header><h3 id="cal-panel-title" tabindex="-1">${esc(d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h3>
         <button type="button" class="icon-btn" data-add title="${esc(t('calendar.bu_gune_gorev_ekle'))}" aria-label="${esc(t('calendar.bu_gune_gorev_ekle'))}">${icons.plus}</button>
         <button type="button" class="icon-btn" data-close aria-label="${esc(t('create.kapat'))}">${icons.close}</button></header>
-      ${list.length ? `<ul class="cal-list">${list.map((e) => `<li class="k-${colorOf(e.item)} ${e.item.done ? 'done' : ''}" data-id="${e.item.id}" data-kind="${e.item.kind}">
-          ${e.repeated ? `<span class="cal-dot" aria-hidden="true"></span>` : `<input type="checkbox" data-done ${e.item.done ? 'checked' : ''} aria-label="${esc(t('planning.tamamlandi'))}">`}
+      ${list.length ? `<ul class="cal-list">${list.map((e) => `<li class="k-${colorOf(e.item)} ${e.item.done && e.item.sort !== 'occasions' ? 'done' : ''}" data-id="${e.item.id}" data-kind="${e.item.kind}">
+          ${e.repeated ? `<span class="cal-dot" aria-hidden="true"></span>` : itemBox(e.item)}
           <span class="cal-time">${esc(timeLabel(e.item))}</span>
           <button type="button" class="link title">${esc(e.item.title)}</button>
           <span class="muted where">${esc(e.item.where)}</span></li>`).join('')}</ul>`
@@ -139,10 +137,7 @@ routes.calendar = (host, ctx) => {
           <button type="button" class="icon-btn" data-move="1" aria-label="${esc(t('calendar.sonraki'))}">›</button>
           <span class="cal-range" aria-hidden="true">${esc(title())}</span>
         </div>
-        <div class="seg" role="group" aria-label="${esc(t('calendar.gorunum'))}">
-          <button type="button" data-view="month" class="${view === 'month' ? 'on' : ''}" aria-pressed="${view === 'month'}">${esc(t('calendar.ay'))}</button>
-          <button type="button" data-view="week" class="${view === 'week' ? 'on' : ''}" aria-pressed="${view === 'week'}">${esc(t('calendar.hafta'))}</button>
-        </div>
+        ${viewSwitch(view)}
       </div>
       <div class="cal-legend">${LEGEND.map(([k, l]) => `<span class="k-${k}"><span class="cal-dot"></span>${esc(l())}</span>`).join('')}</div>
       <div class="cal-body">
@@ -194,6 +189,10 @@ routes.calendar = (host, ctx) => {
     if (target.closest('[data-today]')) return go(new Date());
     const v = target.closest<HTMLElement>('[data-view]');
     if (v) {
+      if (v.dataset.view === 'list') {
+        if (canSwitch(host)) location.hash = '#/agenda';
+        return;
+      }
       view = v.dataset.view as View;
       localStorage.setItem(VIEW_KEY, view);
       cursor = fromKey(focusKey);

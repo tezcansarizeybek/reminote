@@ -45,6 +45,8 @@ import play from 'lucide-static/icons/play.svg?raw';
 import stop from 'lucide-static/icons/square.svg?raw';
 import repeat from 'lucide-static/icons/repeat.svg?raw';
 import palette from 'lucide-static/icons/palette.svg?raw';
+import fish from 'lucide-static/icons/fish.svg?raw';
+import baby from 'lucide-static/icons/baby.svg?raw';
 import grid from 'lucide-static/icons/layout-grid.svg?raw';
 import settings from 'lucide-static/icons/settings.svg?raw';
 import userPlus from 'lucide-static/icons/user-plus.svg?raw';
@@ -138,7 +140,7 @@ export const icons = Object.fromEntries(Object.entries({
   comment, send, at,
   overview, camera, house, refrigerator, cart, book, wallet, plus, more, edit, trash, headphones, note, chevron, search, mic, ai, image, document, menu, close,
   pin, pinOff, scissors, scanText, copy, clipboard, check, undo, history, grip, keyboard, users, lock, kanban, tree, todo,
-  calendar, bell, timer, user, flag, play, stop, repeat, palette, grid, settings, userPlus,
+  calendar, bell, timer, user, flag, play, stop, repeat, palette, fish, baby, grid, settings, userPlus,
   folder, folderOpen, file, fileText, folderPlus, filePlus, save, columns, command, eye, refresh, external,
   select, back, moveTo,
   barcode, film, music, cropIcon, silent, gauge, splitIcon, combine, eyeOff, shield, shrink, expand, rotate, tableIcon, captions, archive, waves,

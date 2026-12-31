@@ -11,6 +11,7 @@ import {
   advance, asSettings, asState, clock, dailyMinutes, dayKey, pause, progress, remainingMs, reset, skip, start,
   type Finished, type LinkedTask, type Phase, type TimerSettings, type TimerState,
 } from './focus-timer';
+import { isTask } from './folders';
 import { locale, t } from './i18n';
 import { icons } from './icons';
 import { exactAlarms, isNative, nativeNotificationState, requestNativeNotifications } from './native';
@@ -352,7 +353,7 @@ const RING_C = 2 * Math.PI * RING_R;
 type TaskChoice = LinkedTask & { label: string };
 
 function openTasks(): TaskChoice[] {
-  const notes = snapshot<NoteDoc>('notes').filter((n) => n.kind === 'todo' && !n.is_done);
+  const notes = snapshot<NoteDoc>('notes').filter((n) => isTask(n) && !n.is_done);
   const plans = snapshot<Plan>('plans');
   const boards = new Map(plans.filter((p) => p.type === 'board').map((b) => [b.id, b.title]));
   const titled = (s: string) => s.trim() || t('notes.gorev');

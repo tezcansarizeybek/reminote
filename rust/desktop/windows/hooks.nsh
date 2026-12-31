@@ -14,8 +14,9 @@
   ${EndIf}
 !macroend
 
-; AImece is a program of its own and would keep its file in use.
+; AImece and the native windows are programs of their own and would keep their files in use.
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-native.exe" "Reminote"
   !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-aimece.exe" "AImece"
   !insertmacro RemoveElectron HKCU
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "dev.reminote.desktop"
@@ -23,5 +24,6 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-native.exe" "Reminote"
   !insertmacro CheckIfAppIsRunning "$INSTDIR\reminote-aimece.exe" "AImece"
 !macroend

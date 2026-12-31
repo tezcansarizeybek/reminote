@@ -106,6 +106,8 @@ const seed = `(async () => {
     { kind: 'note', title: '', content: 'Kapı kodu için komşuya sor' },
     { kind: 'todo', title: 'Kirayı öde', content: '', due_at: day(-1) },
     { kind: 'todo', title: 'Dişçiyi ara', content: '', due_at: day(0, 23), is_pinned: true },
+    { kind: 'todo', title: '🎂 Ayşe', content: '', due_at: day(0, 9), repeat: 'yearly', remind: 1440, occasion: { type: 'birthday', name: 'Ayşe', month: new Date().getMonth() + 1, day: new Date().getDate(), year: null } },
+    { kind: 'todo', title: 'Veli toplantısı', content: '', due_at: day(1, 18), repeat: 'none', remind: 30, all_day: false, source: 'google:event:look' },
     { kind: 'todo', title: 'Raporu gönder', content: 'Ekleri unutma', due_at: day(2) },
     { kind: 'todo', title: 'Çiçekleri sula', content: '' },
     { kind: 'todo', title: 'Kitapları iade et', content: '', is_done: true },
@@ -181,12 +183,16 @@ async function daily(d, who, exempt) {
     take('nav.nav'); take('#menu');
     document.querySelector('#navMore').click(); await wait(200); take('.more-sheet'); document.querySelector('.more-sheet').closest('dialog').close();
     for (const path of [...found]) { location.hash = '#/' + path; await wait(250); take('.section-nav'); }
+    // The calendar's list is the agenda.
+    location.hash = '#/calendar'; await wait(250); document.querySelector('.calendar [data-view=list]').click(); await wait(250); found.add(location.hash.slice(2));
     return ${JSON.stringify(SECTIONS.filter((path) => !path.includes('/')))}.filter((path) => !found.has(path));
   })()`);
   need(!missing.length, `every section is reached from the navigation ${missing}`);
   await d.page(`location.hash = '#/'`);
   await sleep(400);
-  await d.page(`document.querySelector('.nav-tasks').click()`);
+  await d.page(`document.querySelector('.nav-notes').click()`);
+  await until('the tabs', () => d.page(`!!document.querySelector('.section-nav a[href="#/tasks"]')`));
+  await d.page(`document.querySelector('.section-nav a[href="#/tasks"]').click()`);
   await until('the tasks', () => d.page(`!!document.querySelector('.task-list .card')`));
   // The add button opens the note itself, with dictation and AI in it.
   for (const [path, kind] of [['notes', 'note'], ['tasks', 'todo'], ['', 'note']]) {

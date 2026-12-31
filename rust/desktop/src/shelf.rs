@@ -1,9 +1,9 @@
 //! The shelf: the last ten copied texts and pictures, kept in memory only, and screen snips. Both have
 //! windows of their own and work without the main one.
-use super::{Result, err, island, settings};
+use super::{Result, err, island, native, settings};
 use serde_json::{Value, json};
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::{HashSet, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     path::PathBuf,
     sync::{
@@ -93,6 +93,77 @@ fn add(app: &AppHandle, hash: u64, content: Content) {
         items.add(shared.next.fetch_add(1, Relaxed) + 1, hash, content);
     }
     let _ = app.emit_to("shelf", "shelf-changed", ());
+    native::notice(app);
+}
+/// What the notice shows: a line about every item, then the pictures it has not been given yet.
+pub fn parcel(app: &AppHandle, sent: &mut HashSet<u64>) -> Vec<u8> {
+    let shared = app.state::<State>();
+    let Ok(items) = shared.items.lock() else {
+        return b"{\"items\":[]}\n".into();
+    };
+    let mut pictures = vec![];
+    let list: Vec<_> = items
+        .0
+        .iter()
+        .map(|i| match &i.content {
+            Content::Text(text) => {
+                json!({"id": i.id, "text": text.chars().take(200).collect::<String>()})
+            }
+            Content::Picture(_, bytes) => {
+                let fresh = sent.insert(i.id);
+                if fresh {
+                    pictures.extend_from_slice(bytes);
+                }
+                json!({"id": i.id, "text": null, "bytes": if fresh { bytes.len() } else { 0 }})
+            }
+        })
+        .collect();
+    let mut out = json!({"items": list}).to_string().into_bytes();
+    out.push(b'\n');
+    out.append(&mut pictures);
+    out
+}
+/// What was chosen on the notice.
+pub fn obey(app: &AppHandle, line: &str) {
+    let shared = app.state::<State>();
+    let (order, id) = line.split_once(' ').unwrap_or((line, ""));
+    let id = id.parse::<u64>().unwrap_or_default();
+    match order {
+        "copy" => {
+            let text = shared.items.lock().ok().and_then(|items| {
+                let item = items.0.iter().find(|i| i.id == id)?;
+                match &item.content {
+                    Content::Text(text) => Some(text.clone()),
+                    Content::Picture(..) => None,
+                }
+            });
+            if let Some(text) = text
+                && let Err(e) = arboard::Clipboard::new().and_then(|mut c| c.set_text(text))
+            {
+                eprintln!("copy: {e}");
+            }
+        }
+        "remove" | "clear" => {
+            if let Ok(mut items) = shared.items.lock() {
+                items.0.retain(|i| order == "remove" && i.id != id);
+            }
+            let _ = app.emit_to("shelf", "shelf-changed", ());
+        }
+        "open" => {
+            let app = app.clone();
+            let _ = app.clone().run_on_main_thread(move || {
+                let _ = open(&app);
+            });
+        }
+        "off" => {
+            app.state::<settings::Store>()
+                .set(|s| s.shelf_notice = false);
+            if let Some(item) = app.try_state::<super::NoticeItem>() {
+                let _ = item.0.set_checked(false);
+            }
+        }
+        _ => {}
+    }
 }
 fn add_picture(app: &AppHandle, p: &Picture) -> Result<()> {
     let hash = hash((p.width, p.height, &p.rgba));
@@ -223,6 +294,20 @@ pub fn left(app: &AppHandle) {
 }
 /// Takes a picture of the screen the pointer is on and lets the user cut a part of it.
 pub fn snip(app: &AppHandle, mode: &str) {
+    // The native window draws on the picture as well. Reading text is still the page's work, and Linux
+    // and the smoke test keep the page for everything.
+    if mode.is_empty() && !cfg!(any(target_os = "linux", feature = "smoke-test")) {
+        if let Some(shelf) = app.get_webview_window("shelf")
+            && shelf.is_visible().unwrap_or(false)
+        {
+            let _ = shelf.hide();
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        match native::open(app, "snip") {
+            Ok(()) => return,
+            Err(e) => eprintln!("snip: {e}"),
+        }
+    }
     let (app, mode) = (app.clone(), mode.to_owned());
     std::thread::spawn(move || {
         let shared = app.state::<State>().inner().clone();
