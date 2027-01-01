@@ -195,7 +195,7 @@ pub fn Writing(
     #[props(default)] oninput: EventHandler<()>,
 ) -> Element {
     let mut last = use_signal(|| None::<usize>);
-    let mut press = move |mark: Mark| {
+    let press = move |mark: Mark| {
         let now = text.peek().clone();
         let end = last.peek().unwrap_or_else(|| now.chars().count());
         let (new, at) = apply(&now, platform::caret(id).unwrap_or((end, end)), mark);
@@ -311,7 +311,7 @@ pub fn Page(
         open.set(Some((start, now)));
         put(new);
     };
-    let mut press = move |mark: Mark| {
+    let press = move |mark: Mark| {
         if open.peek().is_none() {
             // At the end of the note
             let end = text.peek().trim_end().to_owned();
