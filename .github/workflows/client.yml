@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, rust-client]
-    paths: ['rust/app/**', 'rust/client/**', 'rust/ffmpeg/**', 'rust/vault/**', 'web/src/locales/**', 'Cargo.lock', '.github/workflows/client.yml']
+    paths: ['rust/app/**', 'rust/client/**', 'rust/ffmpeg/**', 'rust/local/**', 'rust/worker/**', 'rust/copies/**', 'rust/vault/**', 'web/src/locales/**', 'Cargo.lock', '.github/workflows/client.yml']
 
 permissions:
   contents: read
@@ -31,10 +31,10 @@ jobs:
           distribution: temurin
           java-version: 21
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yqq libfontconfig-dev libxkbcommon-dev
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libasound2-dev libclang-dev libfontconfig-dev libxkbcommon-dev
       - run: rustup update stable && rustup default stable
-      - run: cargo clippy --locked -p reminote-vault -p reminote-client -p reminote-app --all-targets -- -D warnings
-      - run: cargo test --locked -p reminote-vault -p reminote-client -p reminote-app
+      - run: cargo clippy --locked -p reminote-vault -p reminote-client -p reminote-copies -p reminote-local -p reminote-app --all-targets -- -D warnings
+      - run: cargo test --locked -p reminote-vault -p reminote-client -p reminote-local -p reminote-app
         env:
           TZ: Europe/Istanbul
       - run: cargo build --locked -p reminote-app -p reminote-api
@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
-      - run: cargo build --locked -p reminote-app --lib --target wasm32-unknown-unknown
+      - run: cargo build --locked -p reminote-app -p reminote-worker --lib --target wasm32-unknown-unknown
 
   # Only a trial yet: the window in Rust loses quick typing there and sometimes hangs at its first start.
   android:

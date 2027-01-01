@@ -4,12 +4,13 @@ use crate::{
     comments::Comments,
     files::{attachment, base, bytes_of, free, inside, join, names_in, parent, save_outside, tidy},
     language::{either, t, with},
-    office::{self, Line, Sheet as Table},
+    office::{self, Line},
     pictures::{Picture, ending, mime, upload_failed},
     plan::items::words,
     platform::{self, HAS_WINDOWS},
     session::Account,
     ui::{Ask, Icon, Sheet, icon},
+    workbook::{Workbook, letters},
 };
 use dioxus::{core::spawn_forever, prelude::*};
 use reminote_client::{Doc, new_id, now};
@@ -27,7 +28,8 @@ enum Shown {
     Picture,
     Pdf,
     Words(Rc<Vec<Line>>),
-    Tables(Rc<Vec<Table>>),
+    /// In `File::book`
+    Tables,
     /// Only to be downloaded or opened elsewhere
     Other,
 }
@@ -35,7 +37,6 @@ fn shown(name: &str, bytes: &[u8]) -> Shown {
     match ending(name).as_str() {
         "pdf" => Shown::Pdf,
         "docx" | "pptx" => office::read(bytes).map_or(Shown::Other, |l| Shown::Words(Rc::new(l))),
-        "xlsx" => office::sheets(bytes).map_or(Shown::Other, |s| Shown::Tables(Rc::new(s))),
         _ => Shown::Other,
     }
 }
@@ -46,6 +47,8 @@ struct File {
     id: Signal<String>,
     bytes: Signal<Arc<Vec<u8>>>,
     shown: Signal<Shown>,
+    /// What an Excel file holds, with what was changed here.
+    book: Signal<Option<Workbook>>,
     /// The attachment these bytes are of.
     from: Signal<String>,
     /// Under this name the server knows that this window edits it.
@@ -53,6 +56,17 @@ struct File {
     status: Signal<String>,
 }
 impl File {
+    fn show(mut self, name: &str, bytes: &[u8]) {
+        let book = (ending(name) == "xlsx")
+            .then(|| Workbook::open(bytes))
+            .flatten();
+        self.shown.set(if book.is_some() {
+            Shown::Tables
+        } else {
+            shown(name, bytes)
+        });
+        self.book.set(book);
+    }
     fn record(self) -> Option<Doc> {
         self.account.client().record("docs", &self.id.peek())
     }
@@ -64,7 +78,7 @@ impl File {
         }
         match bytes_of(self.account, &d).await {
             Some(file) => {
-                self.shown.set(shown(&name, &file.bytes));
+                self.show(&name, &file.bytes);
                 self.from.set(attachment(&d).unwrap_or_default());
                 self.bytes.set(Arc::new(file.bytes));
             }
@@ -142,7 +156,7 @@ impl File {
         };
         self.id.set(saved);
         self.from.set(id);
-        self.shown.set(shown(&path, &bytes));
+        self.show(&path, &bytes);
         self.bytes.set(Arc::new(bytes));
         self.status.set(if crossed {
             either(
@@ -169,6 +183,7 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
         id: use_signal(|| id),
         bytes: use_signal(Default::default),
         shown: use_signal(|| Shown::Loading),
+        book: use_signal(|| None),
         from: use_signal(String::new),
         holder: use_signal(|| None),
         status: use_signal(String::new),
@@ -201,6 +216,9 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
             }
         }
     });
+    let unsaved = move || {
+        !changed.read().is_empty() || file.book.read().as_ref().is_some_and(Workbook::is_changed)
+    };
     let mut done = move || {
         // The last of it, when the sheet is closed right after saving there.
         let (mut copy, holder) = (copy.take(), file.holder.peek().clone());
@@ -241,7 +259,7 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
             while *busy.peek() {
                 platform::sleep(Duration::from_millis(100)).await;
             }
-            if changed.peek().is_empty() {
+            if !unsaved() {
                 done();
                 onclose(());
             } else {
@@ -284,12 +302,12 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
         }
     };
     let save = move |_| async move {
-        let Shown::Words(lines) = file.shown.peek().clone() else {
-            return;
-        };
         busy.set(true);
-        let (bytes, edits) = (file.bytes.peek().clone(), changed.peek().clone());
-        match office::write(&bytes, &lines, &edits) {
+        let new = match file.shown.peek().clone() {
+            Shown::Words(lines) => office::write(&file.bytes.peek(), &lines, &changed.peek()),
+            _ => file.book.peek().as_ref().and_then(Workbook::save),
+        };
+        match new {
             Some(new) => {
                 if file.save(new).await {
                     changed.write().clear();
@@ -300,6 +318,13 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
         }
         busy.set(false);
     };
+    let give_up = move |_| {
+        changed.write().clear();
+        writing.set(false);
+        if let Some(d) = file.record() {
+            file.show(words(&d, "path"), &file.bytes.peek().clone());
+        }
+    };
     rsx! {
         Sheet { title: name.clone(), class: "wide-sheet file-sheet", onclose: leave,
             match (file.shown)() {
@@ -309,7 +334,7 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
                 Shown::Picture => rsx! { div { class: "md", Picture { id: attachment(&d).unwrap_or_default(), name: name.clone() } } },
                 Shown::Pdf => rsx! { Pdf { key: "{file.from}", bytes: (file.bytes)() } },
                 Shown::Words(lines) => rsx! { Words { key: "{file.from}", lines, writing: writing(), changed } },
-                Shown::Tables(tables) => rsx! { Tables { key: "{file.from}", tables } },
+                Shown::Tables => rsx! { Tables { key: "{file.from}", book: file.book, writing: writing() } },
             }
             if !(file.status)().is_empty() { p { class: "hint", role: "status", "{file.status}" } }
             if !space.is_empty() { Comments { on: "docs", id: (file.id)(), space } }
@@ -318,9 +343,9 @@ pub fn OpenedFile(id: String, editable: bool, onclose: EventHandler<()>) -> Elem
                 if opens { button { class: "btn", disabled: elsewhere() || writing(), onclick: outside, Icon { d: icon::MONITOR } {either("Programında aç", "Open in its program")} } }
                 span { class: "spacer" }
                 if writing() {
-                    button { class: "btn", onclick: move |_| { changed.write().clear(); writing.set(false) }, {t("ai.vazgec")} }
-                    button { class: "btn primary", disabled: busy() || changed().is_empty(), onclick: save, {t("ai.kaydet")} }
-                } else if editable && matches!((file.shown)(), Shown::Words(_)) && !elsewhere() {
+                    button { class: "btn", onclick: give_up, {t("ai.vazgec")} }
+                    button { class: "btn primary", disabled: busy() || !unsaved(), onclick: save, {t("ai.kaydet")} }
+                } else if editable && matches!((file.shown)(), Shown::Words(_) | Shown::Tables) && !elsewhere() {
                     button { class: "btn primary", onclick: edit, Icon { d: icon::EDIT } {t("budgets.duzenle")} }
                 }
             }
@@ -401,43 +426,64 @@ fn Words(lines: Rc<Vec<Line>>, writing: bool, changed: Signal<BTreeMap<usize, St
         More { shown, all: lines.len() }
     }
 }
-fn letters(mut n: usize) -> String {
-    let mut out = String::new();
-    loop {
-        out.insert(0, (b'A' + (n % 26) as u8) as char);
-        if n < 26 {
-            return out;
-        }
-        n = n / 26 - 1;
-    }
-}
+/// Wider than this nobody reads; Excel shows the rest.
+const COLUMNS: usize = 60;
 #[component]
-fn Tables(tables: Rc<Vec<Table>>) -> Element {
+fn Tables(book: Signal<Option<Workbook>>, writing: bool) -> Element {
     let mut at = use_signal(|| 0);
     let mut shown = use_signal(|| PAGE);
-    let Some(table) = tables.get(at()) else {
+    let mut chosen = use_signal(|| (0, 0));
+    let mut typed = use_signal(|| None::<String>);
+    // What was typed counts as soon as one goes on to another cell.
+    let mut choose = move |next: (usize, usize)| {
+        if let Some(text) = typed.take()
+            && let Some(b) = book.write().as_mut()
+        {
+            b.set(at(), chosen(), &text);
+        }
+        chosen.set(next);
+    };
+    let read = book.read();
+    let Some(b) = read.as_ref() else {
         return rsx! {};
     };
-    let width = table.rows.first().map_or(0, Vec::len);
+    let Some(table) = b.sheets.get(at()) else {
+        return rsx! {};
+    };
+    // Some room to write in
+    let more = if writing { 3 } else { 0 };
+    let (height, width) = (table.height + more, (table.width + more).min(COLUMNS));
+    let here = chosen();
+    let fixed = b.is_fixed(at(), here);
+    let name = format!("{}{}", letters(here.1), here.0 + 1);
+    let open = (0..height.min(shown())).any(|r| (0..width).any(|c| b.shown(at(), (r, c)).1));
     rsx! {
-        if tables.len() > 1 { div { class: "chips", for (i, s) in tables.iter().enumerate() { button { key: "{i}", class: if i == at() { "chip on" } else { "chip" }, onclick: move |_| { at.set(i); shown.set(PAGE) }, "{s.name}" } } } }
-        div { class: "sheet-table",
-            table {
-                thead { tr { th { } for c in 0..width { th { key: "{c}", {letters(c)} } } } }
-                tbody { for (r, row) in table.rows.iter().enumerate().take(shown()) { tr { key: "{r}", th { "{r + 1}" } for (c, v) in row.iter().enumerate() { td { key: "{c}", class: if v.parse::<f64>().is_ok() { "num" }, "{v}" } } } } }
+        if b.sheets.len() > 1 { div { class: "chips", for (i, s) in b.sheets.iter().enumerate() { button { key: "{i}", class: if i == at() { "chip on" } else { "chip" }, onclick: move |_| { choose((0, 0)); at.set(i); shown.set(PAGE) }, "{s.name}" } } } }
+        if writing {
+            div { class: "invite-row", b { class: "cell-name", "{name}" }
+                if fixed { p { class: "hint", {either("Bu hücre bir tablonun ya da dizinin parçası. Yalnızca Excel’de değiştirilebilir.", "This cell is part of a table or an array. Only Excel can change it.")} } }
+                else { crate::ui::Line { key: "{name}", value: typed().unwrap_or_else(|| b.content(at(), here)), hint: t("files.formul"), first: true, oninput: move |v| typed.set(Some(v)), onenter: move |()| choose((here.0 + 1, here.1)) } }
             }
         }
-        More { shown, all: table.rows.len() }
-        if table.cut { p { class: "hint", {either("Tablonun yalnızca ilk 500 satırı ve 60 sütunu gösteriliyor.", "Only the first 500 rows and 60 columns are shown.")} } }
-    }
-}
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn columns() {
-        assert_eq!(
-            [0, 25, 26, 701, 702].map(super::letters),
-            ["A", "Z", "AA", "ZZ", "AAA"]
-        );
+        div { class: "sheet-table",
+            table {
+                thead { tr { th {} for c in 0..width { th { key: "{c}", {letters(c)} } } } }
+                tbody { for r in 0..height.min(shown()) { tr { key: "{r}", th { "{r + 1}" }
+                    for c in 0..width {
+                        {
+                            let (text, open) = b.shown(at(), (r, c));
+                            let mut class = vec![];
+                            if b.is_number(at(), (r, c)) { class.push("num") }
+                            if writing && here == (r, c) { class.push("here") }
+                            let text = if open { format!("≈ {text}") } else { text };
+                            rsx! { td { key: "{c}", class: class.join(" "), onclick: move |_| if writing { choose((r, c)) }, "{text}" } }
+                        }
+                    }
+                } } }
+            }
+        }
+        More { shown, all: height }
+        if open { p { class: "hint", {t("files.excel_hesaplar")} } }
+        if table.width > COLUMNS { p { class: "hint", {either("Yalnızca ilk 60 sütun gösteriliyor.", "Only the first 60 columns are shown.")} } }
     }
 }

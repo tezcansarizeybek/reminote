@@ -123,27 +123,15 @@ pub fn copy(_text: &str) -> bool {
 /// A page of a PDF as the address of a picture, and how many pages there are. None when it cannot be read.
 pub async fn pdf_page(file: Arc<Vec<u8>>, n: usize) -> Option<(String, usize)> {
     use base64::{Engine, prelude::BASE64_STANDARD};
-    use hayro::{PixmapSettings, RenderCache, RenderSettings, hayro_syntax::Pdf, render};
     let draw = move || {
-        let pdf = Pdf::new(file).ok()?;
-        let page = pdf.pages().get(n)?;
-        let (width, height) = page.render_dimensions();
-        // Sharp at the width of the sheet, also on a dense screen; a poster must not fill the memory.
-        let scale = (1500. / width.max(1.)).min(4000. / height.max(1.));
-        let size = PixmapSettings {
-            x_scale: scale,
-            y_scale: scale,
-            bg_color: hayro::vello_cpu::color::palette::css::WHITE,
-        };
-        let picture = render(
-            page,
-            &RenderCache::new(),
-            &Default::default(),
-            &RenderSettings::default(),
-            &size,
-        );
-        let png = BASE64_STANDARD.encode(picture.into_png().ok()?);
-        Some((format!("data:image/png;base64,{png}"), pdf.pages().len()))
+        let document = reminote_local::pages::Document::open(file.to_vec())?;
+        let mut png = std::io::Cursor::new(vec![]);
+        document
+            .page(n, 1500.)?
+            .write_to(&mut png, image::ImageFormat::Png)
+            .ok()?;
+        let png = BASE64_STANDARD.encode(png.into_inner());
+        Some((format!("data:image/png;base64,{png}"), document.count()))
     };
     // A broken file may make the renderer give up: that ends only its own thread.
     tokio::task::spawn_blocking(draw).await.ok().flatten()

@@ -300,6 +300,7 @@ impl Account {
         platform::forget("places");
         lock::forget();
         pictures::forget();
+        crate::shelf::forget();
         // Records that cannot be deleted are sealed, but the key lies beside them: that has to be said.
         match self.client().sign_out() {
             Ok(()) => self.show(Screen::SignIn),

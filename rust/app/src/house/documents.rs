@@ -2,13 +2,15 @@
 use super::{
     expenses::{EntryEditor, categories, cents},
     money::{SPENDING, guess_category},
-    statement::{Receipt, Transaction, receipt, statement, text_of},
+    statement::{Receipt, Transaction, receipt, statement},
 };
 use crate::{
     amounts::money,
     language::{self, t, with},
+    pictures::PICTURES,
     plan::dates::{iso, local},
     platform,
+    senses::document,
     session::Account,
     ui::{Choice, Field, Icon, Sheet, icon},
 };
@@ -25,16 +27,14 @@ pub fn Import(onclose: EventHandler<()>) -> Element {
     let mut bill = use_signal(|| None::<Receipt>);
     let mut rows = use_signal(Vec::<Transaction>::new);
     let pick = move |_| async move {
-        let Some((name, bytes)) = platform::pick(&["pdf", "txt", "csv"], false).await.pop() else {
+        let endings: Vec<&str> = ["pdf", "txt", "csv"].into_iter().chain(PICTURES).collect();
+        let Some((name, bytes)) = platform::pick(&endings, false).await.pop() else {
             return;
         };
-        said.set(t("expense-import.belge_okunuyor"));
-        platform::sleep(std::time::Duration::from_millis(50)).await;
-        let text = match text_of(&name, &bytes) {
+        let text = match document(&name, bytes, said).await {
             Ok(text) => text,
-            Err(reason) => return said.set(t(reason)),
+            Err(reason) => return said.set(reason),
         };
-        said.set(String::new());
         if is_statement() {
             let found = statement(&text);
             match found.len() {
@@ -63,7 +63,7 @@ pub fn Import(onclose: EventHandler<()>) -> Element {
             div { class: "seg",
                 for (is, label) in [(false, "expense-import.fis_veya_fatura"), (true, "expense-import.banka_veya_kart_ekstresi")] { button { r#type: "button", class: if is_statement() == is { "on" }, aria_pressed: is_statement() == is, onclick: move |_| is_statement.set(is), {t(label)} } }
             }
-            p { class: "hint", {language::either("PDF, TXT ve CSV okunur; belge bu cihazdan çıkmaz. Fotoğraftan yazı okuma bu uygulamada henüz yok.", "PDF, TXT and CSV are read; the document stays on this device. This app does not read text from photos yet.")} }
+            p { class: "hint", {language::either("Fotoğraf, PDF, TXT ve CSV okunur; belge bu cihazdan çıkmaz. Fotoğraf okumak için ilk seferde 13 MB indirilir.", "Photos, PDF, TXT and CSV are read; the document stays on this device. Reading photos fetches 13 MB the first time.")} }
             p { class: "hint", role: "status", "{said}" }
             div { class: "row foot", span { class: "spacer" }
                 button { class: "btn", onclick: move |_| onclose(()), {t("ai.vazgec")} }

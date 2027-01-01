@@ -19,6 +19,7 @@ use crate::{
         items::{due, is_special, is_todo, on, words},
     },
     platform,
+    senses::{Record, document},
     session::Account,
     ui::{Ask, Choice, Icon, Sheet, icon},
 };
@@ -510,10 +511,10 @@ pub fn Meeting() -> Element {
     let mut asking = use_signal(|| None::<dioxus::core::Task>);
     let mut adding = use_signal(|| false);
     let pick = move |_| async move {
-        let Some((name, bytes)) = platform::pick(&["txt", "md", "srt", "vtt", "pdf"], false)
-            .await
-            .pop()
-        else {
+        let endings = [
+            "txt", "md", "srt", "vtt", "pdf", "jpg", "jpeg", "png", "webp",
+        ];
+        let Some((name, bytes)) = platform::pick(&endings, false).await.pop() else {
             return;
         };
         // Subtitles are a transcript as well.
@@ -521,9 +522,9 @@ pub fn Meeting() -> Element {
             .replace(".md", ".txt")
             .replace(".srt", ".txt")
             .replace(".vtt", ".txt");
-        match crate::house::statement::text_of(&name, &bytes) {
+        match document(&name, bytes, status).await {
             Ok(found) => text.set(found),
-            Err(reason) => status.set(t(reason)),
+            Err(reason) => status.set(reason),
         }
     };
     let pull = move |_| {
@@ -631,7 +632,12 @@ pub fn Meeting() -> Element {
     );
     let empty = text().trim().is_empty();
     rsx! {
-        p { class: "muted", {either("Toplantının dökümünü yapıştır ya da dosyadan al (TXT, SRT, VTT, PDF). Bu uygulama henüz ses kaydedip yazıya dökmüyor.", "Paste the transcript of a meeting or take it from a file (TXT, SRT, VTT, PDF). This app does not record and write down speech yet.")} }
+        p { class: "muted", {either("Toplantıyı kaydet, bir ses dosyası seç ya da dökümünü yapıştır.", "Record the meeting, choose a sound file or paste its transcript.")} }
+        div { class: "row", Record { whole: true, ontext: move |(at, said): (usize, String)| {
+            let mut all = text();
+            if !all.is_empty() && !all.ends_with('\n') { all.push('\n') }
+            text.set(format!("{all}[{:02}:{:02}] {said}\n", at / 60, at % 60));
+        } } }
         textarea { rows: "9", value: "{text}", aria_label: either("Döküm", "Transcript"), oninput: move |e| text.set(e.value()) }
         div { class: "row",
             button { class: "btn", onclick: pick, Icon { d: icon::UPLOAD } {either("Dosyadan al", "From a file")} }

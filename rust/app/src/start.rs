@@ -49,7 +49,7 @@ type Known = (
     bool,
     Option<Tab>,
 );
-const WIDGETS: [Known; 41] = [
+const WIDGETS: [Known; 45] = [
     ("clock", icon::TIMER, "widgets.saat", 3, true, None),
     (
         "modules",
@@ -280,14 +280,43 @@ const WIDGETS: [Known; 41] = [
     ("breathe", icon::FLAME, "widgets.nefes", 1, false, None),
     ("bookmarks", icon::PIN, "widgets.yer_imleri", 1, false, None),
     ("photo", icon::IMAGE, "widgets.fotograf", 1, false, None),
+    (
+        "hourly",
+        icon::CHART,
+        "widgets.sicaklik_yagis",
+        1,
+        false,
+        None,
+    ),
+    ("battery", icon::BATTERY, "widgets.pil", 1, false, None),
+    (
+        "system",
+        icon::MONITOR,
+        "widgets.bilgisayar",
+        1,
+        false,
+        None,
+    ),
+    (
+        "desktopfiles",
+        icon::FOLDER,
+        "widgets.masaustu_dosyalari",
+        2,
+        false,
+        None,
+    ),
 ];
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Placed {
     id: String,
     size: u8,
 }
+/// Only a computer tells how it is doing and what lies on its desktop.
+fn is_here(id: &str) -> bool {
+    platform::HAS_WINDOWS || !matches!(id, "system" | "desktopfiles")
+}
 fn known(id: &str) -> Option<&'static Known> {
-    WIDGETS.iter().find(|w| w.0 == id)
+    WIDGETS.iter().find(|w| w.0 == id && is_here(id))
 }
 /// Without widgets that this app does not have and with nothing twice.
 pub fn clean(saved: &serde_json::Value) -> Vec<Placed> {
@@ -409,7 +438,7 @@ pub fn Start() -> Element {
         if picking() {
             Sheet { title: t("home.widget_ekle"), class: "wide-sheet", onclose: move |_| picking.set(false),
                 div { class: "module-checks",
-                    for (id, d, label, size, _, _) in WIDGETS {
+                    for (id, d, label, size, _, _) in WIDGETS.into_iter().filter(|w| is_here(w.0)) {
                         {
                             let here = layout().iter().any(|p| p.id == id);
                             rsx! { button { key: "{id}", class: if here { "chip on" } else { "chip" }, aria_pressed: here, onclick: move |_| { let mut list = layout(); if here { list.retain(|p| p.id != id) } else { list.push(Placed { id: id.into(), size }) } keep(list) }, Icon { d: if here { icon::CHECK } else { d } } " " {t(label)} } }
@@ -465,6 +494,10 @@ fn Body(id: &'static str) -> Element {
         "breathe" => rsx! { widgets::Breathe {} },
         "bookmarks" => rsx! { widgets::Bookmarks {} },
         "photo" => rsx! { widgets::Photo {} },
+        "hourly" => rsx! { crate::weather::Hourly {} },
+        "battery" => rsx! { widgets::Battery {} },
+        "system" => rsx! { widgets::Computer {} },
+        "desktopfiles" => rsx! { widgets::Desktop {} },
         "water" => rsx! { Water {} },
         _ => rsx! { Dice {} },
     }

@@ -1,0 +1,44 @@
+[package]
+name = "reminote-local"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Reads pictures and speech on this device"
+
+[features]
+default = []
+# Fetching the models; a browser gets them from its own site.
+fetch = ["dep:bzip2", "dep:reqwest", "dep:sha2", "dep:tar", "dep:tempfile", "dep:tokio"]
+# Drawing PDF files
+pages = ["dep:hayro", "dep:image"]
+picture = ["dep:image", "dep:rten", "dep:rten-tensor"]
+# The fonts every PDF program brings; a scanned page does without
+fonts = ["pages", "hayro/embed-cmaps", "hayro/embed-fonts"]
+# Turning sound files and recordings into text
+speech = ["dep:base64", "dep:rten", "dep:rten-tensor", "dep:rustfft", "dep:symphonia"]
+
+[dependencies]
+base64 = { version = "0.22", optional = true }
+bzip2 = { version = "0.6", optional = true }
+hayro = { version = "0.10", default-features = false, optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"], optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "charset", "http2", "system-proxy"], optional = true }
+rten = { version = "0.28", default-features = false, features = ["onnx_format"], optional = true }
+rten-tensor = { version = "0.28", optional = true }
+rustfft = { version = "6", optional = true }
+sha2 = { version = "0.11", optional = true }
+symphonia = { version = "0.5", default-features = false, features = ["aac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav", "mkv", "flac"], optional = true }
+tar = { version = "0.4", default-features = false, optional = true }
+tempfile = { version = "3", optional = true }
+tokio = { version = "1", features = ["rt"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[example]]
+name = "listen"
+required-features = ["speech"]
+
+[[example]]
+name = "read"
+required-features = ["picture"]

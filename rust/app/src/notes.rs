@@ -15,10 +15,11 @@ use crate::{
         tasks::{FolderHead, order},
     },
     platform,
+    senses::{Record, document},
     session::Account,
     templates::{SaveTemplate, Templates},
     ui::{Ask, Empty, Field, Icon, Line, Sheet, Swatches, Who, color_class, icon, read_time},
-    writing::Writing,
+    writing::{Page, Writing},
 };
 use dioxus::{
     html::{Key, NamedKey},
@@ -418,7 +419,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
         }),
     };
     // Something written is shown first; an empty one is there to be written.
-    let mut writing = use_signal(|| is_new || words(&start, "content").trim().is_empty());
+    let mut writing = use_signal(|| false);
     let mut beside = use_signal(|| false);
     let mut more = use_signal(|| false);
     let mut asked = use_signal(|| false);
@@ -460,6 +461,16 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
         }
         attaching.set(false);
     };
+    let reading = use_signal(String::new);
+    let read_photo = move |_| async move {
+        let endings: Vec<&str> = pictures::PICTURES.into_iter().chain(["pdf"]).collect();
+        if let Some((name, bytes)) = platform::pick(&endings, false).await.pop() {
+            match document(&name, bytes, reading).await {
+                Ok(text) => append(&text),
+                Err(e) => account.say(e),
+            }
+        }
+    };
     let id = words(&draft.base.read(), "id").to_owned();
     let gone = id.clone();
     let color = color_class(&(draft.color)());
@@ -467,11 +478,14 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
         Sheet { title: t("notes.not"), class: if writing() && beside() { "note-sheet both {color}" } else { "note-sheet {color}" }, onclose: leave,
             div { class: "row note-bar",
                 div { class: "seg",
-                    button { r#type: "button", class: if !writing() { "on" }, aria_pressed: !writing(), onclick: move |_| writing.set(false), {t("files.onizleme")} }
+                    button { r#type: "button", class: if !writing() { "on" }, aria_pressed: !writing(), onclick: move |_| writing.set(false), {t("files.belge_gorunumu")} }
                     button { r#type: "button", class: if writing() && !beside() { "on" }, aria_pressed: writing() && !beside(), onclick: move |_| { beside.set(false); writing.set(true) }, {t("budgets.duzenle")} }
                     button { r#type: "button", class: if writing() && beside() { "on" }, aria_pressed: writing() && beside(), onclick: move |_| { beside.set(true); writing.set(true) }, {either("Yan yana", "Side by side")} }
                 }
                 button { class: "btn small", r#type: "button", disabled: attaching(), title: t("editor.dosya_ekle"), aria_label: t("editor.dosya_ekle"), onclick: attach, Icon { d: icon::CLIP } }
+                button { class: "btn small", r#type: "button", disabled: !reading().is_empty(), title: either("Fotoğraftaki yazı", "Text of a photo"), aria_label: either("Fotoğraftaki yazı", "Text of a photo"), onclick: read_photo, Icon { d: icon::SCAN_TEXT } }
+                Record { ontext: move |(_, said): (usize, String)| append(&said) }
+                if !reading().is_empty() { span { class: "hint", role: "status", "{reading}" } }
                 span { class: "spacer" }
                 if !id.is_empty() { button { class: "btn small", r#type: "button", title: t("notes.duzenleme_gecmisi"), aria_label: t("notes.duzenleme_gecmisi"), onclick: move |_| over.set(Some(Over::History)), Icon { d: icon::HISTORY } } }
                 button { class: "btn small", r#type: "button", title: t("templates.sablon_olarak_kaydet"), aria_label: t("templates.sablon_olarak_kaydet"), onclick: move |_| over.set(Some(Over::Template)), Icon { d: icon::LAYOUT } }
@@ -481,7 +495,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
             if writing() {
                 Writing { id: "note-text", text: content, label: t("notes.metin"), beside: beside() }
             } else {
-                Markdown { text: content(), pictures: true, oncheck: move |which| { let now = toggle_item(&content(), which); content.set(now) } }
+                Page { text: content, label: t("notes.metin") }
             }
             button { class: "link", r#type: "button", aria_expanded: more(), onclick: move |_| more.toggle(), {t("notes.etiketler")} " · " {t("folders.klasor")} " · " {t("notes.hatirlatma")} " · " {t("colors.renk")} }
             if more() {

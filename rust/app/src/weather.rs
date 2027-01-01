@@ -69,12 +69,12 @@ async fn refresh(account: Account) -> bool {
     if REPORT
         .peek()
         .as_ref()
-        .is_some_and(|r| r.city == city && now - r.at < FRESH)
+        .is_some_and(|r| r.city == city && now - r.at < FRESH && r.answer["hourly"].is_object())
     {
         return true;
     }
     let url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&timezone=auto&forecast_days=6&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&timezone=auto&forecast_days=6&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m&hourly=temperature_2m,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         city.lat, city.lon
     );
     let answer: Option<Value> = account
@@ -189,6 +189,73 @@ pub fn Weather() -> Element {
         }
     };
     rsx! { {body} if picking() { PickCity { onclose: move |_| picking.set(false) } } }
+}
+/// The next day, hour by hour: how warm, and how likely rain is.
+#[component]
+pub fn Hourly() -> Element {
+    let stale = use_weather();
+    if CITY().is_none() {
+        return rsx! { NoCity {} };
+    }
+    let Some((city, w)) = current() else {
+        return rsx! { div { class: "w-empty", p { {if stale() { t("weather.alinamadi") } else { "…".into() }} } } };
+    };
+    // Written in the city's own time, as is "current".
+    let now = w["current"]["time"].as_str().unwrap_or_default();
+    let now = now.get(..13).unwrap_or_default();
+    let h = &w["hourly"];
+    let hours: Vec<(String, f64, f64)> = h["time"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(i, at)| {
+            let at = at.as_str()?;
+            (at.get(..13)? >= now).then_some(())?;
+            let rain = h["precipitation_probability"][i].as_f64().unwrap_or(0.);
+            Some((
+                at.get(11..16)?.to_owned(),
+                h["temperature_2m"][i].as_f64()?,
+                rain,
+            ))
+        })
+        .take(24)
+        .collect();
+    if hours.len() < 2 {
+        return rsx! { div { class: "w-empty", p { {t("weather.alinamadi")} } } };
+    }
+    let low = hours.iter().map(|h| h.1).fold(f64::MAX, f64::min);
+    let range = (hours.iter().map(|h| h.1).fold(f64::MIN, f64::max) - low).max(1.);
+    let x = |i: usize| 14. + i as f64 * 272. / (hours.len() - 1) as f64;
+    let y = |t: f64| 62. - (t - low) / range * 40.;
+    let line: Vec<String> = hours
+        .iter()
+        .enumerate()
+        .map(|(i, h)| format!("{:.1} {:.1}", x(i), y(h.1)))
+        .collect();
+    let line = line.join("L");
+    let said: Vec<String> = hours
+        .iter()
+        .step_by(3)
+        .map(|h| {
+            format!(
+                "{} {} {}",
+                h.0,
+                degrees(&h.1.into()),
+                amounts::percent(h.2 as i64)
+            )
+        })
+        .collect();
+    rsx! {
+        svg { class: "w-graph", view_box: "0 0 300 130", role: "img", "aria-label": said.join(", "),
+            for (i, h) in hours.iter().enumerate() { rect { key: "r{i}", x: "{x(i) - 4.5:.1}", width: "9", y: "{112. - h.2 * 0.36:.1}", height: "{h.2 * 0.36:.1}", rx: "2", fill: "#5aa9e6", fill_opacity: "0.35" } }
+            path { d: "M{line}V76H14Z", fill: "#3351c5", fill_opacity: "0.1", stroke: "none" }
+            path { d: "M{line}", fill: "none", stroke: "#3351c5", stroke_width: "2" }
+            for (i, h) in hours.iter().enumerate().step_by(3) { circle { key: "c{i}", cx: "{x(i):.1}", cy: "{y(h.1):.1}", r: "3", fill: "#3351c5" } }
+        }
+        div { class: "w-hour-row", for h in hours.iter().step_by(3) { span { key: "{h.0}", b { {degrees(&h.1.into())} } small { "{h.0}" } small { class: "w-rain", {if h.2 >= 20. { amounts::percent(h.2 as i64) } else { String::new() }} } } } }
+        p { class: "w-source", span { "{city.name}" } a { href: "https://open-meteo.com/", target: "_blank", rel: "noopener", "Open-Meteo" } }
+    }
 }
 #[component]
 fn PickCity(onclose: EventHandler<()>) -> Element {

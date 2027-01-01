@@ -1,0 +1,13 @@
+[package]
+name = "reminote-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The models of rust/local for the browser, off the page's own thread"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+reminote-local = { path = "../local", features = ["pages", "picture", "speech"] }
+wasm-bindgen = "0.2"

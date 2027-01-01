@@ -16,6 +16,7 @@ use crate::{
     },
     platform,
     session::Account,
+    shelf::Shelf,
     ui::{Icon, icon},
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -136,6 +137,7 @@ const WINDOWS: [(&str, &str, &str, &str, Steps); 9] = [
 ];
 #[derive(Clone, Copy, PartialEq)]
 enum Tool {
+    Shelf,
     Assistant,
     Meeting,
     Aimece,
@@ -147,6 +149,7 @@ enum Tool {
 impl Tool {
     fn look(self) -> (&'static str, String) {
         match self {
+            Self::Shelf => (icon::COPY, either("Askı", "Shelf")),
             Self::Assistant => (icon::COMMENT, either("Asistan", "Assistant")),
             Self::Meeting => (
                 icon::USERS,
@@ -173,6 +176,7 @@ pub fn Tools() -> Element {
         Tool::Kitchen,
         Tool::Flows,
         Tool::Code,
+        Tool::Shelf,
     ];
     let windows = (0..WINDOWS.len())
         .filter(|_| platform::HAS_WINDOWS)
@@ -182,7 +186,7 @@ pub fn Tools() -> Element {
     rsx! {
         div { class: "toolbox",
             nav { aria_label: t("nav.tools"),
-                for tool in small.into_iter().chain(windows) {
+                for tool in small.into_iter().filter(|t| platform::HAS_WINDOWS || *t != Tool::Shelf).chain(windows) {
                     {
                         let (d, name) = tool.look();
                         rsx! { a { key: "{name}", role: "button", tabindex: "0", aria_current: if tool == now { "page" }, onclick: move |_| open.set(tool), Icon { d } "{name}" } }
@@ -194,6 +198,7 @@ pub fn Tools() -> Element {
                 div { class: "tool-body",
                     match now {
                         Tool::Aimece => rsx! { Aimece {} },
+                        Tool::Shelf => rsx! { Shelf {} },
                         Tool::Assistant => rsx! { Assistant {} },
                         Tool::Meeting => rsx! { Meeting {} },
                         Tool::Kitchen => rsx! { Kitchen {} },

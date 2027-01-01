@@ -1,6 +1,5 @@
-//! What Word, PowerPoint and Excel files say, and changing the text of the first two. Only the text inside the runs
-//! is replaced, so everything else in the file stays as it was (web/src/file-office-model.ts, file-sheet-model.ts).
-use chrono::{Duration, NaiveDate};
+//! What Word and PowerPoint files say, and changing it. Only the text inside the runs
+//! is replaced, so everything else in the file stays as it was (web/src/file-office-model.ts).
 use quick_xml::{
     Reader,
     escape::{escape, unescape},
@@ -15,7 +14,7 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 /// Unpacked, all of it together: a small file can be made to unpack into an endless one.
 const LARGEST: u64 = 64 * 1024 * 1024;
-type Parts = BTreeMap<String, String>;
+pub(crate) type Parts = BTreeMap<String, String>;
 
 /// A run's text: where its tag and its text are in the part, and what it says.
 #[derive(Clone, Debug, PartialEq)]
@@ -76,7 +75,7 @@ fn number(path: &str) -> usize {
         .parse()
         .unwrap_or(0)
 }
-fn unpack(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Option<Parts> {
+pub(crate) fn unpack(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Option<Parts> {
     let mut zip = ZipArchive::new(Cursor::new(bytes)).ok()?;
     let (mut left, mut out) = (LARGEST, Parts::new());
     for i in 0..zip.len() {
@@ -102,7 +101,7 @@ fn is_text(path: &str) -> bool {
     name("word/").is_some_and(|n| n == "document" || counted(n, "header") || counted(n, "footer"))
         || name("ppt/slides/").is_some_and(|n| counted(n, "slide"))
 }
-fn attribute(tag: &BytesStart, name: &str) -> Option<String> {
+pub(crate) fn attribute(tag: &BytesStart, name: &str) -> Option<String> {
     let found = tag
         .attributes()
         .flatten()
@@ -224,17 +223,9 @@ pub fn write(bytes: &[u8], lines: &[Line], changed: &BTreeMap<usize, String>) ->
                 .push((run.tag.start..run.at.end, text));
         }
     }
-    let parts = unpack(bytes, |n| edits.contains_key(n))?;
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).ok()?;
-    let mut out = ZipWriter::new(Cursor::new(vec![]));
-    for i in 0..zip.len() {
-        let file = zip.by_index_raw(i).ok()?;
-        let name = file.name().to_owned();
-        let Some(edits) = edits.get_mut(name.as_str()) else {
-            out.raw_copy_file(file).ok()?;
-            continue;
-        };
-        let (mut xml, word) = (parts.get(&name)?.clone(), name.starts_with("word/"));
+    let mut parts = unpack(bytes, |n| edits.contains_key(n))?;
+    for (name, xml) in &mut parts {
+        let (word, mut edits) = (name.starts_with("word/"), edits.remove(name.as_str())?);
         edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
         for (at, text) in edits {
             let end = at.start + xml[at.clone()].find('>')?;
@@ -246,309 +237,36 @@ pub fn write(bytes: &[u8], lines: &[Line], changed: &BTreeMap<usize, String>) ->
                 ""
             };
             let new = format!("{tag}{keep}>{}", escape(text.as_str()));
-            xml.replace_range(at.clone(), &new);
+            xml.replace_range(at, &new);
         }
-        out.start_file(name, SimpleFileOptions::default()).ok()?;
-        out.write_all(xml.as_bytes()).ok()?;
+    }
+    repack(
+        bytes,
+        parts.into_iter().map(|(n, x)| (n, Some(x))).collect(),
+    )
+}
+/// The same archive with some parts replaced, or left out when they are None. The others are not even unpacked.
+pub(crate) fn repack(bytes: &[u8], mut new: BTreeMap<String, Option<String>>) -> Option<Vec<u8>> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let mut out = ZipWriter::new(Cursor::new(vec![]));
+    for i in 0..zip.len() {
+        let file = zip.by_index_raw(i).ok()?;
+        let name = file.name().to_owned();
+        match new.remove(&name) {
+            None => out.raw_copy_file(file).ok()?,
+            Some(None) => {}
+            Some(Some(xml)) => {
+                out.start_file(name, SimpleFileOptions::default()).ok()?;
+                out.write_all(xml.as_bytes()).ok()?;
+            }
+        }
     }
     Some(out.finish().ok()?.into_inner())
 }
-
-// Tables
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Sheet {
-    pub name: String,
-    pub rows: Vec<Vec<String>>,
-    /// There is more than is shown.
-    pub cut: bool,
-}
-const ROWS: usize = 500;
-const COLUMNS: usize = 60;
-
-/// "C7" is column 2, row 6.
-fn place(name: &str) -> Option<(usize, usize)> {
-    let letters = name.bytes().take_while(u8::is_ascii_alphabetic).count();
-    let column = name[..letters].bytes().try_fold(0usize, |n, b| {
-        n.checked_mul(26)?
-            .checked_add((b.to_ascii_uppercase() - b'A') as usize + 1)
-    })?;
-    Some((
-        name[letters..].parse::<usize>().ok()?.checked_sub(1)?,
-        column.checked_sub(1)?,
-    ))
-}
-/// Walks a part: what is opened (and whether it is empty), what is closed, and the text between.
-fn walk(xml: &str, mut each: impl FnMut(Step)) -> Option<()> {
-    let mut reader = Reader::from_str(xml);
-    let mut from = 0;
-    loop {
-        let before = reader.buffer_position() as usize;
-        let event = reader.read_event().ok()?;
-        match event {
-            Event::Start(e) => {
-                from = reader.buffer_position() as usize;
-                each(Step::Open(&e));
-            }
-            Event::Empty(e) => {
-                each(Step::Open(&e));
-                each(Step::Close(e.local_name().as_ref(), ""));
-            }
-            Event::End(e) => {
-                each(Step::Close(
-                    e.local_name().as_ref(),
-                    xml.get(from..before).unwrap_or_default(),
-                ));
-                from = reader.buffer_position() as usize;
-            }
-            Event::Eof => return Some(()),
-            _ => {}
-        }
-    }
-}
-enum Step<'a> {
-    Open(&'a BytesStart<'a>),
-    /// With the text right before it
-    Close(&'a str, &'a str),
-}
-fn said(text: &str) -> String {
-    unescape(text).map(|t| t.into_owned()).unwrap_or_default()
-}
-#[derive(Clone, Copy, PartialEq)]
-enum Shown {
-    Plain,
-    Day,
-    Time,
-    Percent,
-}
-fn shown(id: usize, code: Option<&String>) -> Shown {
-    match (id, code) {
-        (14..=17 | 22, None) => Shown::Day,
-        (18..=21 | 45..=47, None) => Shown::Time,
-        (9 | 10, None) => Shown::Percent,
-        (_, Some(code)) => {
-            // Words in quotes and colours in brackets are no pattern.
-            let mut quiet = None;
-            let code: String = code
-                .to_lowercase()
-                .chars()
-                .filter(|c| match (quiet, c) {
-                    (Some(end), c) => {
-                        if *c == end {
-                            quiet = None
-                        }
-                        false
-                    }
-                    (None, '"') => {
-                        quiet = Some('"');
-                        false
-                    }
-                    (None, '[') => {
-                        quiet = Some(']');
-                        false
-                    }
-                    _ => true,
-                })
-                .collect();
-            if code.contains('y') || code.contains('d') {
-                Shown::Day
-            } else if code.contains('h') {
-                Shown::Time
-            } else if code.contains('%') {
-                Shown::Percent
-            } else {
-                Shown::Plain
-            }
-        }
-        _ => Shown::Plain,
-    }
-}
-fn cell(value: &str, how: Shown, from_1904: bool) -> String {
-    let Ok(n) = value.parse::<f64>() else {
-        return value.into();
-    };
-    let seconds = (n.fract() * 86_400.).round() as i64;
-    let clock = || format!("{:02}:{:02}", seconds / 3600, seconds / 60 % 60);
-    match how {
-        Shown::Day if (0. ..2_958_466.).contains(&n) => {
-            let start = if from_1904 {
-                NaiveDate::from_ymd_opt(1904, 1, 1)
-            } else {
-                NaiveDate::from_ymd_opt(1899, 12, 30)
-            };
-            let day = start
-                .map(|d| {
-                    (d + Duration::days(n as i64))
-                        .format("%Y-%m-%d")
-                        .to_string()
-                })
-                .unwrap_or_default();
-            if seconds > 0 {
-                format!("{day} {}", clock())
-            } else {
-                day
-            }
-        }
-        Shown::Time if (0. ..1.).contains(&n) => clock(),
-        Shown::Percent => format!("{}%", tidy(n * 100.)),
-        _ => tidy(n),
-    }
-}
-/// 0.1 + 0.2 is stored as 0.30000000000000004.
-fn tidy(n: f64) -> String {
-    let text = format!("{n:.10}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".into()
-    } else {
-        text.into()
-    }
-}
-/// The sheets of an .xlsx as they were last saved: formulas with the results Excel left in the file.
-pub fn sheets(bytes: &[u8]) -> Option<Vec<Sheet>> {
-    let parts = unpack(bytes, |n| {
-        n.starts_with("xl/") && (n.ends_with(".xml") || n == "xl/_rels/workbook.xml.rels")
-    })?;
-    let mut targets = HashMap::new();
-    walk(parts.get("xl/_rels/workbook.xml.rels")?, |s| {
-        if let Step::Open(e) = s
-            && let (Some(id), Some(to)) = (attribute(e, "Id"), attribute(e, "Target"))
-        {
-            targets.insert(
-                id,
-                to.strip_prefix('/')
-                    .map_or_else(|| format!("xl/{to}"), str::to_owned),
-            );
-        }
-    })?;
-    let (mut names, mut from_1904) = (vec![], false);
-    walk(parts.get("xl/workbook.xml")?, |s| {
-        let Step::Open(e) = s else { return };
-        match e.local_name().as_ref() {
-            // "id" is the relation; "sheetId" is something else.
-            "sheet" => names.extend(attribute(e, "name").zip(attribute(e, "id"))),
-            "workbookPr" => {
-                from_1904 = matches!(attribute(e, "date1904").as_deref(), Some("1" | "true"))
-            }
-            _ => {}
-        }
-    })?;
-    let mut shared: Vec<String> = vec![];
-    // The reading of a word in small letters above it is not part of it.
-    let mut sound = false;
-    if let Some(xml) = parts.get("xl/sharedStrings.xml") {
-        walk(xml, |s| match s {
-            Step::Open(e) => match e.local_name().as_ref() {
-                "si" => shared.push(String::new()),
-                "rPh" => sound = true,
-                _ => {}
-            },
-            Step::Close("rPh", _) => sound = false,
-            Step::Close("t", text) if !sound => {
-                if let Some(last) = shared.last_mut() {
-                    last.push_str(&said(text))
-                }
-            }
-            _ => {}
-        })?;
-    }
-    let (mut codes, mut looks, mut cells) = (HashMap::new(), vec![], false);
-    if let Some(xml) = parts.get("xl/styles.xml") {
-        walk(xml, |s| match s {
-            Step::Open(e) => {
-                let id = |e| attribute(e, "numFmtId").and_then(|n| n.parse::<usize>().ok());
-                match e.local_name().as_ref() {
-                    "numFmt" => {
-                        if let (Some(id), Some(code)) = (id(e), attribute(e, "formatCode")) {
-                            codes.insert(id, code);
-                        }
-                    }
-                    "cellXfs" => cells = true,
-                    "xf" if cells => looks.push(id(e).unwrap_or(0)),
-                    _ => {}
-                }
-            }
-            Step::Close("cellXfs", _) => cells = false,
-            _ => {}
-        })?;
-    }
-    let looks: Vec<Shown> = looks
-        .into_iter()
-        .map(|id| shown(id, codes.get(&id)))
-        .collect();
-    let mut all = vec![];
-    for (name, id) in names {
-        let Some(xml) = targets.get(&id).and_then(|t| parts.get(t)) else {
-            continue;
-        };
-        let (mut rows, mut cut): (Vec<Vec<String>>, bool) = (vec![], false);
-        let (mut at, mut kind, mut how, mut next) = ((0, 0), String::new(), Shown::Plain, (0, 0));
-        walk(xml, |s| match s {
-            Step::Open(e) => match e.local_name().as_ref() {
-                "row" => {
-                    next = (
-                        attribute(e, "r")
-                            .and_then(|r| r.parse::<usize>().ok())
-                            .map_or(next.0 + usize::from(next.1 > 0), |r| r.saturating_sub(1)),
-                        0,
-                    )
-                }
-                "c" => {
-                    at = attribute(e, "r").and_then(|r| place(&r)).unwrap_or(next);
-                    next = (at.0, at.1 + 1);
-                    kind = attribute(e, "t").unwrap_or_default();
-                    how = attribute(e, "s")
-                        .and_then(|s| looks.get(s.parse::<usize>().ok()?).copied())
-                        .unwrap_or(Shown::Plain);
-                }
-                _ => {}
-            },
-            Step::Close(tag @ ("v" | "t"), text) => {
-                let value = match (tag, kind.as_str()) {
-                    ("v", "s") => text
-                        .trim()
-                        .parse::<usize>()
-                        .ok()
-                        .and_then(|i| shared.get(i).cloned())
-                        .unwrap_or_default(),
-                    ("v", "b") => {
-                        if text == "1" {
-                            "TRUE".into()
-                        } else {
-                            "FALSE".into()
-                        }
-                    }
-                    ("v", "str" | "e") | ("t", _) => said(text),
-                    _ => cell(text.trim(), how, from_1904),
-                };
-                if value.is_empty() {
-                    return;
-                }
-                if at.0 >= ROWS || at.1 >= COLUMNS {
-                    cut = true;
-                    return;
-                }
-                if rows.len() <= at.0 {
-                    rows.resize(at.0 + 1, vec![])
-                }
-                let row = &mut rows[at.0];
-                if row.len() <= at.1 {
-                    row.resize(at.1 + 1, String::new())
-                }
-                row[at.1].push_str(&value);
-            }
-            _ => {}
-        })?;
-        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-        rows.iter_mut().for_each(|r| r.resize(width, String::new()));
-        all.push(Sheet { name, rows, cut });
-    }
-    Some(all)
-}
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    fn packed(files: &[(&str, &str)]) -> Vec<u8> {
+    pub(crate) fn packed(files: &[(&str, &str)]) -> Vec<u8> {
         let mut zip = ZipWriter::new(Cursor::new(vec![]));
         for (name, text) in files {
             zip.start_file(*name, SimpleFileOptions::default()).unwrap();
@@ -611,41 +329,5 @@ mod tests {
         );
         assert_eq!(line(&["aa", "a"]).spread("aaaa"), ["aa", "aa"]);
         assert_eq!(line(&["ab", "cd"]).spread(""), ["", ""]);
-    }
-    #[test]
-    fn a_table() {
-        let file = packed(&[
-            (
-                "xl/_rels/workbook.xml.rels",
-                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#,
-            ),
-            (
-                "xl/workbook.xml",
-                r#"<workbook xmlns:r="r"><sheets><sheet name="Bütçe" sheetId="7" r:id="rId1"/></sheets></workbook>"#,
-            ),
-            (
-                "xl/sharedStrings.xml",
-                "<sst><si><t>Ay</t></si><si><r><t>To</t></r><r><t>plam</t></r><rPh><t>x</t></rPh></si></sst>",
-            ),
-            (
-                "xl/styles.xml",
-                r#"<styleSheet><numFmts><numFmt numFmtId="164" formatCode="dd\.mm\.yyyy"/></numFmts><cellStyleXfs><xf numFmtId="9"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="9"/></cellXfs></styleSheet>"#,
-            ),
-            (
-                "xl/worksheets/sheet1.xml",
-                r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row><row r="3"><c r="A3" s="1"><v>46388</v></c><c r="B3" s="2"><v>0.25</v></c><c r="C3"><f>A1+1</f><v>0.30000000000000004</v></c><c r="D3" t="inlineStr"><is><t>a &lt; b</t></is></c></row></sheetData></worksheet>"#,
-            ),
-        ]);
-        let all = sheets(&file).unwrap();
-        assert_eq!(all[0].name, "Bütçe");
-        assert_eq!(
-            all[0].rows,
-            [
-                vec!["Ay", "", "Toplam", ""],
-                vec![""; 4],
-                vec!["2027-01-01", "25%", "0.3", "a < b"]
-            ]
-        );
-        assert!(!all[0].cut);
     }
 }

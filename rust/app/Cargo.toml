@@ -19,10 +19,13 @@ fancy-regex = "0.16"
 # Pictures of barcodes
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
 reminote-core = { path = "../core" }
+reminote-local = { path = "../local" }
 futures-util = { version = "0.3", default-features = false }
 pdf-extract = "0.12"
 # Word, PowerPoint and Excel files
 quick-xml = "0.42"
+# Working formulas out
+ironcalc_base = "0.10"
 pulldown-cmark = { version = "0.13", default-features = false }
 rxing = { version = "0.9", default-features = false, features = ["decoders", "encoding_rs", "oned"] }
 serde = { version = "1", features = ["derive"] }
@@ -40,19 +43,25 @@ dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["na
 dioxus-native = "=0.8.0-alpha.4"
 dirs = "7"
 getrandom = "0.3"
-# Draws the pages of a PDF; a browser shows them itself.
-hayro = "0.10"
 parley = "0.13"
 reminote-client = { path = "../client" }
+# Draws the pages of a PDF; a browser shows them itself.
+reminote-local = { path = "../local", features = ["fonts"] }
 sys-locale = "0.3"
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "time"] }
 webbrowser = "1"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-arboard = { version = "3", default-features = false }
+arboard = { version = "3", default-features = false, features = ["image-data"] }
+battery = { package = "starship-battery", version = "0.12" }
+cpal = "0.18"
+nokhwa = { version = "0.10", features = ["input-native"] }
 notify-rust = "4"
 open = "5"
+reminote-copies = { path = "../copies" }
 reminote-ffmpeg = { path = "../ffmpeg" }
+reminote-local = { path = "../local", features = ["fetch", "pages", "picture", "speech"] }
+sysinfo = { version = "0.37", default-features = false, features = ["disk", "system"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 
 # The simplest way in, without Java of our own.

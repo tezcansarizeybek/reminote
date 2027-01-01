@@ -143,14 +143,19 @@ pub fn forget_aimece() {
 }
 /// False when the clipboard cannot be reached.
 pub fn copy(text: &str) -> bool {
-    use std::cell::RefCell;
+    with_clipboard(|c| c.set_text(text))
+}
+pub(super) fn copy_picture(picture: arboard::ImageData) -> bool {
+    with_clipboard(|c| c.set_image(picture))
+}
+fn with_clipboard(put: impl FnOnce(&mut arboard::Clipboard) -> Result<(), arboard::Error>) -> bool {
     // What was copied is gone with the clipboard's owner on Linux: it is kept for as long as the app runs.
     thread_local!(static CLIPBOARD: RefCell<Option<arboard::Clipboard>> = const { RefCell::new(None) });
     CLIPBOARD.with_borrow_mut(|c| {
         if c.is_none() {
             *c = arboard::Clipboard::new().ok();
         }
-        c.as_mut().is_some_and(|c| c.set_text(text).is_ok())
+        c.as_mut().is_some_and(|c| put(c).is_ok())
     })
 }
 /// A copy of a file, opened in whatever the computer has for it.

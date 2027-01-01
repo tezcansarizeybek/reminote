@@ -223,5 +223,6 @@ pub fn Home() -> Element {
         Reminders {}
         Payments {}
         TellMentions {}
+        if crate::platform::HAS_WINDOWS { crate::shelf::Follow {} }
     }
 }

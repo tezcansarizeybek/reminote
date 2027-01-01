@@ -3,7 +3,7 @@
 //! (web/src/barcode-scan.ts).
 use super::food::guess_aisle;
 use crate::{
-    language::t,
+    language::{either, t},
     pictures::PICTURES,
     plan::items::words,
     platform,
@@ -39,7 +39,9 @@ pub fn product_code(raw: &str) -> Option<String> {
 }
 /// The code in a picture, whichever way up it is.
 fn in_picture(bytes: &[u8]) -> Option<String> {
-    let picture = image::load_from_memory(bytes).ok()?;
+    in_image(image::load_from_memory(bytes).ok()?)
+}
+fn in_image(picture: image::DynamicImage) -> Option<String> {
     let picture = if picture.width().max(picture.height()) > WIDEST {
         picture.thumbnail(WIDEST, WIDEST)
     } else {
@@ -134,12 +136,53 @@ pub fn Barcode(onfound: EventHandler<(String, String)>, onclose: EventHandler<()
             None => said.set(t("barcode.bulunamadi")),
         }
     };
+    let mut shown = use_signal(|| None::<String>);
+    let mut looking = use_signal(|| false);
+    let film = move |_| async move {
+        if looking() {
+            return looking.set(false);
+        }
+        let mut camera = match platform::Camera::start().await {
+            Ok(camera) => camera,
+            Err(e) => return said.set(e),
+        };
+        looking.set(true);
+        // The same one is not taken again for as long as it is held there.
+        let (mut last, mut gone) = (None, 0);
+        while looking() {
+            platform::sleep(std::time::Duration::from_millis(300)).await;
+            let Some((picture, small)) = camera.look() else {
+                continue;
+            };
+            shown.set(Some(small));
+            if asking.peek().is_some() {
+                continue;
+            }
+            match in_image(picture.into()) {
+                Some(code) if last.as_ref() != Some(&code) => {
+                    last = Some(code.clone());
+                    gone = 0;
+                    take(code);
+                }
+                Some(_) => gone = 0,
+                None => {
+                    gone += 1;
+                    if gone > 5 {
+                        last = None;
+                    }
+                }
+            }
+        }
+        shown.set(None);
+    };
     rsx! {
         Sheet { title: t("barcode.baslik"), onclose,
             div { class: "invite-row",
                 Line { value: code(), hint: format!("{} (869…)", t("barcode.numara")), first: true, oninput: move |v: String| { if asking().is_some() && product_code(&v) != asking() { asking.set(None) } code.set(v) }, onenter: enter }
                 button { class: "btn", onclick: photo, Icon { d: icon::IMAGE } {t("barcode.fotograftan")} }
+                button { class: "btn", onclick: film, aria_pressed: looking(), Icon { d: icon::CAMERA } {if looking() { either("Kamerayı kapat", "Close the camera") } else { either("Kamera", "Camera") }} }
             }
+            if let Some(small) = shown() { img { class: "camera", src: "{small}", alt: either("Kameranın gördüğü", "What the camera sees") } }
             if asking().is_some() {
                 p { {t("barcode.yeni_urun")} }
                 Field { label: t("fridge.urun"), value: name }

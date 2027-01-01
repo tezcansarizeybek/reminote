@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['rust/desktop/**', 'rust/ffmpeg/**', 'rust/aimece/**', 'rust/native/**', 'web/src/tauri.ts', '.github/workflows/desktop.yml']
+    paths: ['rust/desktop/**', 'rust/ffmpeg/**', 'rust/copies/**', 'rust/aimece/**', 'rust/native/**', 'web/src/tauri.ts', '.github/workflows/desktop.yml']
 
 permissions:
   contents: read

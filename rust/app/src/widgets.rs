@@ -3,7 +3,7 @@
 use crate::{
     amounts::{days_away, number, percent},
     home::{GROUPS, Screen, Tab},
-    language::{self, t, with, with_two},
+    language::{self, either, t, with, with_two},
     markdown::Markdown,
     notes::title_of,
     pictures::{PICTURES, mime},
@@ -746,6 +746,97 @@ pub fn Year() -> Element {
     rsx! {
         ul { class: "w-list", for (name, share) in rows { li { key: "{name}", span { class: "grow", "{name}" } crate::plan::boards::Bar { percent: (share * 100.) as usize } small { {percent((share * 100.).floor() as i64)} } } } }
         p { class: "muted", {days_away((year + TimeDelta::days(days) - day).num_days())} " · {day.year() + 1}" }
+    }
+}
+#[component]
+pub fn Battery() -> Element {
+    let mut now = use_signal(|| None::<Option<(f64, bool, Option<u64>)>>);
+    use_future(move || async move {
+        loop {
+            now.set(Some(platform::battery().await));
+            platform::sleep(Duration::from_secs(60)).await;
+        }
+    });
+    let Some(known) = now() else { return rsx! {} };
+    let Some((level, charging, left)) = known else {
+        return rsx! { div { class: "w-empty", p { {either("Bu cihazda pil yok ya da bilgisi alınamıyor.", "This device has no battery, or does not tell.")} } } };
+    };
+    let left = left
+        .filter(|s| *s > 0 && level < 1.)
+        .map(|s| with_two("tasks.sa_dk", s / 3600, s / 60 % 60));
+    let about = [
+        (charging && level < 1.).then(|| t("widgets.sarj_oluyor")),
+        left,
+    ];
+    let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let share = (level * 100.).round() as i64;
+    rsx! {
+        div { class: if level <= 0.2 && !charging { "w-battery low" } else { "w-battery" },
+            div { class: "cell", "aria-hidden": "true", span { width: "{share}%" } }
+            div { strong { {crate::amounts::percent(share)} } small { "{about}" } }
+        }
+    }
+}
+#[component]
+pub fn Computer() -> Element {
+    let mut now = use_signal(Vec::<(String, f64, String)>::new);
+    use_future(move || async move {
+        let size = |bytes: u64| number(bytes as f64 / 1_073_741_824., 0, 1);
+        let of = |(used, all): (u64, u64)| {
+            let share = used as f64 / all.max(1) as f64 * 100.;
+            (share, format!("{} / {} GB", size(used), size(all)))
+        };
+        loop {
+            if let Some(s) = platform::stats().await {
+                let mut rows = vec![(
+                    t("widgets.islemci"),
+                    s.processor,
+                    crate::amounts::percent(s.processor.round() as i64),
+                )];
+                let mut add = |name: &str, what| {
+                    let (share, text) = of(what);
+                    rows.push((t(name), share, text));
+                };
+                add("widgets.bellek", s.memory);
+                if s.disk.1 > 0 {
+                    add("widgets.disk", s.disk);
+                }
+                now.set(rows);
+            }
+            platform::sleep(Duration::from_secs(4)).await;
+        }
+    });
+    rsx! {
+        ul { class: "w-system",
+            for (name, share, text) in now() { li { key: "{name}", span { "{name}" } b { "{text}" } div { class: if share > 90. { "bar hot" } else { "bar" }, span { width: "{share.clamp(1., 100.):.0}%" } } } }
+        }
+    }
+}
+#[component]
+pub fn Desktop() -> Element {
+    let account = use_context::<Account>();
+    let mut list = use_signal(platform::on_desktop);
+    use_future(move || async move {
+        loop {
+            platform::sleep(Duration::from_secs(10)).await;
+            let now = platform::on_desktop();
+            if now != *list.peek() {
+                list.set(now);
+            }
+        }
+    });
+    match list() {
+        None => {
+            rsx! { Nothing { key_of: "widgets.masaustu_okunamadi" } }
+        }
+        Some(l) if l.is_empty() => {
+            rsx! { Nothing { key_of: "widgets.masaustu_bos" } }
+        }
+        Some(l) => rsx! {
+            div { class: "w-files",
+                for (i, item) in l.into_iter().enumerate() { button { key: "{i}", r#type: "button", title: "{item.name}", onclick: { let item = item.clone(); move |_| if let Err(e) = platform::open_on_desktop(&item) { account.say(e) } }, Icon { d: if item.is_folder { icon::FOLDER } else { icon::FILE } } span { "{item.name}" } } }
+            }
+        },
     }
 }
 #[cfg(test)]

@@ -14,6 +14,7 @@ tauri-plugin-autostart = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
+reminote-copies = { path = "../copies" }
 reminote-ffmpeg = { path = "../ffmpeg" }
 rfd = "0.15"
 arboard = "3"
