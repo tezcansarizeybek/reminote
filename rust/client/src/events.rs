@@ -1,6 +1,7 @@
 //! The server tells when something changed elsewhere (server-sent events).
 use crate::{Client, Error, Result};
-use reqwest::{Method, Response};
+use futures_util::{StreamExt, stream::LocalBoxStream};
+use reqwest::Method;
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,9 +10,11 @@ pub enum Event {
     Hello,
     Records,
     Spaces,
+    /// Nothing new; the server says this every 25 seconds, so a longer silence is a dead connection.
+    Alive,
 }
 pub struct Events {
-    answer: Response,
+    answer: LocalBoxStream<'static, Option<Vec<u8>>>,
     line: Vec<u8>,
     found: VecDeque<Event>,
 }
@@ -22,13 +25,7 @@ impl Events {
             if let Some(event) = self.found.pop_front() {
                 return Ok(event);
             }
-            let part = self
-                .answer
-                .chunk()
-                .await
-                .ok()
-                .flatten()
-                .ok_or(Error::Offline)?;
+            let part = self.answer.next().await.flatten().ok_or(Error::Offline)?;
             for byte in part {
                 if byte != b'\n' {
                     self.line.push(byte);
@@ -41,6 +38,9 @@ impl Events {
     }
 }
 fn event(line: &[u8]) -> Option<Event> {
+    if line.starts_with(b":") {
+        return Some(Event::Alive);
+    }
     match line.strip_prefix(b"event:")?.trim_ascii() {
         b"hello" => Some(Event::Hello),
         b"records" => Some(Event::Records),
@@ -61,6 +61,10 @@ impl Client {
             .api
             .events(ticket["ticket"].as_str().unwrap_or_default())
             .await?;
+        let answer = answer
+            .bytes_stream()
+            .map(|part| part.ok().map(Vec::from))
+            .boxed_local();
         Ok(Events {
             answer,
             line: vec![],

@@ -41,12 +41,11 @@ fn text(v: &Value) -> Option<String> {
 }
 impl Api {
     pub fn new(config: Config) -> Result<Self> {
-        // The event stream says something every 25 seconds, so a longer silence is a dead connection.
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .read_timeout(Duration::from_secs(60))
-            .build()
-            .map_err(|_| Error::Offline)?;
+        let builder = reqwest::Client::builder();
+        // A browser sees to that itself.
+        #[cfg(not(target_arch = "wasm32"))]
+        let builder = builder.connect_timeout(Duration::from_secs(15));
+        let http = builder.build().map_err(|_| Error::Offline)?;
         Ok(Self {
             http,
             config,

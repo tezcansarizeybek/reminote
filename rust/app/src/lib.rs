@@ -1,0 +1,64 @@
+//! Reminote's client in Rust: the web client's look and texts, drawn by Blitz on desktops and by the browser on
+//! the web.
+mod home;
+mod language;
+mod platform;
+mod session;
+mod sign_in;
+
+use dioxus::prelude::*;
+use language::t;
+use reminote_client::Client;
+use session::{Account, Screen};
+use std::rc::Rc;
+
+const STYLES: [&str; 4] = [
+    include_str!("../../../web/src/style.css"),
+    include_str!("../../../web/src/components.css"),
+    include_str!("../../../web/src/pages.css"),
+    include_str!("app.css"),
+];
+
+pub fn run() {
+    platform::launch(App);
+}
+#[component]
+fn App() -> Element {
+    let mut account = use_signal(|| None);
+    use_future(move || async move {
+        let store = platform::open_store().await;
+        let client =
+            store.and_then(|s| Client::new(platform::config(), s).map_err(|e| format!("{e:?}")));
+        account.set(Some(client.map(|c| Account::new(Rc::new(c)))));
+    });
+    rsx! {
+        for css in STYLES { style { {css} } }
+        div { dir: if language::right_to_left() { "rtl" } else { "ltr" }, lang: language::current(),
+            match account() {
+                None => rsx! {},
+                Some(Ok(account)) => rsx! { Signed { account } },
+                // Another copy of the app, a full disk, a folder that cannot be written
+                Some(Err(e)) => rsx! { sign_in::Message { title: "Reminote", text: e } },
+            }
+        }
+    }
+}
+#[component]
+fn Signed(account: Account) -> Element {
+    let account = use_context_provider(|| account);
+    use_future(move || account.run());
+    match (account.screen)() {
+        Screen::Opening => {
+            rsx! { sign_in::Message { title: t("main.aciliyor"), text: t("main.sifreli_kayitlariniz_hazirlaniyor") } }
+        }
+        Screen::Moving(percent) => rsx! {
+            sign_in::Message { title: language::with("main.veriler_tasiniyor", percent), text: t("main.tasima_bir_kez") }
+        },
+        Screen::Failed(text) => {
+            rsx! { sign_in::Message { title: t("main.baglanti_kurulamadi"), text: t(text), retry: true } }
+        }
+        Screen::SignIn => rsx! { sign_in::SignInForm {} },
+        Screen::Key => rsx! { sign_in::KeyForm {} },
+        Screen::Home => rsx! { home::Home {} },
+    }
+}

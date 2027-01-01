@@ -20,3 +20,5 @@ zeroize = "1"
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
+# An older one comes in below aes-gcm and x25519-dalek and refuses to build without this.
+getrandom-02 = { package = "getrandom", version = "0.2", features = ["js"] }

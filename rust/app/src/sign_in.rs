@@ -1,7 +1,7 @@
 //! Signing in, and the recovery key when nothing else opens the account.
 use crate::{
-    config, google,
     language::{self, t},
+    platform,
     session::{Account, reason},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -122,7 +122,7 @@ pub fn SignInForm() -> Element {
                         })
                         .await
                 }
-                Way::Google => match google::id_token(&config().site).await {
+                Way::Google => match platform::google_token().await {
                     Some(id_token) => {
                         client
                             .sign_in(SignIn::Google {
@@ -168,8 +168,10 @@ pub fn SignInForm() -> Element {
                 button { class: "link", disabled: busy(), onclick: move |_| go(Way::Register), {t("main.hesap_olustur")} }
                 button { class: "link", disabled: busy(), onclick: move |_| go(Way::Reset), {t("main.sifremi_unuttum")} }
             }
-            div { class: "divider", {t("main.veya")} }
-            button { class: "btn wide", disabled: busy(), onclick: move |_| go(Way::Google), {t("main.google_ile_devam_et")} }
+            if platform::GOOGLE {
+                div { class: "divider", {t("main.veya")} }
+                button { class: "btn wide", disabled: busy(), onclick: move |_| go(Way::Google), {t("main.google_ile_devam_et")} }
+            }
         } }
     }
 }

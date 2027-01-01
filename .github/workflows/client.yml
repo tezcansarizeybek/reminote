@@ -38,3 +38,34 @@ jobs:
       - run: cargo build --locked -p reminote-app -p reminote-api
       - name: Two devices and the real server
         run: npx -y firebase-tools@13 emulators:exec --only auth --project demo-reminote "node --experimental-strip-types rust/client/tests/live.mts"
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked -p reminote-app --lib --target wasm32-unknown-unknown
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      REMINOTE_SITE: http://10.0.2.2:8787
+      REMINOTE_AUTH_EMULATOR: http://10.0.2.2:9099
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup update stable && rustup default stable && rustup target add x86_64-linux-android
+      - run: cargo install --locked cargo-ndk
+      - run: cargo build --locked -p reminote-api
+      - run: rust/app/android/build.sh x86_64
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash rust/app/android/try.sh

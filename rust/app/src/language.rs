@@ -1,7 +1,8 @@
 //! The web client's texts. Changing the language redraws whatever shows one.
+use crate::platform;
 use dioxus::prelude::*;
 use serde_json::{Map, Value};
-use std::{cell::OnceCell, fs, path::PathBuf};
+use std::cell::OnceCell;
 
 macro_rules! catalogs {
     ($($code:literal $name:literal),*) => {
@@ -18,17 +19,12 @@ thread_local! {
     static TEXTS: [OnceCell<Map<String, Value>>; ALL.len()] = const { [const { OnceCell::new() }; ALL.len()] };
 }
 static LANGUAGE: GlobalSignal<usize> = Signal::global(|| {
-    let saved = fs::read_to_string(file())
-        .ok()
-        .and_then(|code| find(code.trim()));
+    let saved = platform::kept_language().and_then(|code| find(code.trim()));
     saved
         .or_else(|| system(&sys_locale::get_locale()?))
         .unwrap_or(0)
 });
 
-fn file() -> PathBuf {
-    crate::data_dir().join("language")
-}
 fn find(code: &str) -> Option<usize> {
     ALL.iter().position(|l| l.0 == code)
 }
@@ -54,8 +50,7 @@ pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
 pub fn select(code: &str) {
     let Some(i) = find(code) else { return };
     *LANGUAGE.write() = i;
-    // Chosen again next time when it cannot be kept.
-    let _ = fs::write(file(), code);
+    platform::keep_language(code);
 }
 fn text(language: usize, key: &str) -> Option<String> {
     TEXTS.with(|all| {
@@ -93,7 +88,7 @@ mod tests {
     #[test]
     fn every_used_key_exists() {
         let sources = [
-            include_str!("main.rs"),
+            include_str!("lib.rs"),
             include_str!("home.rs"),
             include_str!("sign_in.rs"),
             include_str!("session.rs"),

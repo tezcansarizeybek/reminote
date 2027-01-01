@@ -1,0 +1,157 @@
+use dioxus::prelude::*;
+pub use gloo_timers::future::sleep;
+use js_sys::{Array, Function, Object, Promise, Reflect};
+use reminote_client::{
+    Config,
+    store::{Row, Rows, Store},
+};
+use std::collections::BTreeMap;
+use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
+use wasm_bindgen_futures::JsFuture;
+use web_sys::{
+    IdbDatabase, IdbObjectStoreParameters, IdbOpenDbRequest, IdbRequest, IdbTransactionMode,
+    Storage,
+};
+
+/// Google's own window needs Firebase's script, which this page does not have yet.
+pub const GOOGLE: bool = false;
+const DATABASE: &str = "reminote.app";
+const ROWS: &str = "rows";
+
+fn window() -> web_sys::Window {
+    web_sys::window().expect("no window")
+}
+pub fn config() -> Config {
+    Config {
+        site: window().location().origin().unwrap_or_default(),
+        api_key: option_env!("VITE_FIREBASE_API_KEY")
+            .unwrap_or("demo-key")
+            .into(),
+        emulator: option_env!("REMINOTE_AUTH_EMULATOR").map(str::to_owned),
+    }
+}
+fn settings() -> Option<Storage> {
+    window().local_storage().ok()?
+}
+pub fn kept_language() -> Option<String> {
+    settings()?.get_item("reminote.locale").ok()?
+}
+pub fn keep_language(code: &str) {
+    if let Some(s) = settings() {
+        let _ = s.set_item("reminote.locale", code);
+    }
+}
+pub async fn google_token() -> Option<String> {
+    None
+}
+pub fn launch(app: fn() -> Element) {
+    dioxus::launch(app);
+}
+#[wasm_bindgen(start)]
+fn start() {
+    crate::run();
+}
+async fn done(request: &IdbRequest) -> Result<JsValue, JsValue> {
+    let promise = Promise::new(&mut |resolve: Function, reject: Function| {
+        request.set_onsuccess(Some(&resolve));
+        request.set_onerror(Some(&reject));
+    });
+    JsFuture::from(promise).await?;
+    request.result()
+}
+async fn database() -> Result<IdbDatabase, JsValue> {
+    let factory = window().indexed_db()?.ok_or("no indexedDB")?;
+    let request: IdbOpenDbRequest = factory.open_with_u32(DATABASE, 1)?;
+    let fresh = request.clone();
+    let make = Closure::once(move || {
+        if let Ok(db) = fresh.result() {
+            let _ = db
+                .unchecked_into::<IdbDatabase>()
+                .create_object_store_with_optional_parameters(
+                    ROWS,
+                    &IdbObjectStoreParameters::new(),
+                );
+        }
+    });
+    request.set_onupgradeneeded(Some(make.as_ref().unchecked_ref()));
+    Ok(done(&request).await?.unchecked_into())
+}
+async fn read(db: &IdbDatabase) -> Result<BTreeMap<String, String>, JsValue> {
+    let store = db.transaction_with_str(ROWS)?.object_store(ROWS)?;
+    let (keys, values) = (store.get_all_keys()?, store.get_all()?);
+    let keys: Array = done(&keys).await?.unchecked_into();
+    let values: Array = done(&values).await?.unchecked_into();
+    Ok(keys
+        .iter()
+        .zip(values.iter())
+        .filter_map(|(k, v)| Some((k.as_string()?, v.as_string()?)))
+        .collect())
+}
+fn write(db: &IdbDatabase, changes: &[Row]) -> Result<(), JsValue> {
+    let store = db
+        .transaction_with_str_and_mode(ROWS, IdbTransactionMode::Readwrite)?
+        .object_store(ROWS)?;
+    for (key, value) in changes {
+        match value {
+            Some(v) => store.put_with_key(&v.into(), &key.into())?,
+            None => store.delete(&key.into())?,
+        };
+    }
+    Ok(())
+}
+fn empty(db: &IdbDatabase) -> Result<(), JsValue> {
+    let store = db
+        .transaction_with_str_and_mode(ROWS, IdbTransactionMode::Readwrite)?
+        .object_store(ROWS)?;
+    store.clear().map(drop)
+}
+/// True when no other tab has the records open. The browser gives the lock back when this one closes.
+async fn alone() -> bool {
+    let take = || -> Result<Promise, JsValue> {
+        let locks = Reflect::get(&window().navigator(), &"locks".into())?;
+        let request: Function = Reflect::get(&locks, &"request".into())?.dyn_into()?;
+        let options = Object::new();
+        Reflect::set(&options, &"ifAvailable".into(), &true.into())?;
+        Ok(Promise::new(&mut |resolve, _| {
+            let held = Closure::once_into_js(move |lock: JsValue| {
+                let _ = resolve.call1(&JsValue::NULL, &(!lock.is_null()).into());
+                // Held until this answers, and it never does.
+                if lock.is_null() {
+                    JsValue::NULL
+                } else {
+                    Promise::new(&mut |_, _| {}).into()
+                }
+            });
+            let _ = request.call3(&locks, &DATABASE.into(), &options, &held);
+        }))
+    };
+    match take() {
+        Ok(asked) => JsFuture::from(asked).await.is_ok_and(|v| v == true),
+        Err(_) => false,
+    }
+}
+/// A second tab works on its own copy: both writing the same outbox would send and drop each other's changes.
+pub async fn open_store() -> Result<Box<dyn Store>, String> {
+    let owner = alone().await;
+    let opened = async {
+        let db = database().await?;
+        let rows = read(&db).await?;
+        Ok::<_, JsValue>((db, rows))
+    };
+    let (db, mut rows) = opened.await.map_err(|e| format!("{e:?}"))?;
+    if !owner {
+        rows.retain(|k, _| !k.starts_with('o'));
+    }
+    Ok(Box::new(Rows::new(rows, move |changes: &[Row]| {
+        // Signing out empties everything, whichever tab does it.
+        let leaving = changes.iter().any(|(k, v)| k == "s\u{1}uid" && v.is_none());
+        let kept = match (leaving, owner) {
+            (true, _) => empty(&db),
+            (_, true) => write(&db, changes),
+            _ => Ok(()),
+        };
+        if let Err(e) = kept {
+            web_sys::console::warn_2(&"Not kept".into(), &e);
+        }
+    })))
+}

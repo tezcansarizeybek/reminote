@@ -1,0 +1,100 @@
+use super::google;
+use dioxus::prelude::*;
+use dioxus_native::{
+    FontContext,
+    winit::{dpi::LogicalSize, window::WindowAttributes},
+};
+use parley::fontique::Blob;
+use reminote_client::{
+    Config,
+    store::{Sqlite, Store},
+};
+use std::{env::var, fs, path::PathBuf, sync::Arc};
+pub use tokio::time::sleep;
+
+pub const GOOGLE: bool = true;
+
+/// Set while building, as for the other desktop app; a debug build can be pointed elsewhere when it starts.
+pub fn config() -> Config {
+    let set = |name: &str, built: Option<&str>| {
+        var(name)
+            .ok()
+            .filter(|_| cfg!(debug_assertions))
+            .or(built.map(str::to_owned))
+            .filter(|v| !v.is_empty())
+    };
+    let site = set("REMINOTE_SITE", option_env!("REMINOTE_SITE"))
+        .unwrap_or_else(|| "http://127.0.0.1:8787".into());
+    Config {
+        site: site.trim_end_matches('/').into(),
+        api_key: set(
+            "VITE_FIREBASE_API_KEY",
+            option_env!("VITE_FIREBASE_API_KEY"),
+        )
+        .unwrap_or_else(|| "demo-key".into()),
+        emulator: set(
+            "REMINOTE_AUTH_EMULATOR",
+            option_env!("REMINOTE_AUTH_EMULATOR"),
+        ),
+    }
+}
+#[cfg(not(target_os = "android"))]
+fn data_dir() -> PathBuf {
+    var("REMINOTE_DATA_DIR")
+        .map(PathBuf::from)
+        .ok()
+        .or_else(dirs::data_dir)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("dev.reminote.app")
+}
+/// Only this app can read its own folder there.
+#[cfg(target_os = "android")]
+fn data_dir() -> PathBuf {
+    dioxus_native::current_android_app()
+        .internal_data_path()
+        .unwrap_or_else(std::env::temp_dir)
+}
+pub async fn open_store() -> Result<Box<dyn Store>, String> {
+    match Sqlite::open(&data_dir().join("records.db")) {
+        Ok(store) => Ok(Box::new(store)),
+        Err(e) => Err(format!("{e:?}")),
+    }
+}
+pub fn kept_language() -> Option<String> {
+    fs::read_to_string(data_dir().join("language")).ok()
+}
+pub fn keep_language(code: &str) {
+    // Chosen again next time when it cannot be kept.
+    let _ = fs::write(data_dir().join("language"), code);
+}
+pub async fn google_token() -> Option<String> {
+    google::id_token(&config().site).await
+}
+/// The system's fonts and one of dots: the renderer shows passwords as they are typed (fixed in its next
+/// version), so app.css has them written in that font.
+fn fonts() -> FontContext {
+    let mut fonts = FontContext::new();
+    let dots: &'static [u8] = include_bytes!("../../assets/dots.ttf");
+    fonts
+        .collection
+        .register_fonts(Blob::new(Arc::new(dots)), None);
+    fonts
+}
+pub fn launch(app: fn() -> Element) {
+    // Requests run on it; the window itself stays on this thread.
+    let runtime = tokio::runtime::Runtime::new().expect("no threads");
+    let _entered = runtime.enter();
+    let window = WindowAttributes::default()
+        .with_title("Reminote")
+        .with_surface_size(LogicalSize::new(1100., 760.));
+    let config = dioxus_native::Config::new()
+        .with_window_attributes(window)
+        .with_font_ctx(fonts());
+    dioxus_native::launch_cfg(app, vec![], vec![Box::new(config)]);
+}
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(android: dioxus_native::AndroidApp) {
+    dioxus_native::set_android_app(android);
+    crate::run();
+}

@@ -5,20 +5,38 @@ edition = "2024"
 publish = false
 description = "The Reminote client in Rust"
 
+[lib]
+# Android loads the app as a library.
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 base64 = "0.22"
-dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["native", "html", "hooks", "macro", "signals", "launch"] }
+dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["html", "hooks", "macro", "signals", "launch"] }
+futures-util = { version = "0.3", default-features = false }
+serde_json = "1"
+url = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["native"] }
 # The same version, for the window's own settings.
 dioxus-native = "=0.8.0-alpha.4"
 dirs = "7"
 getrandom = "0.3"
 parley = "0.13"
 reminote-client = { path = "../client" }
-serde_json = "1"
 sys-locale = "0.3"
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "time"] }
-url = "2"
 webbrowser = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["web"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+js-sys = "0.3"
+reminote-client = { path = "../client", default-features = false }
+sys-locale = { version = "0.3", features = ["js"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["DomException", "console", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbObjectStoreParameters", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "Navigator", "Storage", "Window"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

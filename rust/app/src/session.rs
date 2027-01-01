@@ -1,9 +1,11 @@
 //! What the window shows, and the work behind it: opening the account and keeping its records in step.
-use crate::language::t;
+use crate::{
+    language::t,
+    platform::{sleep, within},
+};
 use dioxus::{core::spawn_forever, prelude::*};
 use reminote_client::{Client, Error, Protection, account::Migration, events::Event};
 use std::{rc::Rc, time::Duration};
-use tokio::time::{sleep, timeout};
 
 #[derive(Clone, PartialEq)]
 pub enum Screen {
@@ -105,16 +107,18 @@ impl Account {
         while here() {
             if let Ok(mut events) = client.events().await {
                 loop {
-                    match timeout(Duration::from_secs(45), events.next()).await {
-                        Ok(Err(_)) => break,
-                        Ok(Ok(Event::Records)) => self.sync(false).await,
-                        Ok(Ok(Event::Hello | Event::Spaces)) => {
+                    match within(Duration::from_secs(60), events.next()).await {
+                        None | Some(Err(_)) => break,
+                        Some(Ok(Event::Records)) => self.sync(false).await,
+                        Some(Ok(Event::Hello | Event::Spaces)) => {
                             wait = 2;
                             self.sync(true).await;
                         }
                         // A change that did not get through the last time
-                        Err(_) if client.unsent().is_ok_and(|n| n > 0) => self.sync(false).await,
-                        Err(_) => {}
+                        Some(Ok(Event::Alive)) if client.unsent().is_ok_and(|n| n > 0) => {
+                            self.sync(false).await
+                        }
+                        Some(Ok(Event::Alive)) => {}
                     }
                     if !here() {
                         return;
