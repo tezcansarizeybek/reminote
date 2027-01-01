@@ -1,6 +1,6 @@
 //! The agenda's dated items on a month or a week. A day opens a panel with its items.
 use super::{
-    agenda::{Box, Looks},
+    agenda::{Box, Looks, opens},
     dates::{add, add_months, month_grid, move_to, occurrences, start_of_week, today},
     editor::Open,
     items::{Item, Sort, items},
@@ -9,7 +9,7 @@ use crate::{
     home::{Look, Screen},
     language::{self, t, with},
     session::Account,
-    ui::{Icon, icon},
+    ui::{Held, Icon, icon},
 };
 use chrono::{Datelike, NaiveDate, Weekday};
 use dioxus::{html::NamedKey, prelude::*};
@@ -65,8 +65,7 @@ pub fn Calendar() -> Element {
     let screen = use_context::<Screen>();
     let mut cursor = use_signal(today);
     let mut open = use_signal(|| None::<NaiveDate>);
-    // What is being dragged to another day
-    let mut held = use_signal(|| None::<Item>);
+    let held = use_context_provider(Held::new);
     let (look, first) = ((screen.look)(), language::week_start());
     let days = match look {
         Look::Month => month_grid(cursor(), first),
@@ -81,7 +80,7 @@ pub fn Calendar() -> Element {
         &client.uid().unwrap_or_default(),
         true,
     );
-    let mut entries = by_day(all, &days);
+    let mut entries = by_day(all.clone(), &days);
     let title = match look {
         Look::Month => language::month(cursor()),
         Look::Week => format!(
@@ -127,7 +126,7 @@ pub fn Calendar() -> Element {
                     span { class: k, span { class: "cal-dot" } {t(label)} }
                 }
             }
-            div { class: "cal-body",
+            div { class: "cal-body", onmousedown: move |_| held.press(), onmouseup: move |_| held.let_go(),
                 div { class: "cal-grid", role: "grid", aria_label: "{title}",
                     div { class: "cal-head", role: "row",
                         for d in &days[..7] { span { role: "columnheader", {language::weekday(*d)} } }
@@ -139,8 +138,11 @@ pub fn Calendar() -> Element {
                                     Day { key: "{day}", day, look, out: look == Look::Month && day.month() != cursor().month(), open: open() == Some(day),
                                         entries: entries.remove(&day).unwrap_or_default(),
                                         onopen: move |_| open.set(Some(day)), onkey: move |e| key(e, day),
-                                        onhold: move |i| held.set(Some(i)),
-                                        ondrop: move |_| if let Some(i) = held.take() { account.move_item(&i, day) },
+
+                                        ondrop: {
+                                            let all = all.clone();
+                                            move |_| if let Some(i) = held.put(&day.to_string()).and_then(|id| all.iter().find(|i| i.id == id)) { account.move_item(i, day) }
+                                        },
                                     }
                                 }
                             }
@@ -161,9 +163,10 @@ fn Day(
     entries: Vec<Entry>,
     onopen: EventHandler<()>,
     onkey: EventHandler<KeyboardEvent>,
-    onhold: EventHandler<Item>,
     ondrop: EventHandler<()>,
 ) -> Element {
+    let held = use_context::<Held>();
+    let over = day.to_string();
     let n = entries.len();
     let most = if look == Look::Week || n <= PER_CELL + 1 {
         n
@@ -178,6 +181,7 @@ fn Day(
         ("out", out),
         ("today", day == today()),
         ("open", open),
+        ("drop", held.is_over(&over)),
     ];
     let class = class
         .iter()
@@ -190,16 +194,14 @@ fn Day(
     );
     rsx! {
         div { class, role: "gridcell", tabindex: "0", aria_label: "{label}",
-            onclick: move |_| onopen(()), onkeydown: onkey,
-            ondragover: move |e| e.prevent_default(),
-            ondrop: move |e| { e.prevent_default(); ondrop(()) },
+            onclick: move |_| if held.is_click() { onopen(()) }, onkeydown: onkey,
+            onmousemove: move |_| held.pass(&over), onmouseup: move |_| ondrop(()),
             span { class: "cal-num", if look == Look::Week { small { {language::weekday(day)} } " " } "{day.day()}" }
             if n > 0 {
                 ul { class: "cal-items",
                     for (i, e) in entries.into_iter().take(most).enumerate() {
                         li { key: "{i}", class: if e.item.done && e.item.sort != Sort::Occasions { "cal-chip {color(&e.item)} done" } else { "cal-chip {color(&e.item)}" },
-                            title: "{e.item.title}", draggable: !e.repeated && !e.item.fixed,
-                            ondragstart: { let item = e.item.clone(); move |_| onhold(item.clone()) },
+                            title: "{e.item.title}", onmousedown: { let id = (!e.repeated && !e.item.fixed).then(|| e.item.id.clone()); move |e| if let Some(id) = &id { held.take_up(&e, id) } },
                             span { class: "cal-dot" }
                             if look == Look::Week && !e.item.whole_day { span { class: "cal-time", {time(&e.item)} } }
                             span { class: "cal-t", "{e.item.title}" }
@@ -228,8 +230,8 @@ fn Panel(day: NaiveDate, entries: Vec<Entry>, onclose: EventHandler<()>) -> Elem
                     li { key: "{item.id}", class: if item.done && item.sort != Sort::Occasions { "{color(&item)} done" } else { "{color(&item)}" },
                         if repeated { span { class: "cal-dot" } } else { Box { item: item.clone() } }
                         if !item.whole_day { span { class: "cal-time", {time(&item)} } }
-                        button { class: "link title", disabled: item.coll != "notes",
-                            onclick: { let id = item.id.clone(); move |_| screen.editor.set(Some(Open::Task(id.clone()))) }, "{item.title}"
+                        button { class: "link title", disabled: item.milestone,
+                            onclick: { let open = opens(&item); move |_| screen.editor.set(Some(open.clone())) }, "{item.title}"
                         }
                         span { class: "muted where", "{item.place}" }
                     }

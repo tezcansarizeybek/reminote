@@ -5,12 +5,12 @@ use crate::language::{t, with};
 use chrono::{DateTime, Local, NaiveDate, Timelike};
 use reminote_client::{Doc, now};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{cmp::Ordering, collections::HashMap};
 
 pub fn words<'a>(d: &'a Doc, key: &str) -> &'a str {
     d.get(key).and_then(Value::as_str).unwrap_or_default()
 }
-fn on(d: &Doc, key: &str) -> bool {
+pub fn on(d: &Doc, key: &str) -> bool {
     d.get(key) == Some(&Value::Bool(true))
 }
 pub fn due(d: &Doc) -> Option<DateTime<Local>> {
@@ -43,7 +43,7 @@ pub fn all_day(n: &Doc) -> bool {
         && due(n).is_some_and(|d| (d.hour(), d.minute()) == (9, 0))
 }
 /// Planning items without a time of day are stored at noon.
-fn noon(d: DateTime<Local>) -> bool {
+pub fn noon(d: DateTime<Local>) -> bool {
     (d.hour(), d.minute()) == (12, 0)
 }
 pub fn overdue(due: DateTime<Local>, whole_day: bool) -> bool {
@@ -61,6 +61,42 @@ pub fn folder(n: &Doc) -> Option<String> {
         Some("") => None,
         Some(name) => Some(name.into()),
         None => is_special(n).then(special),
+    }
+}
+
+/// Those never placed by hand come first (the newest on top), then the others by their place.
+pub fn by_position(a: &Doc, b: &Doc) -> Ordering {
+    match (position(a), position(b)) {
+        (None, None) => words(b, "updated_at").cmp(words(a, "updated_at")),
+        (a, b) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+    }
+}
+pub fn position(d: &Doc) -> Option<f64> {
+    d.get("position").and_then(Value::as_f64)
+}
+/// The account and address of everyone a card is given to; older cards carry one person in fields of their own.
+pub fn assignees(card: &Doc) -> Vec<(String, String)> {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    match card.get("assignees") {
+        Some(Value::Array(list)) => list
+            .iter()
+            .filter(|m| m["uid"].is_string())
+            .map(|m| (text(&m["uid"]), text(&m["email"])))
+            .collect(),
+        _ if words(card, "assignee").is_empty() => vec![],
+        _ => vec![(
+            words(card, "assignee").into(),
+            words(card, "assignee_email").into(),
+        )],
+    }
+}
+/// Mine: given to me, or nobody's on a board of my own.
+pub fn is_mine(card: &Doc, me: &str) -> bool {
+    let people = assignees(card);
+    if people.is_empty() {
+        words(card, "_space").is_empty()
+    } else {
+        people.iter().any(|p| p.0 == me)
     }
 }
 
@@ -165,17 +201,31 @@ pub fn passed(notes: Vec<Doc>) -> Vec<Doc> {
     };
     notes.into_iter().filter_map(roll).collect()
 }
+/// Minutes spent so far, counting a running timer.
+pub fn spent(p: &Doc) -> f64 {
+    let running = parse(words(p, "timer_started"))
+        .map_or(0., |d| (Local::now() - d).num_seconds().max(0) as f64 / 60.);
+    p.get("spent_min")
+        .and_then(Value::as_f64)
+        .unwrap_or_default()
+        + running
+}
+pub fn running(p: &Doc) -> bool {
+    !words(p, "timer_started").is_empty()
+}
+pub fn toggle_timer(mut p: Doc) -> Doc {
+    if running(&p) {
+        p.insert("spent_min".into(), (spent(&p).round() as i64).into());
+        p.insert("timer_started".into(), Value::Null);
+    } else {
+        p.insert("timer_started".into(), now().into());
+    }
+    p
+}
 /// Ticks a card or a milestone; a running timer stops with it.
 pub fn plan_done(mut p: Doc, done: bool) -> Doc {
-    if done && let Some(started) = parse(words(&p, "timer_started")) {
-        let ran = (Local::now() - started).num_seconds().max(0) as f64 / 60.;
-        let spent = p
-            .get("spent_min")
-            .and_then(Value::as_f64)
-            .unwrap_or_default()
-            + ran;
-        p.insert("spent_min".into(), (spent.round() as i64).into());
-        p.insert("timer_started".into(), Value::Null);
+    if done && running(&p) {
+        p = toggle_timer(p);
     }
     p.insert("done".into(), done.into());
     p.insert(
@@ -250,7 +300,7 @@ impl Item {
         (self.done, self.minute(), self.rank)
     }
 }
-fn rank(priority: &str) -> u8 {
+pub fn rank(priority: &str) -> u8 {
     match priority {
         "urgent" => 0,
         "high" => 1,
@@ -294,18 +344,7 @@ pub fn items(notes: &[Doc], plans: &[Doc], me: &str, done: bool) -> Vec<Item> {
             .get(words(p, "board_id"))
             .filter(|_| done || !on(p, "done"))?;
         let (milestone, at) = (words(p, "type") == "milestone", due(p));
-        let people: Vec<&str> = match p.get("assignees") {
-            Some(Value::Array(list)) => list.iter().filter_map(|m| m["uid"].as_str()).collect(),
-            _ => Some(words(p, "assignee"))
-                .filter(|a| !a.is_empty())
-                .into_iter()
-                .collect(),
-        };
-        let mine = if people.is_empty() {
-            words(board, "_space").is_empty()
-        } else {
-            people.contains(&me)
-        };
+        let mine = is_mine(p, me);
         if words(p, "type") == "board" || if milestone { at.is_none() } else { !mine } {
             return None;
         }
@@ -409,9 +448,11 @@ mod tests {
             doc(
                 json!({"id": "c1", "type": "card", "board_id": "own", "title": "kart", "due_at": at(1, 12)}),
             ),
-            doc(json!({"id": "c2", "type": "card", "board_id": "shared", "title": "kimsenin"})),
             doc(
-                json!({"id": "c3", "type": "card", "board_id": "shared", "assignees": [{"uid": "me"}], "due_at": at(3, 15)}),
+                json!({"id": "c2", "type": "card", "board_id": "shared", "title": "kimsenin", "_space": "s1"}),
+            ),
+            doc(
+                json!({"id": "c3", "type": "card", "board_id": "shared", "_space": "s1", "assignees": [{"uid": "me"}], "due_at": at(3, 15)}),
             ),
             doc(json!({"id": "c4", "type": "card", "board_id": "own", "assignee": "other"})),
             doc(

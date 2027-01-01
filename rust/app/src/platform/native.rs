@@ -60,13 +60,31 @@ pub async fn open_store() -> Result<Box<dyn Store>, String> {
         Err(e) => Err(format!("{e:?}")),
     }
 }
-pub fn kept_language() -> Option<String> {
-    fs::read_to_string(data_dir().join("language")).ok()
+/// Small things this device remembers, each in a file of its own.
+pub fn kept(name: &str) -> Option<String> {
+    fs::read_to_string(data_dir().join(name)).ok()
 }
-pub fn keep_language(code: &str) {
-    // Chosen again next time when it cannot be kept.
-    let _ = fs::write(data_dir().join("language"), code);
+pub fn keep(name: &str, text: &str) {
+    // Done again next time when it cannot be kept.
+    let _ = fs::write(data_dir().join(name), text);
 }
+pub fn may_ask_to_notify() -> bool {
+    false
+}
+pub async fn ask_to_notify() {}
+/// Off the window's thread: the system can take its time.
+#[cfg(not(target_os = "android"))]
+pub fn notify(title: &str, body: &str) {
+    let mut note = notify_rust::Notification::new();
+    note.appname("Reminote").summary(title).body(body);
+    std::thread::spawn(move || {
+        if let Err(e) = note.show() {
+            eprintln!("No notification: {e}");
+        }
+    });
+}
+#[cfg(target_os = "android")]
+pub fn notify(_title: &str, _body: &str) {}
 pub async fn google_token() -> Option<String> {
     google::id_token(&config().site).await
 }

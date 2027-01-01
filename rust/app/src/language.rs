@@ -20,7 +20,7 @@ thread_local! {
     static TEXTS: [OnceCell<Map<String, Value>>; ALL.len()] = const { [const { OnceCell::new() }; ALL.len()] };
 }
 static LANGUAGE: GlobalSignal<usize> = Signal::global(|| {
-    let saved = platform::kept_language().and_then(|code| find(code.trim()));
+    let saved = platform::kept("language").and_then(|code| find(code.trim()));
     saved
         .or_else(|| system(&sys_locale::get_locale()?))
         .unwrap_or(0)
@@ -51,7 +51,7 @@ pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
 pub fn select(code: &str) {
     let Some(i) = find(code) else { return };
     *LANGUAGE.write() = i;
-    platform::keep_language(code);
+    platform::keep("language", code);
 }
 fn text(language: usize, key: &str) -> Option<String> {
     TEXTS.with(|all| {
@@ -68,6 +68,10 @@ pub fn t(key: &str) -> String {
 /// A text with one value in it.
 pub fn with(key: &str, value: impl ToString) -> String {
     t(key).replace("{{p0}}", &value.to_string())
+}
+
+pub fn with_two(key: &str, first: impl ToString, second: impl ToString) -> String {
+    with(key, first).replace("{{p1}}", &second.to_string())
 }
 
 // Dates, the way each language writes them
@@ -168,6 +172,9 @@ mod tests {
             include_str!("plan/agenda.rs"),
             include_str!("plan/calendar.rs"),
             include_str!("plan/editor.rs"),
+            include_str!("plan/boards.rs"),
+            include_str!("plan/card.rs"),
+            include_str!("reminders.rs"),
         ];
         let quoted = sources.iter().flat_map(|s| s.split('"').skip(1).step_by(2));
         let keys: Vec<_> = quoted

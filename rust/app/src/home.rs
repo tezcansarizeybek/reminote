@@ -3,11 +3,14 @@ use crate::{
     language::{self, t},
     plan::{
         agenda::Agenda,
+        boards::Planning,
         calendar::Calendar,
+        card::CardEditor,
         editor::{Editor, Open},
         items::passed,
         tasks::Tasks,
     },
+    reminders::Reminders,
     session::Account,
     sign_in::{Logo, SignOutButton},
     ui::{Icon, icon},
@@ -17,6 +20,7 @@ use dioxus::prelude::*;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
     Tasks,
+    Boards,
     Agenda,
     Calendar,
 }
@@ -31,6 +35,10 @@ pub struct Screen {
     pub tab: Signal<Tab>,
     pub look: Signal<Look>,
     pub editor: Signal<Option<Open>>,
+    /// The planning board that is open.
+    pub board: Signal<Option<String>>,
+    /// It is shown as a tree.
+    pub tree: Signal<bool>,
 }
 #[component]
 pub fn Home() -> Element {
@@ -39,6 +47,8 @@ pub fn Home() -> Element {
         tab: Signal::new(Tab::Tasks),
         look: Signal::new(Look::Month),
         editor: Signal::new(None),
+        board: Signal::new(None),
+        tree: Signal::new(false),
     });
     let mut menu = use_signal(|| false);
     // Special days that have gone by move on by themselves.
@@ -56,7 +66,7 @@ pub fn Home() -> Element {
         header { class: "top",
             div { class: "brand", Logo {} "Reminote" }
             nav { class: "nav plan-tabs", aria_label: t("main.ana_gezinme"),
-                for (to, d, label) in [(Tab::Tasks, icon::TODO, "notes.gorevler"), (Tab::Agenda, icon::BELL, "tasks.ajanda"), (Tab::Calendar, icon::CALENDAR, "nav.takvim")] {
+                for (to, d, label) in [(Tab::Tasks, icon::TODO, "notes.gorevler"), (Tab::Boards, icon::KANBAN, "planning.panolar"), (Tab::Agenda, icon::BELL, "tasks.ajanda"), (Tab::Calendar, icon::CALENDAR, "nav.takvim")] {
                     a { class: if to == tab { "on" }, role: "button", tabindex: "0", onclick: move |_| screen.tab.set(to), Icon { d } span { {t(label)} } }
                 }
             }
@@ -78,11 +88,17 @@ pub fn Home() -> Element {
             }
             match tab {
                 Tab::Tasks => rsx! { Tasks {} },
+                Tab::Boards => rsx! { Planning {} },
                 Tab::Agenda => rsx! { Agenda {} },
                 Tab::Calendar => rsx! { Calendar {} },
             }
         }
         if let Some(note) = (account.note)() { div { class: "note", role: "status", "{note}" } }
-        if let Some(open) = (screen.editor)() { Editor { open, onclose: move |_| screen.editor.set(None) } }
+        match (screen.editor)() {
+            Some(Open::Card(id)) => rsx! { CardEditor { key: "{id}", id, onclose: move |_| screen.editor.set(None) } },
+            Some(open) => rsx! { Editor { open, onclose: move |_| screen.editor.set(None) } },
+            None => rsx! {},
+        }
+        Reminders {}
     }
 }

@@ -5,16 +5,15 @@ use reminote_client::{
     Config,
     store::{Row, Rows, Store},
 };
-use std::collections::BTreeMap;
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
     IdbDatabase, IdbObjectStoreParameters, IdbOpenDbRequest, IdbRequest, IdbTransactionMode,
-    Storage,
+    MessageEvent, Notification, NotificationOptions, NotificationPermission, Storage,
 };
 
-/// Google's own window needs Firebase's script, which this page does not have yet.
-pub const GOOGLE: bool = false;
+pub const GOOGLE: bool = true;
 const DATABASE: &str = "reminote.app";
 const ROWS: &str = "rows";
 
@@ -33,16 +32,65 @@ pub fn config() -> Config {
 fn settings() -> Option<Storage> {
     window().local_storage().ok()?
 }
-pub fn kept_language() -> Option<String> {
-    settings()?.get_item("reminote.locale").ok()?
+/// Small things this browser remembers.
+pub fn kept(name: &str) -> Option<String> {
+    settings()?.get_item(&format!("reminote.app.{name}")).ok()?
 }
-pub fn keep_language(code: &str) {
+pub fn keep(name: &str, text: &str) {
     if let Some(s) = settings() {
-        let _ = s.set_item("reminote.locale", code);
+        let _ = s.set_item(&format!("reminote.app.{name}"), text);
     }
 }
+pub fn may_ask_to_notify() -> bool {
+    Reflect::has(&window(), &"Notification".into()).unwrap_or(false)
+        && Notification::permission() == NotificationPermission::Default
+}
+pub async fn ask_to_notify() {
+    if let Ok(asked) = Notification::request_permission() {
+        let _ = JsFuture::from(asked).await;
+    }
+}
+/// Some phones only notify through a service worker: the card in the corner has to do there.
+pub fn notify(title: &str, body: &str) {
+    if Reflect::has(&window(), &"Notification".into()).unwrap_or(false)
+        && Notification::permission() == NotificationPermission::Granted
+    {
+        let options = NotificationOptions::new();
+        options.set_body(body);
+        options.set_icon("/icon.png");
+        let _ = Notification::new_with_options(title, &options);
+    }
+}
+/// The site's sign-in page asks Google in a window of its own and hands the answer to this one; None when it was
+/// closed without one.
 pub async fn google_token() -> Option<String> {
-    None
+    let state = reminote_client::new_id().ok()? + &reminote_client::new_id().ok()?;
+    let page = format!("/desktop-signin.html#port=opener&state={state}&scopes=");
+    let popup = window()
+        .open_with_url_and_target_and_features(&page, "_blank", "popup,width=480,height=680")
+        .ok()??;
+    let answer = Rc::new(RefCell::new(None));
+    let heard = answer.clone();
+    let hear = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| {
+        let field = |name: &str| Reflect::get(&e.data(), &name.into()).ok()?.as_string();
+        if e.origin() == window().location().origin().unwrap_or_default()
+            && field("state").as_ref() == Some(&state)
+        {
+            *heard.borrow_mut() = field("id_token");
+        }
+    });
+    let hear = hear.as_ref().unchecked_ref();
+    window()
+        .add_event_listener_with_callback("message", hear)
+        .ok()?;
+    let mut closed = false;
+    while answer.borrow().is_none() && !closed {
+        // Its last words can still be on their way when it is gone.
+        closed = popup.closed().unwrap_or(true);
+        sleep(Duration::from_millis(300)).await;
+    }
+    let _ = window().remove_event_listener_with_callback("message", hear);
+    answer.take()
 }
 pub fn launch(app: fn() -> Element) {
     dioxus::launch(app);

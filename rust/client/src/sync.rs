@@ -72,6 +72,8 @@ pub struct Space {
     pub name: String,
     /// Only for shared files; None lets every member write.
     pub role: Option<Role>,
+    /// Account and address of everyone in it.
+    pub members: Vec<(String, String)>,
     modules: Value,
     version: u32,
     ciphers: BTreeMap<u32, Rc<Cipher>>,
@@ -846,6 +848,15 @@ impl Client {
 // Shared spaces
 
 impl Client {
+    /// Tells people on their phones that they were given something in this space.
+    pub async fn tell_assigned(&self, space: &str, people: &[String]) -> Result<()> {
+        let (session, _) = self.session()?;
+        let body = json!({"space": space, "uids": people, "kind": "assigned"});
+        self.api
+            .call(&session, Method::POST, "/api/notify", Some(&body))
+            .await
+            .map(drop)
+    }
     /// The server's last answer is kept, so that shared records open offline too.
     async fn remembered(&self, name: &str, path: &str) -> Result<Value> {
         let (session, run) = self.session()?;
@@ -967,12 +978,14 @@ impl Client {
                         .unwrap_or(Role::View)
                 }
             });
+            let members = s.members.into_iter().zip(s.member_emails).collect();
             spaces.insert(
                 s.id.clone(),
                 Space {
                     id: s.id,
                     name: s.name,
                     role,
+                    members,
                     modules: s.modules,
                     version: s.key_version,
                     ciphers,

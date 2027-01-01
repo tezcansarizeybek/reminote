@@ -6,6 +6,7 @@ use super::{
 use crate::{
     home::{Look, Screen, Tab},
     language::{self, t, with},
+    reminders::AskToNotify,
     session::Account,
     ui::{Icon, icon},
 };
@@ -68,6 +69,14 @@ pub fn Box(item: Item) -> Element {
     let label = format!("{} · {}", t("planning.tamamlandi"), item.title);
     rsx! { input { r#type: "checkbox", checked: done, aria_label: "{label}", oninput: move |_| account.tick_item(&item, !done) } }
 }
+/// What an item opens.
+pub fn opens(i: &Item) -> Open {
+    if i.coll == "notes" {
+        Open::Task(i.id.clone())
+    } else {
+        Open::Card(i.id.clone())
+    }
+}
 fn when(i: &Item) -> String {
     let Some(at) = i.due else {
         return String::new();
@@ -124,6 +133,7 @@ pub fn Agenda() -> Element {
                 {t("tasks.tamamlananlari_goster")}
             }
         }
+        AskToNotify {}
         if sorts.len() > 1 {
             div { class: "chips agenda-shows",
                 button { class: if chosen.is_none() { "chip on" } else { "chip" }, onclick: move |_| show.set(None), {t("fridge.tumu")} " " span { class: "count", "{total}" } }
@@ -154,12 +164,12 @@ pub fn Agenda() -> Element {
 #[component]
 fn Row(item: Item) -> Element {
     let mut screen = use_context::<Screen>();
-    let (id, editable) = (item.id.clone(), item.coll == "notes");
+    let (open, editable) = (opens(&item), !item.milestone);
     rsx! {
         li { class: if item.sort == Sort::Occasions { "special" } else if item.done { "done" },
             Box { item: item.clone() }
             if item.due.is_some() { span { class: "when", {when(&item)} } }
-            button { class: "link title", disabled: !editable, onclick: move |_| screen.editor.set(Some(Open::Task(id.clone()))), "{item.title}" }
+            button { class: "link title", disabled: !editable, onclick: move |_| screen.editor.set(Some(open.clone())), "{item.title}" }
             span { class: "muted where", "{item.place}" }
             if item.milestone { span { class: "pill", Icon { d: icon::FLAG } {t("planning.kilometre_tasi")} } }
             if item.repeat != super::dates::Repeat::None { span { class: "pill", Icon { d: icon::REPEAT } {repeat_label(item.repeat)} } }

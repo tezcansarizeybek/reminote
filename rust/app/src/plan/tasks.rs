@@ -1,30 +1,27 @@
-//! The list of to-dos.
+//! The list of to-dos, with the folders they are kept in.
 use super::{
     dates::Repeat,
     editor::{Open, new_task, repeat_label},
-    items::{all_day, due, folder, is_special, is_todo, overdue, repeat, words},
+    items::{all_day, by_position, due, folder, is_special, is_todo, overdue, repeat, words},
+    when::parse_when,
 };
 use crate::{
     home::Screen,
-    language::{self, t, with},
+    language::{self, t, with, with_two},
     session::Account,
-    ui::{Icon, icon},
+    ui::{Ask, Icon, Line, Sheet, icon},
 };
-use dioxus::{html::NamedKey, prelude::*};
+use chrono::Local;
+use dioxus::prelude::*;
 use reminote_client::{Doc, Place};
-use std::cmp::{Ordering, Reverse};
+use std::{cmp::Ordering, collections::BTreeMap};
 
-/// Pinned ones first, then those never placed by hand (the newest on top), then by their place.
+/// Pinned ones first.
 fn order(a: &Doc, b: &Doc) -> Ordering {
-    let pinned = |n: &Doc| n.get("is_pinned") != Some(&true.into());
-    let position = |n: &Doc| n.get("position").and_then(|p| p.as_f64());
-    let placed = match (position(a), position(b)) {
-        (None, None) => Reverse(words(a, "updated_at")).cmp(&Reverse(words(b, "updated_at"))),
-        (a, b) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
-    };
-    pinned(a)
-        .cmp(&pinned(b))
-        .then(placed)
+    let loose = |n: &Doc| n.get("is_pinned") != Some(&true.into());
+    loose(a)
+        .cmp(&loose(b))
+        .then_with(|| by_position(a, b))
         .then_with(|| words(a, "id").cmp(words(b, "id")))
 }
 /// When it is due, as the lists show it.
@@ -37,34 +34,83 @@ pub fn when(n: &Doc) -> Option<String> {
         format!("{day} {}", language::time(at.time()))
     })
 }
+fn title_of(n: &Doc) -> String {
+    match (words(n, "title").trim(), words(n, "content").trim()) {
+        ("", "") => t("notes.basliksiz"),
+        ("", text) => text.lines().next().unwrap_or_default().into(),
+        (title, _) => title.into(),
+    }
+}
 #[component]
 pub fn Tasks() -> Element {
     let account = use_context::<Account>();
     let mut screen = use_context::<Screen>();
     let mut title = use_signal(String::new);
     let mut done = use_signal(|| false);
+    // The open folder; the list shows what is outside of all of them otherwise.
+    let mut inside = use_signal(|| None::<String>);
     let client = account.records();
-    let mut list: Vec<Doc> = client
+    let all: Vec<Doc> = client
         .records("notes")
         .into_iter()
-        .filter(|n| is_todo(n) && !is_special(n) && (n["is_done"] == true) == done())
+        .filter(|n| is_todo(n) && !is_special(n))
         .collect();
+    // Gone once its last to-do has left it
+    let here = inside().filter(|f| all.iter().any(|n| folder(n).as_ref() == Some(f)));
+    let shown: Vec<Doc> = all
+        .iter()
+        .filter(|n| (n["is_done"] == true) == done())
+        .cloned()
+        .collect();
+    let mut folders: BTreeMap<String, Vec<Doc>> = BTreeMap::new();
+    for n in &shown {
+        if let Some(f) = folder(n) {
+            folders.entry(f).or_default().push(n.clone());
+        }
+    }
+    let total = shown.len();
+    let mut list: Vec<Doc> = shown.into_iter().filter(|n| folder(n) == here).collect();
     list.sort_by(order);
-    let mut add = move || {
-        let text = title().trim().to_owned();
-        if !text.is_empty() && account.save("notes", new_task(&text), &Place::Private) {
-            title.set(String::new());
+    let count = with(
+        "notes.kayit",
+        if here.is_some() { list.len() } else { total },
+    );
+    let mut add = {
+        let here = here.clone();
+        move || {
+            let text = title().trim().to_owned();
+            if text.is_empty() {
+                return;
+            }
+            // A time in it ("yarın 9'da") becomes its date.
+            let (due, rest) = parse_when(&text, Local::now()).unzip();
+            let mut task = new_task(rest.as_deref().filter(|r| !r.is_empty()).unwrap_or(&text));
+            if let Some(due) = due {
+                task.insert("due_at".into(), super::dates::iso(due).into());
+            }
+            if let Some(f) = &here {
+                task.insert("folder".into(), f.clone().into());
+            }
+            if account.save("notes", task, &Place::Private) {
+                title.set(String::new());
+                if let Some(due) = due {
+                    account.say(with(
+                        "notes.tarihi_ayarla",
+                        format!(
+                            "{} {}",
+                            language::short_day(due.date_naive()),
+                            language::time(due.time())
+                        ),
+                    ));
+                }
+            }
         }
     };
-    let count = with("notes.kayit", list.len());
+    let mut add_too = add.clone();
     rsx! {
         div { class: "line-add task-add",
-            input {
-                r#type: "text", value: "{title}", aria_label: t("shortcuts.yeni_gorev"),
-                oninput: move |e| title.set(e.value()),
-                onkeydown: move |e| if e.key() == Key::Named(NamedKey::Enter) { e.prevent_default(); add() },
-            }
-            button { class: "btn primary", onclick: move |_| add(), Icon { d: icon::PLUS } span { class: "hide-narrow", {t("admin.ekle")} } }
+            Line { value: title(), hint: t("tasks.hizli_ekle"), oninput: move |v| title.set(v), onenter: move |_| add() }
+            button { class: "btn primary", onclick: move |_| add_too(), Icon { d: icon::PLUS } span { class: "hide-narrow", {t("admin.ekle")} } }
         }
         div { class: "toolbar list-tools",
             div { class: "seg",
@@ -73,10 +119,22 @@ pub fn Tasks() -> Element {
             }
             span { class: "status", "{count}" }
         }
+        if let Some(name) = here.clone() {
+            FolderHead { name: name.clone(), notes: all.iter().filter(|n| folder(n).as_ref() == Some(&name)).cloned().collect::<Vec<_>>(), onmove: move |to| inside.set(to) }
+        } else if !folders.is_empty() {
+            div { class: "folder-row",
+                for (name, notes) in folders.clone() {
+                    button { key: "{name}", class: "folder-tile", onclick: { let name = name.clone(); move |_| inside.set(Some(name.clone())) },
+                        span { class: "folder-ico", Icon { d: icon::FOLDER } }
+                        span { class: "folder-text", b { "{name}" } small { {inside_of(&notes)} } }
+                    }
+                }
+            }
+        }
         if !client.is_ready() {
             p { class: "hint", {t("main.sifreli_kayitlariniz_hazirlaniyor")} }
-        } else if list.is_empty() {
-            p { class: "hint", {t("home.liste_bos")} }
+        } else if list.is_empty() && (here.is_some() || folders.is_empty()) {
+            p { class: "hint", {t(if here.is_some() { "folders.klasor_bos" } else { "home.liste_bos" })} }
         }
         div { class: "task-list", div { class: "grid",
             for n in list {
@@ -85,38 +143,98 @@ pub fn Tasks() -> Element {
         } }
     }
 }
+/// How many, and what is due next.
+fn inside_of(notes: &[Doc]) -> String {
+    let count = with("notes.kayit", notes.len());
+    let open = notes
+        .iter()
+        .filter(|n| n["is_done"] != true && due(n).is_some());
+    match open.min_by_key(|n| due(n)) {
+        Some(next) => format!("{count} · {}", with("folders.siradaki", title_of(next))),
+        None => count,
+    }
+}
+#[component]
+fn FolderHead(name: String, notes: Vec<Doc>, onmove: EventHandler<Option<String>>) -> Element {
+    let account = use_context::<Account>();
+    let mut renaming = use_signal(|| None::<String>);
+    let mut asked = use_signal(|| false);
+    let place = move |notes: &[Doc], to: &str| {
+        for n in notes {
+            let mut n = n.clone();
+            n.insert("folder".into(), to.into());
+            account.put("notes", n);
+        }
+    };
+    let question = with_two("folders.klasoru_kaldir_onay", &name, notes.len());
+    let (all, old) = (notes.clone(), name.clone());
+    let rename = move |_| {
+        let to = renaming()
+            .unwrap_or_default()
+            .trim()
+            .trim_start_matches('@')
+            .to_owned();
+        if !to.is_empty() && to != old {
+            place(&all, &to);
+            onmove(Some(to));
+        }
+        renaming.set(None);
+    };
+    rsx! {
+        div { class: "folder-head",
+            button { class: "btn small", onclick: move |_| onmove(None), Icon { d: icon::BACK } {t("notes.gorevler")} }
+            h3 { span { class: "folder-ico", Icon { d: icon::FOLDER } } "{name}" }
+            button { class: "btn small", onclick: { let name = name.clone(); move |_| renaming.set(Some(name.clone())) }, Icon { d: icon::EDIT } {t("folders.yeniden_adlandir")} }
+            button { class: "btn small", title: t("folders.klasoru_kaldir_aciklama"), onclick: move |_| asked.set(true), {t("folders.klasoru_kaldir")} }
+        }
+        if let Some(text) = renaming() {
+            Sheet { title: t("folders.yeniden_adlandir"), onclose: move |_| renaming.set(None),
+                label { class: "field", {t("folders.yeni_ad")} input { r#type: "text", value: "{text}", oninput: move |e| renaming.set(Some(e.value())) } }
+                div { class: "row foot", span { class: "spacer" } button { class: "btn primary", onclick: rename, {t("ai.kaydet")} } }
+            }
+        }
+        if asked() {
+            Ask { text: question, yes: t("folders.klasoru_kaldir"), onanswer: move |yes| { asked.set(false); if yes { place(&notes, ""); onmove(None) } } }
+        }
+    }
+}
 #[component]
 fn Task(note: Doc, onopen: EventHandler<String>) -> Element {
     let account = use_context::<Account>();
     let (id, finished) = (words(&note, "id").to_owned(), note["is_done"] == true);
+    let pinned = note.get("is_pinned") == Some(&true.into());
     let late = !finished && due(&note).is_some_and(|d| overdue(d, all_day(&note)));
-    let title = match (words(&note, "title").trim(), words(&note, "content").trim()) {
-        ("", "") => t("notes.basliksiz"),
-        ("", text) => text.lines().next().unwrap_or_default().into(),
-        (title, _) => title.into(),
-    };
+    let title = title_of(&note);
     let tags: Vec<String> = note["tags"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|t| Some(format!("#{}", t.as_str()?)))
         .collect();
-    let (at, again, folder) = (when(&note), repeat(&note), folder(&note));
+    let (at, again) = (when(&note), repeat(&note));
+    let pin = {
+        let note = note.clone();
+        move |_| {
+            let mut note = note.clone();
+            note.insert("is_pinned".into(), (!pinned).into());
+            account.put("notes", note);
+        }
+    };
     rsx! {
-        article { class: if finished { "card done" } else { "card" },
+        article { class: if finished { "card done" } else if pinned { "card pinned" } else { "card" },
             h3 {
                 input {
                     r#type: "checkbox", class: "todo-box", checked: finished, aria_label: t("notes.tamamlandi"),
                     oninput: move |_| account.tick("notes", &note, !finished),
                 }
                 button { class: "link title", onclick: move |_| onopen(id.clone()), "{title}" }
+                button { class: "pin-toggle", aria_pressed: pinned, aria_label: t(if pinned { "notes.sabitlemeyi_kaldir" } else { "notes.sabitle" }), onclick: pin, Icon { d: icon::PIN } }
             }
-            if at.is_some() || again != Repeat::None || !tags.is_empty() || folder.is_some() {
+            if at.is_some() || again != Repeat::None || !tags.is_empty() {
                 div { class: "meta shown",
                     if let Some(at) = at { span { class: if late { "due late" } else { "due" }, Icon { d: icon::BELL } "{at}" } }
                     if again != Repeat::None { span { class: "pill", Icon { d: icon::REPEAT } {repeat_label(again)} } }
                     for tag in tags { span { class: "tag", "{tag}" } }
-                    if let Some(folder) = folder { span { class: "folder-chip", "{folder}" } }
                 }
             }
         }

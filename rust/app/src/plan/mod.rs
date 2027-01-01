@@ -1,6 +1,10 @@
 pub mod agenda;
+pub mod board;
+pub mod boards;
 pub mod calendar;
+pub mod card;
 pub mod dates;
 pub mod editor;
 pub mod items;
 pub mod tasks;
+pub mod when;

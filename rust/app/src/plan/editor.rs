@@ -6,21 +6,23 @@ use super::{
 use crate::{
     language::{t, with},
     session::Account,
-    ui::{Choice, DayField, Sheet, read_time},
+    ui::{Choice, DayField, Line, Sheet, read_time},
 };
-use chrono::{NaiveDate, NaiveTime};
+use chrono::{DateTime, Local, NaiveDate, NaiveTime, Timelike};
 use dioxus::prelude::*;
 use reminote_client::{Doc, Place};
 use serde_json::{Value, json};
 
 /// What the editor has open.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Open {
     New(Option<NaiveDate>),
     /// By its id.
     Task(String),
+    /// A card of a board, by its id.
+    Card(String),
 }
-const MORNING: NaiveTime = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+pub const MORNING: NaiveTime = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
 /// Minutes before the due time.
 const REMINDS: [Option<i64>; 9] = [
     None,
@@ -57,11 +59,58 @@ pub fn new_task(title: &str) -> Doc {
     let fields = json!({"kind": "todo", "title": title, "content": "", "is_done": false, "is_pinned": false, "due_at": null, "tags": [], "has_audio": false});
     fields.as_object().cloned().unwrap_or_default()
 }
+/// A day, and the time on it.
+#[component]
+pub fn When(
+    day: Signal<Option<NaiveDate>>,
+    time: Signal<String>,
+    #[props(default)] whole_day: bool,
+) -> Element {
+    let bad = read_time(&time()).is_none();
+    rsx! {
+        div { class: "fields",
+            DayField { label: t("tasks.son_tarih"), value: day(), onchoose: move |d| day.set(d) }
+            if day().is_some() && !whole_day {
+                label { class: if bad { "choice bad" } else { "choice" }, span { {t("habits.saat")} }
+                    input { r#type: "text", class: "time", value: "{time}", oninput: move |e| time.set(e.value()) }
+                }
+            }
+        }
+    }
+}
+/// The due time to store, or None when it is as it was: seconds that are not shown stay.
+pub fn due_change(
+    before: Option<DateTime<Local>>,
+    day: Option<NaiveDate>,
+    time: NaiveTime,
+) -> Option<Value> {
+    let shown = |t: NaiveTime| (t.hour(), t.minute());
+    let same = match (before, day) {
+        (Some(b), Some(d)) => b.date_naive() == d && shown(b.time()) == shown(time),
+        (b, d) => b.is_none() && d.is_none(),
+    };
+    (!same).then(|| day.map_or(Value::Null, |d| iso(local(d.and_time(time))).into()))
+}
+#[component]
+pub fn Remind(value: Signal<Option<i64>>) -> Element {
+    let options: Vec<_> = REMINDS
+        .iter()
+        .map(|m| (json!(m).to_string(), remind_label(*m)))
+        .collect();
+    rsx! { Choice { label: t("tasks.hatirlatici"), value: json!(value()).to_string(), options, onchoose: move |m: String| value.set(m.parse().ok()) } }
+}
+/// What a record says about reminding: without a word it is at the due time.
+pub fn reminds(d: &Doc) -> Option<i64> {
+    match d.get("remind") {
+        Some(Value::Null) => None,
+        v => Some(v.and_then(Value::as_i64).filter(|m| *m >= 0).unwrap_or(0)),
+    }
+}
 #[component]
 pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     let account = use_context::<Account>();
     let start = use_hook(|| match &open {
-        Open::New(_) => new_task(""),
+        Open::New(_) | Open::Card(_) => new_task(""),
         Open::Task(id) => account
             .client()
             .record("notes", id)
@@ -71,16 +120,14 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     let at = due(&start);
     let mut title = use_signal(|| words(&start, "title").to_owned());
     let mut content = use_signal(|| words(&start, "content").to_owned());
-    let mut day = use_signal(|| match &open {
+    let day = use_signal(|| match &open {
         Open::New(day) => *day,
         _ => at.map(|d| d.date_naive()),
     });
-    let mut time = use_signal(|| at.map_or(MORNING, |d| d.time()).format("%H:%M").to_string());
+    let time = use_signal(|| at.map_or(MORNING, |d| d.time()).format("%H:%M").to_string());
     let mut again = use_signal(|| repeat(&start));
-    let mut remind = use_signal(|| match start.get("remind") {
-        Some(Value::Null) => None,
-        v => Some(v.and_then(Value::as_i64).unwrap_or(0)),
-    });
+    let remind = use_signal(|| reminds(&start));
+    let mut folder = use_signal(|| words(&start, "folder").to_owned());
     // Its day is its date: a time would be made up.
     let (whole_day, occasion) = (
         all_day(&start),
@@ -117,17 +164,13 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
             );
             let reminds = start.get("remind").cloned().unwrap_or(json!(0));
             set("remind", json!(remind()), reminds);
-            // Seconds that the field does not show stay as they were.
-            let same = at.is_some_and(|d| {
-                day() == Some(d.date_naive())
-                    && d.format("%H:%M").to_string() == at_time.format("%H:%M").to_string()
-            });
-            if !same {
-                set(
-                    "due_at",
-                    day().map_or(Value::Null, |d| iso(local(d.and_time(at_time))).into()),
-                    of("due_at"),
-                );
+            set(
+                "folder",
+                folder().trim().into(),
+                words(&start, "folder").into(),
+            );
+            if let Some(at_time) = due_change(at, day(), at_time) {
+                set("due_at", at_time, of("due_at"));
             }
             let place = doc
                 .get("_space")
@@ -148,14 +191,7 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
                 textarea { rows: "5", value: "{content}", oninput: move |e| content.set(e.value()) }
             }
             if !occasion {
-                div { class: "fields",
-                    DayField { label: t("tasks.son_tarih"), value: day(), onchoose: move |d| day.set(d) }
-                    if day().is_some() && !whole_day {
-                        label { class: if bad_time { "choice bad" } else { "choice" }, span { {t("habits.saat")} }
-                            input { r#type: "text", class: "time", value: "{time}", oninput: move |e| time.set(e.value()) }
-                        }
-                    }
-                }
+                When { day, time, whole_day }
             }
             if day().is_some() {
                 div { class: "fields",
@@ -163,9 +199,11 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
                         Choice { label: t("tasks.tekrar"), value: again().name(), options: Repeat::ALL.iter().map(|r| (r.name().to_owned(), repeat_label(*r))).collect::<Vec<_>>(),
                             onchoose: move |r: String| again.set(Repeat::read(&r)) }
                     }
-                    Choice { label: t("tasks.hatirlatici"), value: json!(remind()).to_string(), options: REMINDS.iter().map(|m| (json!(m).to_string(), remind_label(*m))).collect::<Vec<_>>(),
-                        onchoose: move |m: String| remind.set(m.parse().ok()) }
+                    Remind { value: remind }
                 }
+            }
+            if !occasion && !words(&start, "folder").starts_with('@') {
+                label { class: "field", {t("folders.klasor")} Line { value: folder(), hint: t("folders.ornek_is"), oninput: move |v| folder.set(v) } }
             }
             div { class: "row foot",
                 if !is_new {

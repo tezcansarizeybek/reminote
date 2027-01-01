@@ -179,6 +179,22 @@ impl Account {
     pub fn save(self, coll: &str, record: Doc, to: &Place) -> bool {
         self.done(self.client().save(coll, record, to).map(drop))
     }
+    /// The same, and the record's id.
+    pub fn save_as(self, coll: &str, record: Doc, to: &Place) -> Option<String> {
+        let saved = self.client().save(coll, record, to);
+        let id = saved.as_ref().ok().cloned();
+        self.done(saved.map(drop));
+        id
+    }
+    /// Their phones hear of it. Without a connection they see it when they open the app.
+    pub fn tell_assigned(self, space: &str, people: Vec<String>) {
+        let space = space.to_owned();
+        if !space.is_empty() {
+            spawn_forever(async move {
+                let _ = self.client().tell_assigned(&space, &people).await;
+            });
+        }
+    }
     /// Saves a record where it was read.
     pub fn put(self, coll: &str, record: Doc) -> bool {
         let place = record
@@ -235,7 +251,7 @@ impl Account {
             self.say(language::with("calendar.tasindi", language::short_day(day)));
         }
     }
-    fn say(mut self, text: String) {
+    pub fn say(mut self, text: String) {
         self.note.set(Some(text.clone()));
         spawn_forever(async move {
             sleep(Duration::from_secs(4)).await;

@@ -1,5 +1,6 @@
 // Opened in the system browser by the desktop app (rust/desktop/src/google.rs). Asks Google, then
-// posts the answer to the address the app listens on, on this computer only.
+// posts the answer to the address the app listens on, on this computer only. The client in Rust opens it from
+// the site itself (rust/app/src/platform/web.rs) and is told in the window that opened this one.
 import './style.css';
 import { initializeApp } from 'firebase/app';
 import { browserPopupRedirectResolver, connectAuthEmulator, GoogleAuthProvider, inMemoryPersistence, initializeAuth, signInWithPopup, signOut } from 'firebase/auth';
@@ -16,7 +17,8 @@ const port = Number(wanted.get('port'));
 const state = wanted.get('state') ?? '';
 const scopes = (wanted.get('scopes') ?? '').split(' ').filter(Boolean);
 history.replaceState(null, '', location.pathname);
-const valid = Number.isInteger(port) && port > 1023 && port < 65536 && /^[0-9a-f]{48}$/.test(state) && scopes.every((s) => SCOPES.includes(s));
+const opener = wanted.get('port') === 'opener' ? (window.opener as Window | null) : null;
+const valid = (!!opener || Number.isInteger(port) && port > 1023 && port < 65536) && /^[0-9a-f]{48}$/.test(state) && scopes.every((s) => SCOPES.includes(s));
 
 document.documentElement.lang = tr ? 'tr' : 'en';
 const purpose = scopes.length
@@ -30,6 +32,11 @@ document.querySelector('#app')!.innerHTML = `<div class="center"><div class="pan
 </div></div>`;
 
 function hand(name: string, value: string) {
+  if (opener) {
+    // Only a page of this site hears it.
+    opener.postMessage({ state, [name]: value }, location.origin);
+    return window.close();
+  }
   const form = document.createElement('form');
   form.method = 'post';
   form.action = `http://127.0.0.1:${port}/`;

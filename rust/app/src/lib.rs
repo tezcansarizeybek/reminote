@@ -4,6 +4,7 @@ mod home;
 mod language;
 mod plan;
 mod platform;
+mod reminders;
 mod session;
 mod sign_in;
 mod ui;
@@ -14,11 +15,12 @@ use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 5] = [
+const STYLES: [&str; 6] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
     include_str!("../../../web/src/calendar.css"),
+    include_str!("../../../web/src/reminder-card.css"),
     include_str!("app.css"),
 ];
 
