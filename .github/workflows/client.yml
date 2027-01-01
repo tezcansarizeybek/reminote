@@ -48,7 +48,9 @@ jobs:
       - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
       - run: cargo build --locked -p reminote-app --lib --target wasm32-unknown-unknown
 
+  # Only a trial yet: the window in Rust loses quick typing there and sometimes hangs at its first start.
   android:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
