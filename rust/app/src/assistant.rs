@@ -359,46 +359,53 @@ pub fn Assistant() -> Element {
     let on_model = minds.now().is_some();
     let busy = asking().is_some();
     rsx! {
-        div { class: "row",
-            button { class: "btn", onclick: move |_| thread.push(Said { mine: false, title: either("Bugünüm", "My day"), text: my_day(account) }), Icon { d: icon::CALENDAR } {either("Bugünüm", "My day")} }
-            PickMind { all: minds.all, chosen: minds.chosen }
-            if on_model { Choice { label: either("Not ekle", "Add a note"), value: note(), options: notes, onchoose: move |id| note.set(id) } }
-        }
-        div { class: "assist-thread", aria_live: "polite",
-            if thread().is_empty() { p { class: "muted", {match ((minds.all)().is_some(), minds.now()) {
-                (_, Some(Mind::Server)) => either("Yazdıkların ve eklediğin metin yanıt için NVIDIA’ya gönderilir.", "What you write and add is sent to NVIDIA for the answer."),
-                (_, Some(Mind::Here(_))) => either("Model bu bilgisayarda çalışır. Yazdıkların cihazdan çıkmaz.", "The model runs on this computer. What you write stays on it."),
-                (true, None) => either("Soru yanıtlayan model bu hesapta açık değil. Ollama kuruluysa bilgisayarındaki modeller burada görünür. Bugünüm kayıtlarından hazırlanır ve cihazdan çıkmaz.", "The model that answers questions is not open to this account. With Ollama installed, the models on your computer show up here. My day is made from your records and stays on this device."),
-                (false, _) => t("admin.yukleniyor"),
-            }} } }
-            for (i, s) in thread().into_iter().enumerate() {
-                article { key: "{i}", class: if s.mine { "assist-msg mine" } else { "assist-msg" },
-                    if s.mine { "{s.text}" } else {
-                        Markdown { text: s.text.clone() }
-                        div { class: "row",
-                            button { class: "btn small", onclick: { let text = s.text.clone(); move |_| if platform::copy(&text) { account.say(t("notes.panoya_kopyalandi")) } }, {either("Kopyala", "Copy")} }
-                            button { class: "btn small", onclick: { let s = s.clone(); move |_| screen.editor.set(Some(Open::NewNote { title: s.title.chars().take(80).collect(), content: s.text.clone(), folder: String::new(), tags: vec![] })) }, {either("Not yap", "Make a note")} }
+            div { class: "row",
+                button { class: "btn", onclick: move |_| thread.push(Said { mine: false, title: either("Bugünüm", "My day"), text: my_day(account) }), Icon { d: icon::CALENDAR } {either("Bugünüm", "My day")} }
+                PickMind { all: minds.all, chosen: minds.chosen }
+                if on_model { Choice { label: either("Not ekle", "Add a note"), value: note(), options: notes, onchoose: move |id| note.set(id) } }
+            }
+            div { class: "assist-thread", aria_live: "polite",
+                if thread().is_empty() { p { class: "muted", {match ((minds.all)().is_some(), minds.now()) {
+                    (_, Some(Mind::Server)) => either("Yazdıkların ve eklediğin metin yanıt için NVIDIA’ya gönderilir.", "What you write and add is sent to NVIDIA for the answer."),
+                    (_, Some(Mind::Here(_))) => either("Model bu bilgisayarda çalışır. Yazdıkların cihazdan çıkmaz.", "The model runs on this computer. What you write stays on it."),
+                    (true, None) => either("Soru yanıtlayan model bu hesapta açık değil. Ollama kuruluysa bilgisayarındaki modeller burada görünür. Bugünüm kayıtlarından hazırlanır ve cihazdan çıkmaz.", "The model that answers questions is not open to this account. With Ollama installed, the models on your computer show up here. My day is made from your records and stays on this device."),
+                    (false, _) => t("admin.yukleniyor"),
+                }} } }
+                for (i, s) in thread().into_iter().enumerate() {
+                    article { key: "{i}", class: if s.mine { "assist-msg mine" } else { "assist-msg" },
+                        if s.mine { "{s.text}" } else {
+                            Markdown { text: s.text.clone() }
+                            div { class: "row",
+                                button { class: "btn small", onclick: { let text = s.text.clone(); move |_| if platform::copy(&text) { account.say(t("notes.panoya_kopyalandi")) } }, {either("Kopyala", "Copy")} }
+                                button { class: "btn small", onclick: { let s = s.clone(); move |_| screen.editor.set(Some(Open::NewNote { title: s.title.chars().take(80).collect(), content: s.text.clone(), folder: String::new(), tags: vec![] })) }, {either("Not yap", "Make a note")} }
+                            }
                         }
                     }
                 }
             }
-        }
-        if on_model {
-            div { class: "row",
-                button { class: "btn small", disabled: busy, onclick: move |_| act("sum"), {either("Özetle", "Summarize")} }
-                button { class: "btn small", disabled: busy, onclick: move |_| act("fix"), {either("Düzelt", "Correct")} }
-                button { class: "btn small", disabled: busy, onclick: move |_| act("translate"), {either("Çevir", "Translate")} }
-                button { class: "btn small", disabled: busy, onclick: records, {either("Kayıtlara ayır", "Turn into records")} }
+            if on_model {
+                div { class: "row",
+                    button { class: "btn small", disabled: busy, onclick: move |_| act("sum"), {either("Özetle", "Summarize")} }
+                    button { class: "btn small", disabled: busy, onclick: move |_| act("fix"), {either("Düzelt", "Correct")} }
+                    button { class: "btn small", disabled: busy, onclick: move |_| act("translate"), {either("Çevir", "Translate")} }
+                    button { class: "btn small", disabled: busy, onclick: records, {either("Kayıtlara ayır", "Turn into records")} }
+                }
+                textarea { rows: "3", value: "{question}", aria_label: either("Mesaj", "Message"), placeholder: either("Sorunu yaz ya da metni yapıştır", "Ask, or paste a text"), oninput: move |e| question.set(e.value()) }
+                div { class: "row",
+    // One button for both: the window's renderer gives up on one that comes and goes between two pictures.
+                    button { class: if busy { "btn" } else { "btn primary" }, disabled: !busy && question().trim().is_empty(), onclick: move |_| {
+                        if let Some(task) = asking.take() {
+                            task.cancel();
+                            status.set(either("Durduruldu", "Stopped"));
+                        } else {
+                            send(())
+                        }
+                    }, {if busy { either("Durdur", "Stop") } else { either("Gönder", "Send") }} }
+                }
             }
-            textarea { rows: "3", value: "{question}", aria_label: either("Mesaj", "Message"), placeholder: either("Sorunu yaz ya da metni yapıştır", "Ask, or paste a text"), oninput: move |e| question.set(e.value()) }
-            div { class: "row",
-                if busy { button { class: "btn", onclick: move |_| { if let Some(task) = asking.take() { task.cancel() } status.set(either("Durduruldu", "Stopped")) }, {either("Durdur", "Stop")} } }
-                else { button { class: "btn primary", disabled: question().trim().is_empty(), onclick: move |_| send(()), {either("Gönder", "Send")} } }
-            }
+            if !status().is_empty() { p { class: "hint", role: "status", "{status}" } }
+            if !found().is_empty() { Review { items: found(), onclose: move |saved| { found.set(vec![]); if saved { question.set(String::new()) } } } }
         }
-        if !status().is_empty() { p { class: "hint", role: "status", "{status}" } }
-        if !found().is_empty() { Review { items: found(), onclose: move |saved| { found.set(vec![]); if saved { question.set(String::new()) } } } }
-    }
 }
 
 // A text turned into records
