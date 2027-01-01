@@ -287,12 +287,15 @@ pub fn Line(
     hint: String,
     oninput: EventHandler<String>,
     #[props(default)] onenter: EventHandler<()>,
+    /// Ready to be written in when it appears.
+    #[props(default)]
+    first: bool,
 ) -> Element {
     let empty = value.is_empty() && cfg!(not(target_arch = "wasm32"));
     rsx! {
         div { class: "line",
             input {
-                r#type: "text", value: "{value}", placeholder: "{hint}", aria_label: "{hint}", oninput: move |e| oninput(e.value()),
+                r#type: "text", onmounted: move |e| async move { if first { let _ = e.set_focus(true).await; } }, value: "{value}", placeholder: "{hint}", aria_label: "{hint}", oninput: move |e| oninput(e.value()),
                 onkeydown: move |e| if e.key() == Key::Named(NamedKey::Enter) { e.prevent_default(); onenter(()) },
             }
             if empty { span { class: "ghost", "aria-hidden": "true", "{hint}" } }

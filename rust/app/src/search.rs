@@ -453,7 +453,7 @@ pub fn Finder(onclose: EventHandler<()>) -> Element {
     };
     rsx! {
         Sheet { title: t("main.ara"), class: "wide-sheet finder", onclose,
-            div { class: "search", Line { value: query(), hint: t("main.ara"), oninput: move |v| query.set(v), onenter: move |()| if let Some((e, _)) = found().first() { go(e.goal.clone()) } } }
+            div { class: "search", Line { value: query(), hint: t("main.ara"), first: true, oninput: move |v| query.set(v), onenter: move |()| if let Some((e, _)) = found().first() { go(e.goal.clone()) } } }
             if found().is_empty() && query().trim().chars().count() > 1 { p { class: "hint", role: "status", {t("notes.eslesen_not_yok")} } }
             div { class: "found",
                 for (e, part) in found() {

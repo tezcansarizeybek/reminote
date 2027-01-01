@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, rust-client]
-    paths: ['rust/app/**', 'rust/client/**', 'rust/vault/**', 'web/src/locales/**', 'Cargo.lock', '.github/workflows/client.yml']
+    paths: ['rust/app/**', 'rust/client/**', 'rust/ffmpeg/**', 'rust/vault/**', 'web/src/locales/**', 'Cargo.lock', '.github/workflows/client.yml']
 
 permissions:
   contents: read

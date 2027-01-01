@@ -429,7 +429,7 @@ pub fn FromWeb(onclose: EventHandler<()>) -> Element {
     rsx! {
         Sheet { title: t("recipes.web_de_tarif_ara"), class: "wide-sheet", onclose,
             div { class: "invite-row",
-                Line { value: text(), hint: format!("{} / {}", t("recipes.ad"), t("recipes.tarif_baglantisi")), oninput: move |v| text.set(v), onenter: search }
+                Line { value: text(), hint: format!("{} / {}", t("recipes.ad"), t("recipes.tarif_baglantisi")), first: true, oninput: move |v| text.set(v), onenter: search }
                 button { class: "btn primary", disabled: text().trim().is_empty(), onclick: move |_| search(()), {t("main.ara")} }
             }
             div { class: "found",
