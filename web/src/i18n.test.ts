@@ -17,6 +17,8 @@ test('all 15 locale catalogs cover the same messages and preserve interpolation'
     assert.deepEqual(Object.keys(messages).sort(), keys, file);
     for (const key of keys) {
       assert.ok(messages[key].trim(), `${file}: ${key} is empty`);
+      // A line of its own in a one-line text is a neighbour's that slipped in.
+      assert.equal(messages[key].split('\n').length, source[key].split('\n').length, `${file}: ${key} has lines of another text`);
       assert.deepEqual(parameters(messages[key]), parameters(source[key]), `${file}: ${key}`);
     }
   }
