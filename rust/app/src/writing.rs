@@ -177,9 +177,9 @@ pub fn Writing(
         let now = text.peek().clone();
         let end = last.peek().unwrap_or_else(|| now.chars().count());
         let (new, at) = apply(&now, platform::caret(id).unwrap_or((end, end)), mark);
-        text.set(new);
+        text.set(new.clone());
         last.set(Some(at.1));
-        platform::set_caret(id, at.0, at.1);
+        platform::set_caret(id, new, at.0, at.1);
         oninput(());
     };
     rsx! {

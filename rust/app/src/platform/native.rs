@@ -157,7 +157,7 @@ pub fn forget_address(_address: &str) {}
 pub fn caret(_id: &str) -> Option<(usize, usize)> {
     None
 }
-pub fn set_caret(_id: &'static str, _from: usize, _to: usize) {}
+pub fn set_caret(_id: &'static str, _text: String, _from: usize, _to: usize) {}
 pub fn may_ask_to_notify() -> bool {
     false
 }

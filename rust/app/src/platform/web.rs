@@ -111,16 +111,20 @@ pub fn caret(id: &str) -> Option<(usize, usize)> {
         chars(area.selection_end().ok()??),
     ))
 }
-/// Once the text has been drawn: that puts the caret at its end.
-pub fn set_caret(id: &'static str, from: usize, to: usize) {
-    gloo_timers::callback::Timeout::new(0, move || {
-        let Some(area) = text_area(id) else { return };
-        let text = area.value();
+/// Selects part of `text` once it has been drawn: drawing puts the caret at the end.
+pub fn set_caret(id: &'static str, text: String, from: usize, to: usize) {
+    wasm_bindgen_futures::spawn_local(async move {
         let units = |n: usize| text.chars().take(n).map(char::len_utf16).sum::<usize>() as u32;
-        let _ = area.focus();
-        let _ = area.set_selection_range(units(from), units(to));
-    })
-    .forget();
+        for _ in 0..30 {
+            sleep(Duration::from_millis(10)).await;
+            let Some(area) = text_area(id) else { return };
+            if area.value() == text {
+                let _ = area.focus();
+                let _ = area.set_selection_range(units(from), units(to));
+                return;
+            }
+        }
+    });
 }
 /// Downloads it.
 pub async fn offer(name: &str, mime: &str, bytes: Vec<u8>) -> Result<bool, String> {

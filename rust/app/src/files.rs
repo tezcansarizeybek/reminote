@@ -268,6 +268,15 @@ impl Thing {
         }
     }
 }
+/// A space of shared files has no name the server could not read: it goes by what is in it.
+pub fn space_name(account: Account, id: &str, name: &str) -> String {
+    let docs = inside(account, &Some(id.to_owned()));
+    let first = docs.iter().map(|d| tidy(words(d, "path"))).min();
+    first
+        .and_then(|p| p.split('/').next().map(str::to_owned))
+        .filter(|p| !p.is_empty())
+        .unwrap_or_else(|| name.to_owned())
+}
 pub async fn bytes_of(account: Account, d: &Doc) -> Option<File> {
     account
         .client()
@@ -436,7 +445,7 @@ pub fn Files() -> Element {
         if !spaces.is_empty() {
             div { class: "chips",
                 button { class: if here.is_none() { "chip on" } else { "chip" }, onclick: move |_| { scope.set(None); folder.set(String::new()) }, Icon { d: icon::LOCK } " " {t("places.kisisel")} }
-                for s in spaces.clone() { button { key: "{s.id}", class: if here.as_ref() == Some(&s.id) { "chip on" } else { "chip" }, onclick: move |_| { scope.set(Some(s.id.clone())); folder.set(String::new()) }, Icon { d: icon::USERS } " {s.name}" } }
+                for s in spaces.clone() { button { key: "{s.id}", class: if here.as_ref() == Some(&s.id) { "chip on" } else { "chip" }, onclick: move |_| { scope.set(Some(s.id.clone())); folder.set(String::new()) }, Icon { d: if s.role.is_some() { icon::FILE } else { icon::USERS } } " " {if s.role.is_some() { space_name(account, &s.id, &s.name) } else { s.name.clone() }} } }
             }
         }
         div { class: "page-head",

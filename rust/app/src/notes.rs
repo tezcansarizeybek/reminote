@@ -17,7 +17,7 @@ use crate::{
     platform,
     session::Account,
     templates::{SaveTemplate, Templates},
-    ui::{Ask, Empty, Field, Icon, Sheet, Swatches, Who, color_class, icon, read_time},
+    ui::{Ask, Empty, Field, Icon, Line, Sheet, Swatches, Who, color_class, icon, read_time},
     writing::Writing,
 };
 use dioxus::{
@@ -477,7 +477,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
                 button { class: "btn small", r#type: "button", title: t("templates.sablon_olarak_kaydet"), aria_label: t("templates.sablon_olarak_kaydet"), onclick: move |_| over.set(Some(Over::Template)), Icon { d: icon::LAYOUT } }
                 button { class: if pinned() { "btn small on" } else { "btn small" }, r#type: "button", aria_pressed: pinned(), aria_label: t("notes.sabitle"), onclick: move |_| pinned.toggle(), Icon { d: icon::PIN } }
             }
-            input { r#type: "text", class: "title-input", value: "{title}", placeholder: t("planning.baslik"), aria_label: t("planning.baslik"), oninput: move |e| title.set(e.value()) }
+            div { class: "title-line", Line { value: title(), hint: t("planning.baslik"), oninput: move |v| title.set(v) } }
             if writing() {
                 Writing { id: "note-text", text: content, label: t("notes.metin"), beside: beside() }
             } else {

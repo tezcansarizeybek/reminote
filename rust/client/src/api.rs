@@ -148,6 +148,21 @@ impl Api {
         .await
         .map(drop)
     }
+    pub async fn is_verified(&self, session: &Session) -> Result<bool> {
+        let token = self.token(session, false).await?;
+        let known = self.identity("lookup", json!({"idToken": token})).await?;
+        Ok(known["users"][0]["emailVerified"] == true)
+    }
+    /// Sends a link that shows the address is theirs.
+    pub async fn verify_email(&self, session: &Session) -> Result<()> {
+        let token = self.token(session, false).await?;
+        self.identity(
+            "sendOobCode",
+            json!({"requestType": "VERIFY_EMAIL", "idToken": token}),
+        )
+        .await
+        .map(drop)
+    }
     pub fn forget(&self) {
         *self.token.borrow_mut() = None;
     }

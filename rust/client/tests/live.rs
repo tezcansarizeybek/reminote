@@ -387,4 +387,52 @@ async fn a_space_of_three() {
     assert!(a.spaces()[0].name == "Aile" && !a.spaces()[0].takes("notes"));
     a.delete_space(&id).await.unwrap();
     assert!(a.listed().0.is_empty());
+
+    // Files have roles: one who comments reads them and changes nothing.
+    let id = a.create_file_space().await.unwrap();
+    let files = Place::Space(id.clone());
+    let file = a
+        .save(
+            "docs",
+            doc(json!({"path": "a.md", "content": "Bir"})),
+            &files,
+        )
+        .unwrap();
+    a.pull().await.unwrap();
+    a.invite(&id, &mail[1], "comment").await.unwrap();
+    late.refresh_spaces().await.unwrap();
+    // Not before the link in their mail was opened
+    assert!(late.listed().1.is_empty() && !late.verified_now().await.unwrap());
+    late.send_verification().await.unwrap();
+    let sent = "http://127.0.0.1:9099/emulator/v1/projects/demo-reminote/oobCodes";
+    let sent: Value = reqwest::get(sent).await.unwrap().json().await.unwrap();
+    let link = sent["oobCodes"].as_array().unwrap().iter();
+    let link = link.rev().find(|c| c["email"] == mail[1].as_str()).unwrap();
+    reqwest::get(link["oobLink"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert!(late.verified_now().await.unwrap());
+    late.answer_invitation(&id, true).await.unwrap();
+    a.refresh_spaces().await.unwrap();
+    a.hand_out_keys().await.unwrap();
+    late.refresh_spaces().await.unwrap();
+    late.pull().await.unwrap();
+    assert_eq!(late.record("docs", &file).unwrap()["content"], "Bir");
+    assert!(
+        late.save("docs", doc(json!({"path": "b.md"})), &files)
+            .is_err()
+    );
+    let said = json!({"on": "docs", "record_id": file, "text": "Güzel"});
+    let said = late.save("comments", doc(said), &files).unwrap();
+    late.pull().await.unwrap();
+    a.pull().await.unwrap();
+    assert_eq!(a.record("comments", &said).unwrap()["text"], "Güzel");
+
+    // One window at a time edits what cannot be merged.
+    let hold = |holder: &'static str, release| a.hold_file(Some(&id), &file, holder, release);
+    assert_eq!(hold("window-1", false).await.unwrap(), (true, None));
+    assert!(!hold("window-2", false).await.unwrap().0);
+    hold("window-1", true).await.unwrap();
+    assert!(hold("window-2", false).await.unwrap().0);
+    a.delete_space(&id).await.unwrap();
 }

@@ -154,6 +154,26 @@ impl Client {
         self.space_call(Method::POST, id, "/withdraw", json!({"email": email}))
             .await
     }
+    /// Whether the account has shown that its address is theirs. Shared files are only for those who have: the
+    /// others do not even see an invitation to them.
+    pub async fn is_verified(&self) -> Result<bool> {
+        self.api.is_verified(&self.session()?.0).await
+    }
+    /// Sends a link for that to the address.
+    pub async fn send_verification(&self) -> Result<()> {
+        self.api.verify_email(&self.session()?.0).await
+    }
+    /// Looks again once the link was opened.
+    pub async fn verified_now(&self) -> Result<bool> {
+        self.api.forget();
+        if !self.is_verified().await? {
+            return Ok(false);
+        }
+        // The server knows it from the profile.
+        self.identity.take();
+        self.refresh_spaces().await?;
+        Ok(true)
+    }
     pub async fn answer_invitation(&self, id: &str, accept: bool) -> Result<()> {
         self.space_call(
             Method::POST,
