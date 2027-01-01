@@ -1,5 +1,6 @@
 //! The web client's texts. Changing the language redraws whatever shows one.
 use crate::platform;
+use chrono::{Locale, NaiveDate, NaiveTime, Weekday};
 use dioxus::prelude::*;
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
@@ -69,6 +70,75 @@ pub fn with(key: &str, value: impl ToString) -> String {
     t(key).replace("{{p0}}", &value.to_string())
 }
 
+// Dates, the way each language writes them
+
+fn names() -> Locale {
+    match current() {
+        "en" => Locale::en_US,
+        "zh-CN" => Locale::zh_CN,
+        "hi" => Locale::hi_IN,
+        "es" => Locale::es_ES,
+        "ar" => Locale::ar_EG,
+        "fr" => Locale::fr_FR,
+        "bn" => Locale::bn_BD,
+        "pt" => Locale::pt_BR,
+        "ru" => Locale::ru_RU,
+        "id" => Locale::id_ID,
+        "ur" => Locale::ur_PK,
+        "de" => Locale::de_DE,
+        "ja" => Locale::ja_JP,
+        "mr" => Locale::mr_IN,
+        _ => Locale::tr_TR,
+    }
+}
+fn write(day: NaiveDate, english: &str, eastern: &str, others: &str) -> String {
+    let pattern = match current() {
+        "en" => english,
+        "zh-CN" | "ja" => eastern,
+        _ => others,
+    };
+    day.format_localized(pattern, names()).to_string()
+}
+/// 1 Oca
+pub fn short_day(d: NaiveDate) -> String {
+    write(d, "%b %-d", "%-m月%-d日", "%-d %b")
+}
+/// 1 Ocak 2027 Cuma
+pub fn long_day(d: NaiveDate) -> String {
+    let others = if current() == "tr" {
+        "%-d %B %Y %A"
+    } else {
+        "%A, %-d %B %Y"
+    };
+    write(d, "%A, %B %-d, %Y", "%Y年%-m月%-d日 %A", others)
+}
+/// 1 Ocak 2027
+pub fn plain_day(d: NaiveDate) -> String {
+    write(d, "%b %-d, %Y", "%Y年%-m月%-d日", "%-d %b %Y")
+}
+pub fn month(d: NaiveDate) -> String {
+    write(d, "%B %Y", "%Y年%-m月", "%B %Y")
+}
+/// Cum
+pub fn weekday(d: NaiveDate) -> String {
+    d.format_localized("%a", names()).to_string()
+}
+pub fn time(at: NaiveTime) -> String {
+    at.format(if current() == "en" {
+        "%-I:%M %p"
+    } else {
+        "%H:%M"
+    })
+    .to_string()
+}
+pub fn week_start() -> Weekday {
+    match current() {
+        "en" | "hi" | "pt" | "id" | "ja" | "bn" | "ur" | "mr" => Weekday::Sun,
+        "ar" => Weekday::Sat,
+        _ => Weekday::Mon,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +162,12 @@ mod tests {
             include_str!("home.rs"),
             include_str!("sign_in.rs"),
             include_str!("session.rs"),
+            include_str!("ui.rs"),
+            include_str!("plan/items.rs"),
+            include_str!("plan/tasks.rs"),
+            include_str!("plan/agenda.rs"),
+            include_str!("plan/calendar.rs"),
+            include_str!("plan/editor.rs"),
         ];
         let quoted = sources.iter().flat_map(|s| s.split('"').skip(1).step_by(2));
         let keys: Vec<_> = quoted

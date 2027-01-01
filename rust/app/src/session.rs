@@ -1,10 +1,16 @@
 //! What the window shows, and the work behind it: opening the account and keeping its records in step.
 use crate::{
-    language::t,
+    language::{self, t},
+    plan::{
+        calendar::moved,
+        items::{Item, complete, plan_done},
+    },
     platform::{sleep, within},
 };
+use chrono::NaiveDate;
 use dioxus::{core::spawn_forever, prelude::*};
-use reminote_client::{Client, Error, Protection, account::Migration, events::Event};
+use reminote_client::{Client, Doc, Error, Place, Protection, account::Migration, events::Event};
+use serde_json::Value;
 use std::{rc::Rc, time::Duration};
 
 #[derive(Clone, PartialEq)]
@@ -31,6 +37,10 @@ pub struct Account {
     pub offline: Signal<bool>,
     /// How many changes the server refused for good, until the user has seen it.
     pub refused: Signal<usize>,
+    /// The last change could not be kept on this device.
+    pub failed: Signal<bool>,
+    /// Said for a few seconds.
+    pub note: Signal<Option<String>>,
 }
 impl PartialEq for Account {
     fn eq(&self, other: &Self) -> bool {
@@ -46,6 +56,8 @@ impl Account {
             turn: CopyValue::new(0),
             offline: Signal::new(false),
             refused: Signal::new(0),
+            failed: Signal::new(false),
+            note: Signal::new(None),
         }
     }
     pub fn client(&self) -> Rc<Client> {
@@ -154,9 +166,83 @@ impl Account {
             _ => {}
         }
     }
-    /// After a change here.
-    pub fn send(self) {
-        spawn_forever(async move { self.sync(false).await });
+    // Changes made here
+
+    fn done(mut self, result: Result<(), Error>) -> bool {
+        self.failed.set(result.is_err());
+        if result.is_ok() {
+            spawn_forever(async move { self.sync(false).await });
+        }
+        result.is_ok()
+    }
+    /// False when it could not be kept.
+    pub fn save(self, coll: &str, record: Doc, to: &Place) -> bool {
+        self.done(self.client().save(coll, record, to).map(drop))
+    }
+    /// Saves a record where it was read.
+    pub fn put(self, coll: &str, record: Doc) -> bool {
+        let place = record
+            .get("_space")
+            .and_then(Value::as_str)
+            .map_or(Place::Private, |s| Place::Space(s.into()));
+        self.save(coll, record, &place)
+    }
+    /// Changes nobody asked for: one that cannot be saved (in a space that is only to be read) stays as it is.
+    pub fn move_on(self, notes: Vec<Doc>) {
+        let client = self.client();
+        let saved = notes.into_iter().filter(|n| {
+            let place = n
+                .get("_space")
+                .and_then(Value::as_str)
+                .map_or(Place::Private, |s| Place::Space(s.into()));
+            client.save("notes", n.clone(), &place).is_ok()
+        });
+        if saved.count() > 0 {
+            spawn_forever(async move { self.sync(false).await });
+        }
+    }
+    pub fn remove(self, coll: &str, id: &str) {
+        self.done(self.client().remove(coll, id));
+    }
+    pub fn tick(self, coll: &str, record: &Doc, done: bool) {
+        if coll != "notes" {
+            self.put(coll, plan_done(record.clone(), done));
+            return;
+        }
+        let (record, moved) = complete(record.clone(), done);
+        if self.put(coll, record)
+            && let Some(at) = moved
+        {
+            self.say(language::with(
+                "tasks.sonraki_tekrar",
+                language::plain_day(at.date_naive()),
+            ));
+        }
+    }
+    pub fn tick_item(self, item: &Item, done: bool) {
+        if let Some(record) = self.client().record(item.coll, &item.id) {
+            self.tick(item.coll, &record, done);
+        }
+    }
+    pub fn move_item(self, item: &Item, day: NaiveDate) {
+        let (Some(at), Some(mut record)) =
+            (moved(item, day), self.client().record(item.coll, &item.id))
+        else {
+            return;
+        };
+        record.insert("due_at".into(), at.into());
+        if self.put(item.coll, record) {
+            self.say(language::with("calendar.tasindi", language::short_day(day)));
+        }
+    }
+    fn say(mut self, text: String) {
+        self.note.set(Some(text.clone()));
+        spawn_forever(async move {
+            sleep(Duration::from_secs(4)).await;
+            if self.note.peek().as_ref() == Some(&text) {
+                self.note.set(None);
+            }
+        });
     }
     pub fn sign_out(mut self) {
         *self.turn.write() += 1;

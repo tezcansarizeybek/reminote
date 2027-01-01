@@ -35,6 +35,8 @@ jobs:
       - run: rustup update stable && rustup default stable
       - run: cargo clippy --locked -p reminote-vault -p reminote-client -p reminote-app --all-targets -- -D warnings
       - run: cargo test --locked -p reminote-vault -p reminote-client -p reminote-app
+        env:
+          TZ: Europe/Istanbul
       - run: cargo build --locked -p reminote-app -p reminote-api
       - name: Two devices and the real server
         run: npx -y firebase-tools@13 emulators:exec --only auth --project demo-reminote "node --experimental-strip-types rust/client/tests/live.mts"
@@ -58,6 +60,7 @@ jobs:
         with:
           node-version: 24
       - run: rustup update stable && rustup default stable && rustup target add x86_64-linux-android
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq imagemagick
       - run: cargo install --locked cargo-ndk
       - run: cargo build --locked -p reminote-api
       - run: rust/app/android/build.sh x86_64

@@ -1,14 +1,60 @@
 /* What this app needs besides the web client's own styles. */
 html, body { height: 100%; }
 input[type="text"], input[type="email"], input[type="password"] { min-height: 42px; }
-.languages { z-index: 2; max-height: 340px; overflow-y: auto; min-width: 180px; }
-.top .state { flex: 1; text-align: end; color: var(--muted); font-size: .9rem; }
-.top .logo { width: 30px; height: 30px; border-radius: 8px; }
-.tasks { max-width: 900px; margin: 0 auto; padding: 24px 20px; }
-.tasks .add input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
-.tasks .waiting { color: var(--muted); }
-/* The renderer leaves the padding of a background that is not repeated empty. */
-.center { background: none; }
+/* The renderer's version shows passwords as they are typed; a browser does not know this font and needs none. */
+input[type="password"] { font-family: 'Reminote Dots', inherit; }
 /* The renderer puts everything into a <main> of its own. */
 html > main, body > main { max-width: none; margin: 0; padding: 0; }
-input[type="password"] { font-family: 'Reminote Dots'; }
+/* The renderer leaves the padding of a background that is not repeated empty. */
+.center { background: none; }
+
+.top .logo { width: 30px; height: 30px; border-radius: 8px; }
+.top .state { flex: 1; text-align: end; color: var(--muted); font-size: .9rem; }
+.top .menu > .account { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-tabs a { cursor: pointer; }
+.plan-tabs svg { width: 18px; height: 18px; }
+.plan .hint { color: var(--muted); }
+/* The web client ends these rows with a date that its list hides. */
+.task-list .card .meta.shown { display: flex; }
+.task-list .card .meta.shown > :last-child { display: inline-flex; }
+.task-list .card .title { text-align: start; color: var(--text); font-weight: 600; }
+.task-list .card.done .title { color: var(--muted); }
+.line-add .btn svg { flex: none; }
+.agenda-group .title:disabled { color: var(--text); opacity: 1; }
+.icon-btn svg, .btn svg { width: 18px; height: 18px; }
+
+.language-picker { justify-content: flex-end; }
+.choice { position: relative; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; color: var(--muted); }
+.language-picker .choice { flex-direction: row; align-items: center; }
+.choice > .btn { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--text); min-height: 42px; }
+.choice input { width: 92px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.choice.bad input { border-color: var(--danger); }
+.choice .menu-list { z-index: 20; top: 100%; inset-inline: auto 0; max-height: 320px; overflow-y: auto; color: var(--text); text-align: start; }
+.choice .menu-list .on { color: var(--brand); font-weight: 600; }
+.sheet .choice .menu-list { inset-inline: 0 auto; }
+.choice .days { min-width: 292px; max-height: none; padding: 10px; }
+.choice .days b { white-space: nowrap; }
+.choice .days :is(.icon-btn, .link) { width: auto; }
+.day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 8px 0; text-align: center; }
+.day-grid span { font-size: .75rem; color: var(--muted); }
+.day-grid button { padding: 7px 0; text-align: center; }
+.day-grid .out { color: var(--muted); opacity: .6; }
+.day-grid .today { box-shadow: inset 0 0 0 1px var(--brand); }
+
+.sheet-back { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .38); }
+.sheet { width: 560px; max-width: 100%; padding: 18px 22px 20px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-md); }
+.sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sheet h2 { margin: 0; font-size: 1.15rem; }
+.sheet textarea { resize: none; font: inherit; }
+.sheet .fields { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
+.sheet .foot { margin-top: 18px; }
+.sheet .spacer { flex: 1; }
+.note { position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px; background: var(--text); color: var(--bg); }
+
+@media (max-width: 760px) {
+  .top .menu > .account { max-width: 150px; }
+  .plan { padding-bottom: 96px; }
+  .note { bottom: 96px; }
+  .sheet-back { align-items: flex-end; padding: 0; }
+  .sheet { border-radius: 20px 20px 0 0; }
+}

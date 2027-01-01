@@ -3,6 +3,7 @@ use crate::{
     language::{self, t},
     platform,
     session::{Account, reason},
+    ui::Choice,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use dioxus::{core::spawn_forever, html::NamedKey, prelude::*};
@@ -15,24 +16,14 @@ pub fn Logo() -> Element {
     let src = use_hook(|| format!("data:image/png;base64,{}", STANDARD.encode(LOGO)));
     rsx! { img { class: "logo", src, alt: "" } }
 }
-/// The renderer has no `select` of its own yet.
 #[component]
 fn LanguagePicker() -> Element {
-    let mut open = use_signal(|| false);
-    let name = language::all()
-        .find(|l| l.0 == language::current())
-        .map_or("", |l| l.1);
+    let options: Vec<_> = language::all()
+        .map(|(code, name)| (code.to_owned(), name.to_owned()))
+        .collect();
     rsx! {
-        div { class: "language-picker menu",
-            span { {t("common.language")} }
-            button { class: "btn", r#type: "button", aria_expanded: open(), onclick: move |_| open.toggle(), "{name}" }
-            if open() {
-                div { class: "menu-list languages",
-                    for (code, name) in language::all() {
-                        button { r#type: "button", lang: code, onclick: move |_| { language::select(code); open.set(false); }, "{name}" }
-                    }
-                }
-            }
+        div { class: "language-picker",
+            Choice { label: t("common.language"), options, value: language::current(), onchoose: move |code: String| language::select(&code) }
         }
     }
 }

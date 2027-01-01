@@ -2,9 +2,11 @@
 //! the web.
 mod home;
 mod language;
+mod plan;
 mod platform;
 mod session;
 mod sign_in;
+mod ui;
 
 use dioxus::prelude::*;
 use language::t;
@@ -12,10 +14,11 @@ use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 4] = [
+const STYLES: [&str; 5] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
+    include_str!("../../../web/src/calendar.css"),
     include_str!("app.css"),
 ];
 
