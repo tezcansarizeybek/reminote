@@ -30,6 +30,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libfontconfig-dev libxkbcommon-dev
       - run: rustup update stable && rustup default stable
       - run: cargo clippy --locked -p reminote-vault -p reminote-client -p reminote-app --all-targets -- -D warnings
       - run: cargo test --locked -p reminote-vault -p reminote-client -p reminote-app
