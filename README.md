@@ -82,7 +82,7 @@ Kurulduktan sonra uygulamalar yeni sürümleri kendileri haber verir.
 | --- | --- |
 | [`web/`](web) | İstemci: Vite + TypeScript, çerçeve yok. `web/android/` aynı istemciyi Capacitor ile Android uygulaması yapar (widget'lar Java). |
 | [`desktop/`](desktop) | 2.2 ve öncesinin Electron kabuğu. |
-| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`) ve Tauri masaüstü uygulaması (`desktop`), onunla gelen kodlama aracı (`aimece`: egui) ve webview kullanmayan pencereler (`native`: egui). |
+| [`rust/`](rust) | API (`api`: Axum, SQLite, SSE, FCM), web istemcisine Wasm olarak giren ortak hesaplamalar (`core`), kayıtların Rust’taki şifrelemesi (`vault`, biçimi `web/src/crypto.ts` ile aynı) ve Tauri masaüstü uygulaması (`desktop`), onunla gelen kodlama aracı (`aimece`: egui) ve webview kullanmayan pencereler (`native`: egui). |
 | [`office/`](office) | Tam Office düzenleyicisi: ONLYOFFICE'ın tarayıcıda çalışan paketi ve onu Reminote'a bağlayan dosyalar (AGPL-3.0). |
 | [`deploy/`](deploy) | Sunucu kurulumu, systemd birimleri, nginx yapılandırması, yayınlama betikleri. |
 | [`firebase/`](firebase) | Firestore kuralları (eski verilerin ilk girişte sunucuya taşınması için). |

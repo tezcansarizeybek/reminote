@@ -1,0 +1,49 @@
+{
+  "email": "  İrem@Örnek.com ",
+  "identity": {
+    "private": "AfLR8aMp85iDGjhQ1HweMf/QlhPKAjiCFKuGHCmmCkU=",
+    "public": "RZ21at1JZQDqZtaf2rLFAKR8jPz3GX0mcHhWrnkHjyo="
+  },
+  "key": "b2m-pyIehfqGWQysCyVx95KVj5wzymkI90O6PZKfrYo",
+  "password": "şifre 🔑",
+  "password_wrap": {
+    "ciphertext": "Wny4zqzzHdes3YlDWsJEJ6mIok8kxl7si2Wyg5Z9Knn6YW5f5LU83u23Ig==",
+    "iterations": 120000,
+    "nonce": "OVu3jnwNKq7VHlfw",
+    "salt": "5d7SW70KnxD8JDGM0pcJ1w==",
+    "tag": "iMcoSUPGYkNohLwk2plTMA==",
+    "v": 1
+  },
+  "path": "users/ü\"1/notes/a\\b",
+  "record": {
+    "list": [
+      null,
+      true
+    ],
+    "n": 1.5,
+    "title": "Çay, ğüşıöç 🫖"
+  },
+  "sealed": {
+    "ciphertext": "zhLL3jRIAH6q9zrz+WZIw35kxvXiuN7QNyWZRI4j837L0iNtRtMb86SUsku1RJskSyxI+LZdus+4hxYupPo=",
+    "nonce": "DAIV3ciD/h+Zyz1X",
+    "tag": "ZIT2gTbJjDeLjqfF0B9QxA==",
+    "v": 1
+  },
+  "space": "s1",
+  "space_key": "2DasjE3C810d6QpVDPKkob259kQo1U5Cf_KJYsr587U",
+  "space_wrap": {
+    "ciphertext": "FQxBICPBgkzTGGQ/bPQ7YD+hGQoiHe1k8bSzIh99raFF4FaGkDo41qh82Q==",
+    "epk": "AzCNMXG+pchyi1+mQnl/LT/gRoNFDLTzDh/wC9JEEnQ=",
+    "nonce": "JksDGMe/A7oRwNx8",
+    "tag": "U++8jPyafaorhKmu5fjZEA==",
+    "v": 1
+  },
+  "uid": "uid-1",
+  "verifier": {
+    "ciphertext": "qu5dd1SiIALYoCzVU70=",
+    "nonce": "ZjLLY0c8c0rpUj06",
+    "tag": "mqgV43OjONtDZl/cuMb8Xw==",
+    "v": 1
+  },
+  "version": 3
+}
