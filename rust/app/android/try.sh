@@ -26,6 +26,8 @@ tap 'text="(Planlama|Planning)"'; tap 'text="(Görevler|Tasks)"'
 long=Hizli-yazilan-uzun-bir-gorev-basligi-1234567890
 tap 'class="android.widget.EditText"'; adb shell input text $long; adb shell input keyevent KEYCODE_ENTER; sleep 3; adb shell input keyevent KEYCODE_BACK; sleep 2; see task
 [ -n "$(where "text=\"$long\"")" ] && echo "every letter is there" || { echo "letters are missing"; exit 1; }
+# The last of the tabs lies beyond the edge.
+set -- $(where 'text="(Görevler|Tasks)"'); adb shell input swipe 950 "$2" 100 "$2" 300; sleep 1
 tap 'text="(Dosyalar|Files)"'; tap 'text="(Dosya yükle|Upload file|Upload a file)"'; sleep 4; see picker
 tap 'text="resim.png"'; sleep 5; see files
 [ -n "$(where 'text="resim.png.*"')" ] && echo "the file came in" || { echo "no file"; exit 1; }

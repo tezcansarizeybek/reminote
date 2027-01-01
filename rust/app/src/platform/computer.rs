@@ -102,7 +102,8 @@ pub fn on_desktop() -> Option<Vec<OnDesktop>> {
                 .collect(),
         )
     };
-    let mut all = list(&dirs::desktop_dir()?)?;
+    let own = dirs::desktop_dir().or_else(|| Some(dirs::home_dir()?.join("Desktop")));
+    let mut all = list(&own?)?;
     if cfg!(windows)
         && let Some(public) = std::env::var_os("PUBLIC")
     {

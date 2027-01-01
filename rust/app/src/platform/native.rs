@@ -121,6 +121,9 @@ pub fn address(_bytes: &[u8], _mime: &str) -> Option<String> {
     None
 }
 pub fn forget_address(_address: &str) {}
+/// Letters typed until a new text area is drawn would be lost, and that takes the window's renderer a while: Enter
+/// goes on in the same one.
+pub const SWAPS_QUICKLY: bool = false;
 /// Only a browser says where the caret is.
 pub fn caret(_id: &str) -> Option<(usize, usize)> {
     None

@@ -270,6 +270,39 @@ fn next_item(line: &str) -> Option<String> {
     let n: u64 = inner[..digits].parse().ok()?;
     Some(format!("{space}{}. ", n + 1))
 }
+/// What makes a part a heading or an item of a list, with what follows it. While it is written the sign is drawn, and
+/// only the rest is text.
+fn signed(part: &str) -> (&str, &str) {
+    let inner = part.trim_start_matches(' ');
+    let space = part.len() - inner.len();
+    let level = inner.bytes().take_while(|b| *b == b'#').count();
+    let digits = inner.bytes().take_while(u8::is_ascii_digit).count();
+    let mut sign = if (1..=6).contains(&level) && inner[level..].starts_with(' ') {
+        level + 1
+    } else if ["- ", "* ", "+ "].iter().any(|m| inner.starts_with(m)) {
+        2
+    } else if digits > 0 && inner[digits..].starts_with(". ") {
+        digits + 2
+    } else {
+        return ("", part);
+    };
+    if level == 0
+        && ["[ ] ", "[x] ", "[X] "]
+            .iter()
+            .any(|b| inner[sign..].starts_with(b))
+    {
+        sign += 4;
+    }
+    part.split_at(space + sign)
+}
+/// How much of a part is drawn beside the text area instead of being in it.
+fn sign_of(part: &str) -> usize {
+    if platform::SWAPS_QUICKLY {
+        signed(part).0.len()
+    } else {
+        0
+    }
+}
 /// Lines `from` to `to` of the text replaced.
 fn replace_lines(text: &str, (from, to): (usize, usize), new: &str) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
@@ -286,6 +319,9 @@ pub fn Page(
 ) -> Element {
     // The part being written: its first line and what it says.
     let mut open = use_signal(|| text.peek().trim().is_empty().then(|| (0, String::new())));
+    // How much of it is a sign that is drawn beside the text area. One typed now stays in the text until the part is
+    // left: taking letters out from under somebody who types loses some.
+    let mut hidden = use_signal(|| 0);
     let mut last = use_signal(|| None::<usize>);
     // What this page wrote. When the text becomes something else, the lines are not where they were.
     let mut mine = use_signal(|| text.peek().clone());
@@ -296,6 +332,15 @@ pub fn Page(
         }
     });
     let lines_of = |s: &str| s.split('\n').count();
+    // Ready to be written in, behind what is there
+    let mut start_at = move |line: usize, what: String| {
+        let rest = what[sign_of(&what)..].to_owned();
+        let end = rest.chars().count();
+        platform::set_caret(PART, rest, end, end);
+        hidden.set(sign_of(&what));
+        last.set(None);
+        open.set(Some((line, what)));
+    };
     // The text with lines replaced: it must no longer be read from by the time it is changed.
     let with_lines = move |at: (usize, usize), new: &str| replace_lines(&text.peek(), at, new);
     let mut put = move |new: String| {
@@ -318,15 +363,25 @@ pub fn Page(
             // At the end of the note
             let end = text.peek().trim_end().to_owned();
             let fresh = if end.is_empty() { end } else { end + "\n\n" };
-            open.set(Some((lines_of(&fresh) - 1, String::new())));
+            start_at(lines_of(&fresh) - 1, String::new());
             put(fresh);
         }
         let now = open.peek().clone().map(|o| o.1).unwrap_or_default();
-        let end = last.peek().unwrap_or_else(|| now.chars().count());
-        let (new, at) = apply(&now, platform::caret(PART).unwrap_or((end, end)), mark);
-        last.set(Some(at.1));
-        write(new.clone());
-        platform::set_caret(PART, new, at.0, at.1);
+        // The sign is not in the text area, but the mark has to know of it.
+        let before = now[..*hidden.peek()].chars().count();
+        let at = platform::caret(PART).map(|(a, b)| (a + before, b + before));
+        let end = last
+            .peek()
+            .map_or_else(|| now.chars().count(), |l| l + before);
+        let (new, (from, to)) = apply(&now, at.unwrap_or((end, end)), mark);
+        let (sign, rest) = new.split_at(sign_of(&new));
+        let (from, to) = [from, to]
+            .map(|n| n.saturating_sub(sign.chars().count()))
+            .into();
+        hidden.set(sign_of(&new));
+        last.set(Some(to));
+        platform::set_caret(PART, rest.to_owned(), from, to);
+        write(new);
     };
     let key = move |e: KeyboardEvent| {
         let Some((start, now)) = open.peek().clone() else {
@@ -340,7 +395,8 @@ pub fn Page(
             }
             // Between code or the rows of a table, and with Shift, it is a new line like any other.
             Key::Named(NamedKey::Enter)
-                if !e.modifiers().shift()
+                if platform::SWAPS_QUICKLY
+                    && !e.modifiers().shift()
                     && !["```", "~~~", "|"]
                         .iter()
                         .any(|s| now.trim_start().starts_with(s)) =>
@@ -349,18 +405,21 @@ pub fn Page(
                 last.set(None);
                 match next_item(&now) {
                     // An item with nothing in it ends the list.
-                    Some(sign) if now.trim_end().len() <= sign.trim_end().len() && size == 1 => {
-                        write(String::new());
+                    Some(_) if signed(&now).1.trim().is_empty() => {
+                        // What follows would belong to the last item without an empty line.
+                        let new = with_lines((start, start + size), "\n");
+                        put(new);
+                        start_at(start + 1, String::new());
                     }
                     Some(sign) => {
                         let new = with_lines((start + size, start + size), &sign);
                         put(new);
-                        open.set(Some((start + size, sign)));
+                        start_at(start + size, sign);
                     }
                     None => {
                         let new = with_lines((start + size, start + size), "\n");
                         put(new);
-                        open.set(Some((start + size + 1, String::new())));
+                        start_at(start + size + 1, String::new());
                     }
                 }
             }
@@ -371,7 +430,15 @@ pub fn Page(
                 } else {
                     format!("  {now}")
                 };
+                hidden.set(sign_of(&moved));
                 write(moved);
+            }
+            Key::Named(NamedKey::Backspace)
+                if *hidden.peek() > 0 && now.len() == *hidden.peek() =>
+            {
+                e.prevent_default();
+                hidden.set(0);
+                write(String::new());
             }
             Key::Named(NamedKey::Backspace) if now.is_empty() && start > 0 => {
                 e.prevent_default();
@@ -382,7 +449,10 @@ pub fn Page(
                 let lines: Vec<&str> = all.split('\n').collect();
                 let kept = [&lines[..from], &lines[(start + 1).min(lines.len())..]].concat();
                 put(kept.join("\n"));
-                open.set(above.map(|b| (b.0, lines[b.0..b.1].join("\n"))));
+                match above {
+                    Some(b) => start_at(b.0, lines[b.0..b.1].join("\n")),
+                    None => start_at(0, String::new()),
+                }
             }
             _ => {}
         }
@@ -402,21 +472,49 @@ pub fn Page(
     let end = move |_| {
         let old = text.peek().trim_end().to_owned();
         let fresh = if old.is_empty() { old } else { old + "\n\n" };
-        open.set(Some((lines_of(&fresh) - 1, String::new())));
+        start_at(lines_of(&fresh) - 1, String::new());
         put(fresh);
+    };
+    let written = now.map(|n| n.1).unwrap_or_default();
+    let (sign, rest) = written.split_at(hidden().min(written.len()));
+    let (sign, rest) = (sign.to_owned(), rest.to_owned());
+    let rows = rest
+        .split('\n')
+        .map(|l| l.chars().count() / 88 + 1)
+        .sum::<usize>();
+    let indent = (sign.len() - sign.trim_start().len()) * 12 + 6;
+    let bullet = match sign.trim() {
+        s if s.ends_with("[ ]") => "☐",
+        s if s.to_lowercase().ends_with("[x]") => "☑",
+        "-" | "*" | "+" => "•",
+        s if s.starts_with('#') => "",
+        s => s,
+    };
+    let look = match sign.trim() {
+        "#" => "h1",
+        "##" => "h2",
+        s if s.starts_with('#') => "h3",
+        _ => "",
     };
     rsx! {
         Marks { onpress: press }
         div { class: "page md", aria_label: "{label}",
             for (from, to, is_open) in parts {
                 if is_open {
-                    textarea { key: "open{from}", id: PART, class: "part", rows: (to - from).max(now.as_ref().map_or(0, |n| n.1.chars().count() / 90 + 1)).to_string(),
-                        value: now.as_ref().map(|n| n.1.clone()).unwrap_or_default(), aria_label: "{label}",
-                        onmounted: move |e| async move { let _ = e.set_focus(true).await; },
-                        onclick: move |_| last.set(None), onkeydown: key,
-                        oninput: move |e| { let new = e.value(); let was = open.peek().clone().map(|o| o.1).unwrap_or_default(); last.set(Some(typed(&was, &new))); write(new) } }
+                    div { key: "open{from}", class: "part open {look}", padding_left: "{indent}px",
+                        if !bullet.is_empty() { span { class: "sign", "aria-hidden": "true", "{bullet}" } }
+                        textarea { id: PART, rows: "{rows}", value: "{rest}", aria_label: "{label}",
+                            onmounted: move |e| async move { let _ = e.set_focus(true).await; },
+                            onclick: move |_| last.set(None), onkeydown: key,
+                            oninput: { let (sign, rest) = (sign.clone(), rest.clone()); move |e: FormEvent| {
+                                let new = e.value();
+                                last.set(Some(typed(&rest, &new)));
+                                write(format!("{sign}{new}"));
+                            } }
+                        }
+                    }
                 } else {
-                    div { key: "{from}", class: "part", onclick: { let part = lines[from..to].join("\n"); move |_| { last.set(None); open.set(Some((from, part.clone()))) } },
+                    div { key: "{from}", class: "part", onclick: { let part = lines[from..to].join("\n"); move |_| { last.set(None); start_at(from, part.clone()) } },
                         Markdown { text: lines[from..to].join("\n"), pictures: true, oncheck: { let part = lines[from..to].join("\n"); move |which| { let now = toggle_item(&part, which); let new = with_lines((from, to), &now); put(new) } } }
                     }
                 }
@@ -474,6 +572,22 @@ mod tests {
         assert!(next_item("a").is_none() && next_item("-a").is_none());
         assert_eq!(replace_lines("a\nb\nc", (1, 2), "x\ny"), "a\nx\ny\nc");
         assert_eq!(replace_lines("a", (1, 1), "\n"), "a\n\n");
+    }
+    #[test]
+    fn signs() {
+        assert_eq!(signed("## Ad"), ("## ", "Ad"));
+        assert_eq!(signed("  - [x] a\n    b"), ("  - [x] ", "a\n    b"));
+        assert_eq!(signed("12. a"), ("12. ", "a"));
+        assert_eq!(signed("- [ ]a"), ("- ", "[ ]a"));
+        assert_eq!(
+            [
+                signed("#a").0,
+                signed("-a").0,
+                signed("1.5").0,
+                signed("").0
+            ],
+            [""; 4]
+        );
     }
     #[test]
     fn where_one_typed() {

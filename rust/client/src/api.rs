@@ -264,6 +264,16 @@ impl Api {
             s => Err(Error::Server(s.as_u16(), format!("HTTP {s}"))),
         }
     }
+    /// A question to a model on this computer, which may be slow.
+    pub async fn post(&self, url: &str, body: &Value) -> Result<Value> {
+        let request = self.http.post(url).json(body);
+        let answer = request.timeout(Duration::from_secs(600)).send();
+        let answer = answer.await.map_err(offline)?;
+        match answer.status() {
+            s if s.is_success() => answer.json().await.map_err(offline),
+            s => Err(Error::Server(s.as_u16(), format!("HTTP {s}"))),
+        }
+    }
     pub async fn events(&self, ticket: &str) -> Result<Response> {
         let request = self
             .http

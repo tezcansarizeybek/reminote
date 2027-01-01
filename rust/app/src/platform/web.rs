@@ -102,6 +102,8 @@ pub async fn pdf_page(_file: Arc<Vec<u8>>, _n: usize) -> Option<(String, usize)>
 fn text_area(id: &str) -> Option<HtmlTextAreaElement> {
     window().document()?.get_element_by_id(id)?.dyn_into().ok()
 }
+/// A new text area is there before the next letter.
+pub const SWAPS_QUICKLY: bool = true;
 /// What is selected in a text area, in characters.
 pub fn caret(id: &str) -> Option<(usize, usize)> {
     let area = text_area(id)?;

@@ -212,7 +212,7 @@ pub fn Record(
     let hearing = now() == Now::Hearing;
     let clock = format!("{}:{:02}", seconds() / 60, seconds() % 60);
     rsx! {
-        button { class: if hearing { "btn on recording" } else { "btn" }, r#type: "button", disabled: matches!(now(), Now::Starting | Now::Writing), title: either("Konuşmayı yazıya dök", "Write down speech"), onclick: record,
+        button { class: format!("btn{}{}", if whole { "" } else { " small" }, if hearing { " on recording" } else { "" }), r#type: "button", disabled: matches!(now(), Now::Starting | Now::Writing), title: either("Konuşmayı yazıya dök", "Write down speech"), onclick: record,
             Icon { d: if hearing { icon::STOP } else { icon::MICROPHONE } }
             if hearing { "{clock}" } else if whole { {either("Kaydet ve yazıya dök", "Record and write down")} }
         }
