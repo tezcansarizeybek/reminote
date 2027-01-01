@@ -296,6 +296,8 @@ pub fn Page(
         }
     });
     let lines_of = |s: &str| s.split('\n').count();
+    // The text with lines replaced: it must no longer be read from by the time it is changed.
+    let with_lines = move |at: (usize, usize), new: &str| replace_lines(&text.peek(), at, new);
     let mut put = move |new: String| {
         if new != *text.peek() {
             mine.set(new.clone());
@@ -351,19 +353,13 @@ pub fn Page(
                         write(String::new());
                     }
                     Some(sign) => {
-                        put(replace_lines(
-                            &text.peek(),
-                            (start + size, start + size),
-                            &sign,
-                        ));
+                        let new = with_lines((start + size, start + size), &sign);
+                        put(new);
                         open.set(Some((start + size, sign)));
                     }
                     None => {
-                        put(replace_lines(
-                            &text.peek(),
-                            (start + size, start + size),
-                            "\n",
-                        ));
+                        let new = with_lines((start + size, start + size), "\n");
+                        put(new);
                         open.set(Some((start + size + 1, String::new())));
                     }
                 }
@@ -421,7 +417,7 @@ pub fn Page(
                         oninput: move |e| { let new = e.value(); let was = open.peek().clone().map(|o| o.1).unwrap_or_default(); last.set(Some(typed(&was, &new))); write(new) } }
                 } else {
                     div { key: "{from}", class: "part", onclick: { let part = lines[from..to].join("\n"); move |_| { last.set(None); open.set(Some((from, part.clone()))) } },
-                        Markdown { text: lines[from..to].join("\n"), pictures: true, oncheck: { let part = lines[from..to].join("\n"); move |which| { let now = toggle_item(&part, which); put(replace_lines(&text.peek(), (from, to), &now)) } } }
+                        Markdown { text: lines[from..to].join("\n"), pictures: true, oncheck: { let part = lines[from..to].join("\n"); move |which| { let now = toggle_item(&part, which); let new = with_lines((from, to), &now); put(new) } } }
                     }
                 }
             }

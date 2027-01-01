@@ -48,7 +48,7 @@ jobs:
       - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
       - run: cargo build --locked -p reminote-app -p reminote-worker --lib --target wasm32-unknown-unknown
 
-  # Only a trial yet: the window in Rust loses quick typing there and sometimes hangs at its first start.
+  # The same files as in a browser, in a shell of their own (rust/app/android).
   android:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -61,11 +61,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: rustup update stable && rustup default stable && rustup target add x86_64-linux-android
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
       - run: sudo apt-get update -qq && sudo apt-get install -yqq imagemagick
-      - run: cargo install --locked cargo-ndk
+      - run: cargo install --locked wasm-bindgen-cli --version "$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p')"
       - run: cargo build --locked -p reminote-api
-      - run: rust/app/android/build.sh x86_64
+      - run: rust/app/android/build.sh
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: (npx -y firebase-tools@13 emulators:exec --only auth --project demo-reminote 'node rust/app/android/stand.mjs' > stand.log 2>&1 &) ; for i in $(seq 60); do curl -sf http://127.0.0.1:8787/api/health && break; sleep 2; done
       - uses: reactivecircus/android-emulator-runner@v2

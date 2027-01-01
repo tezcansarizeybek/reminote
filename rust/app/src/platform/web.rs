@@ -1,3 +1,4 @@
+use super::senses_web::{in_shell, save_in_shell, tell_in_shell};
 use dioxus::prelude::*;
 pub use gloo_timers::future::sleep;
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
@@ -14,7 +15,10 @@ use web_sys::{
     Notification, NotificationOptions, NotificationPermission, Storage, Url,
 };
 
-pub const GOOGLE: bool = true;
+/// Google lets nobody sign in inside a web view.
+pub fn has_google() -> bool {
+    !in_shell()
+}
 const DATABASE: &str = "reminote.app";
 const ROWS: &str = "rows";
 
@@ -128,6 +132,11 @@ pub fn set_caret(id: &'static str, text: String, from: usize, to: usize) {
 }
 /// Downloads it.
 pub async fn offer(name: &str, mime: &str, bytes: Vec<u8>) -> Result<bool, String> {
+    if in_shell() {
+        let saved = save_in_shell(name, mime, &Uint8Array::from(bytes.as_slice()));
+        let saved = JsFuture::from(saved).await;
+        return saved.map(|s| s.is_truthy()).map_err(|e| format!("{e:?}"));
+    }
     let made = || -> Result<(), JsValue> {
         let options = BlobPropertyBag::new();
         options.set_type(mime);
@@ -165,6 +174,9 @@ pub async fn ask_to_notify() {
 }
 /// Some phones only notify through a service worker: the card in the corner has to do there.
 pub fn notify(title: &str, body: &str) {
+    if in_shell() {
+        return tell_in_shell(title, body);
+    }
     if Reflect::has(&window(), &"Notification".into()).unwrap_or(false)
         && Notification::permission() == NotificationPermission::Granted
     {

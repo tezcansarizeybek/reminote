@@ -1,44 +1,29 @@
-//! What differs between a desktop or phone and a browser. Both offer the same functions.
+//! What differs between a computer and a browser; a phone shows the browser's (rust/app/android). Both offer the same
+//! functions.
+#[cfg(not(target_arch = "wasm32"))]
+mod computer;
 #[cfg(not(target_arch = "wasm32"))]
 mod google;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(not(target_arch = "wasm32"))]
-pub use native::*;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-mod computer;
-#[cfg(target_os = "android")]
-mod no_senses;
-#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+#[cfg(target_arch = "wasm32")]
+mod no_computer;
+#[cfg(target_arch = "wasm32")]
 mod no_windows;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(target_arch = "wasm32"))]
 mod senses;
 #[cfg(target_arch = "wasm32")]
 mod senses_web;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-pub use computer::*;
-#[cfg(target_os = "android")]
-pub use no_senses::*;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-pub use senses::*;
-#[cfg(any(target_arch = "wasm32", target_os = "android"))]
-mod no_computer;
-#[cfg(any(target_arch = "wasm32", target_os = "android"))]
-pub use no_computer::*;
-#[cfg(target_arch = "wasm32")]
-pub use senses_web::*;
 #[cfg(target_arch = "wasm32")]
 mod web;
-#[cfg(any(target_arch = "wasm32", target_os = "android"))]
-pub use no_windows::*;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(target_arch = "wasm32"))]
 mod windows;
 use futures_util::future::{Either, select};
 use std::{pin::pin, time::Duration};
+#[cfg(not(target_arch = "wasm32"))]
+pub use {computer::*, native::*, senses::*, windows::*};
 #[cfg(target_arch = "wasm32")]
-pub use web::*;
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-pub use windows::*;
+pub use {no_computer::*, no_windows::*, senses_web::*, web::*};
 
 /// None when it takes longer.
 pub async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {

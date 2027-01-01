@@ -8503,7 +8503,6 @@ dependencies = [
 name = "reminote-app"
 version = "0.1.0"
 dependencies = [
- "android-activity",
  "arboard",
  "base64 0.22.1",
  "chrono",

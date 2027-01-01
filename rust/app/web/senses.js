@@ -90,3 +90,21 @@ export async function batteryNow() {
   const b = await navigator.getBattery();
   return [b.level, b.charging ? 1 : 0, b.charging ? b.chargingTime : b.dischargingTime];
 }
+
+// The phone's shell (rust/app/android) does what its web view does not.
+const shell = globalThis.ReminoteShell;
+export const inShell = () => !!shell;
+export const tellInShell = (title, body) => shell.tell(title, body);
+/** True once the user chose where to, and the file is there. */
+export async function saveInShell(name, type, bytes) {
+  const url = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(new Blob([bytes]));
+  });
+  return new Promise((resolve) => {
+    window.reminoteSaved = resolve;
+    shell.save(name, type, url.slice(url.indexOf(',') + 1));
+  });
+}

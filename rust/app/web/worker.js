@@ -6,7 +6,7 @@ const started = start();
 const CACHE = 'reminote-models-1';
 /** The files, telling how far all of them are. */
 async function files(names) {
-  const cache = await caches.open(CACHE).catch(() => null);
+  const cache = await globalThis.caches?.open(CACHE).catch(() => null);
   const total = {}, done = {};
   return Promise.all(names.map(async (name) => {
     const url = '/models/' + name;

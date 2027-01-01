@@ -12,7 +12,9 @@ use reminote_client::{
 use std::{env::var, fs, path::PathBuf, sync::Arc};
 pub use tokio::time::sleep;
 
-pub const GOOGLE: bool = true;
+pub fn has_google() -> bool {
+    true
+}
 
 /// Set while building, as for the other desktop app; a debug build can be pointed elsewhere when it starts.
 pub fn config() -> Config {
@@ -38,7 +40,6 @@ pub fn config() -> Config {
         ),
     }
 }
-#[cfg(not(target_os = "android"))]
 pub(super) fn data_dir() -> PathBuf {
     var("REMINOTE_DATA_DIR")
         .map(PathBuf::from)
@@ -46,13 +47,6 @@ pub(super) fn data_dir() -> PathBuf {
         .or_else(dirs::data_dir)
         .unwrap_or_else(std::env::temp_dir)
         .join("dev.reminote.app")
-}
-/// Only this app can read its own folder there.
-#[cfg(target_os = "android")]
-pub(super) fn data_dir() -> PathBuf {
-    dioxus_native::current_android_app()
-        .internal_data_path()
-        .unwrap_or_else(std::env::temp_dir)
 }
 pub async fn open_store() -> Result<Box<dyn Store>, String> {
     match Sqlite::open(&data_dir().join("records.db")) {
@@ -76,7 +70,6 @@ pub fn hidden() -> bool {
     false
 }
 /// Files the user picks, with their names. Endings without a dot; none for any file.
-#[cfg(not(target_os = "android"))]
 pub async fn pick(endings: &[&str], many: bool) -> Vec<(String, Vec<u8>)> {
     let mut asked = rfd::AsyncFileDialog::new();
     if !endings.is_empty() {
@@ -95,7 +88,6 @@ pub async fn pick(endings: &[&str], many: bool) -> Vec<(String, Vec<u8>)> {
     files
 }
 /// Asks where to, and writes the file. Ok(false) when the user thought better of it.
-#[cfg(not(target_os = "android"))]
 pub async fn offer(name: &str, _mime: &str, bytes: Vec<u8>) -> Result<bool, String> {
     let Some(to) = rfd::AsyncFileDialog::new()
         .set_file_name(name)
@@ -107,18 +99,6 @@ pub async fn offer(name: &str, _mime: &str, bytes: Vec<u8>) -> Result<bool, Stri
     fs::write(to.path(), bytes)
         .map(|()| true)
         .map_err(|e| e.to_string())
-}
-#[cfg(target_os = "android")]
-pub async fn pick(_endings: &[&str], _many: bool) -> Vec<(String, Vec<u8>)> {
-    vec![]
-}
-#[cfg(target_os = "android")]
-pub async fn offer(_name: &str, _mime: &str, _bytes: Vec<u8>) -> Result<bool, String> {
-    Err("Not on a phone yet".into())
-}
-#[cfg(target_os = "android")]
-pub fn copy(_text: &str) -> bool {
-    false
 }
 /// A page of a PDF as the address of a picture, and how many pages there are. None when it cannot be read.
 pub async fn pdf_page(file: Arc<Vec<u8>>, n: usize) -> Option<(String, usize)> {
@@ -151,7 +131,6 @@ pub fn may_ask_to_notify() -> bool {
 }
 pub async fn ask_to_notify() {}
 /// Off the window's thread: the system can take its time.
-#[cfg(not(target_os = "android"))]
 pub fn notify(title: &str, body: &str) {
     let mut note = notify_rust::Notification::new();
     note.appname("Reminote").summary(title).body(body);
@@ -161,8 +140,6 @@ pub fn notify(title: &str, body: &str) {
         }
     });
 }
-#[cfg(target_os = "android")]
-pub fn notify(_title: &str, _body: &str) {}
 pub async fn google_token() -> Option<String> {
     google::id_token(&config().site).await
 }
@@ -187,10 +164,4 @@ pub fn launch(app: fn() -> Element) {
         .with_window_attributes(window)
         .with_font_ctx(fonts());
     dioxus_native::launch_cfg(app, vec![], vec![Box::new(config)]);
-}
-#[cfg(target_os = "android")]
-#[unsafe(no_mangle)]
-fn android_main(android: dioxus_native::AndroidApp) {
-    dioxus_native::set_android_app(android);
-    crate::run();
 }

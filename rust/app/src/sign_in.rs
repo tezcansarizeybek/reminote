@@ -159,7 +159,7 @@ pub fn SignInForm() -> Element {
                 button { class: "link", disabled: busy(), onclick: move |_| go(Way::Register), {t("main.hesap_olustur")} }
                 button { class: "link", disabled: busy(), onclick: move |_| go(Way::Reset), {t("main.sifremi_unuttum")} }
             }
-            if platform::GOOGLE {
+            if platform::has_google() {
                 div { class: "divider", {t("main.veya")} }
                 button { class: "btn wide", disabled: busy(), onclick: move |_| go(Way::Google), {t("main.google_ile_devam_et")} }
             }

@@ -11,6 +11,12 @@ extern "C" {
     fn ask(what: &str, data: &JsValue, more: &str) -> Promise;
     fn progress() -> f64;
     fn stop();
+    #[wasm_bindgen(js_name = inShell)]
+    pub(super) fn in_shell() -> bool;
+    #[wasm_bindgen(js_name = tellInShell)]
+    pub(super) fn tell_in_shell(title: &str, body: &str);
+    #[wasm_bindgen(js_name = saveInShell)]
+    pub(super) fn save_in_shell(name: &str, mime: &str, bytes: &Uint8Array) -> Promise;
     #[wasm_bindgen(js_name = openMicrophone)]
     fn open_microphone() -> Promise;
     #[wasm_bindgen(js_name = openCamera)]

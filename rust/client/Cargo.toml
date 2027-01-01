@@ -23,9 +23,5 @@ serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["sync"] }
 url = "2"
 
-# A phone's certificates are not in files: the web's own list comes with the app.
-[target.'cfg(target_os = "android")'.dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
-
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "time"] }
