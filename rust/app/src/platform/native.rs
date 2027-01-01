@@ -39,7 +39,7 @@ pub fn config() -> Config {
     }
 }
 #[cfg(not(target_os = "android"))]
-fn data_dir() -> PathBuf {
+pub(super) fn data_dir() -> PathBuf {
     var("REMINOTE_DATA_DIR")
         .map(PathBuf::from)
         .ok()
@@ -49,7 +49,7 @@ fn data_dir() -> PathBuf {
 }
 /// Only this app can read its own folder there.
 #[cfg(target_os = "android")]
-fn data_dir() -> PathBuf {
+pub(super) fn data_dir() -> PathBuf {
     dioxus_native::current_android_app()
         .internal_data_path()
         .unwrap_or_else(std::env::temp_dir)
@@ -67,6 +67,10 @@ pub fn kept(name: &str) -> Option<String> {
 pub fn keep(name: &str, text: &str) {
     // Done again next time when it cannot be kept.
     let _ = fs::write(data_dir().join(name), text);
+}
+#[cfg(target_os = "android")]
+pub fn copy(_text: &str) -> bool {
+    false
 }
 pub fn may_ask_to_notify() -> bool {
     false

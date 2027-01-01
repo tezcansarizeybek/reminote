@@ -19,6 +19,13 @@ use serde_json::{Value, json};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Open {
     New(Option<NaiveDate>),
+    /// A note that is no to-do, by its id.
+    Note(String),
+    NewNote {
+        title: String,
+        content: String,
+        folder: String,
+    },
     /// A new special day.
     Occasion,
     /// By its id.
@@ -114,11 +121,11 @@ pub fn reminds(d: &Doc) -> Option<i64> {
 pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     let account = use_context::<Account>();
     let start = use_hook(|| match &open {
-        Open::New(_) | Open::Occasion | Open::Card(_) => new_task(""),
         Open::Task(id) => account
             .client()
             .record("notes", id)
             .unwrap_or_else(|| new_task("")),
+        _ => new_task(""),
     });
     let is_new = matches!(open, Open::New(_));
     let at = due(&start);

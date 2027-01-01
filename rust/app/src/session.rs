@@ -5,7 +5,7 @@ use crate::{
         calendar::moved,
         items::{Item, complete, plan_done},
     },
-    platform::{sleep, within},
+    platform::{self, sleep, within},
 };
 use chrono::NaiveDate;
 use dioxus::{core::spawn_forever, prelude::*};
@@ -217,7 +217,7 @@ impl Account {
     }
     /// Saves a record in a space, or as mine alone. It goes from where it was read.
     pub fn put_in(self, coll: &str, record: Doc, space: Option<String>) -> bool {
-        self.save(coll, record, &space.map_or(Place::Private, Place::Space))
+        self.save(coll, record, &space.into())
     }
     /// Changes nobody asked for: one that cannot be saved (in a space that is only to be read) stays as it is.
     pub fn move_on(self, notes: Vec<Doc>) {
@@ -278,6 +278,7 @@ impl Account {
     }
     pub fn sign_out(mut self) {
         *self.turn.write() += 1;
+        platform::forget_aimece();
         // Records that cannot be deleted are sealed, but the key lies beside them: that has to be said.
         match self.client().sign_out() {
             Ok(()) => self.show(Screen::SignIn),

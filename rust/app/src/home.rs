@@ -1,6 +1,7 @@
 //! The signed-in window: the bar at the top, the chosen screen and what lies over it.
 use crate::{
     comments::{Mentions, TellMentions, unseen},
+    focus::{Focus, Pill, Timer},
     house::{
         counters::Counters,
         expenses::Expenses,
@@ -8,7 +9,9 @@ use crate::{
         recurring::Payments,
         stock::{Fridge, Shopping},
     },
+    house::{meals::Meals, recipes::Recipes},
     language::{self, t},
+    notes::{NoteEditor, Notes},
     plan::{
         agenda::Agenda,
         boards::Planning,
@@ -22,29 +25,37 @@ use crate::{
     reminders::Reminders,
     session::Account,
     sign_in::{Logo, SignOutButton},
+    tools::Tools,
+    trash::{Trash, clear_old},
     ui::{Icon, icon},
 };
 use dioxus::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tab {
+    Notes,
     Tasks,
     Boards,
     Agenda,
     Calendar,
     Shopping,
     Fridge,
+    Recipes,
+    Meals,
     Expenses,
     Habits,
     Counters,
+    Focus,
+    Tools,
 }
 type Named = (Tab, &'static str, &'static str);
 /// The screens, in groups.
-const GROUPS: [(&str, &str, &[Named]); 3] = [
+const GROUPS: [(&str, &str, &[Named]); 4] = [
     (
         icon::TODO,
         "shortcuts.planlama",
         &[
+            (Tab::Notes, icon::NOTE, "recipes.notlar"),
             (Tab::Tasks, icon::TODO, "notes.gorevler"),
             (Tab::Boards, icon::KANBAN, "planning.panolar"),
             (Tab::Agenda, icon::BELL, "tasks.ajanda"),
@@ -57,6 +68,8 @@ const GROUPS: [(&str, &str, &[Named]); 3] = [
         &[
             (Tab::Shopping, icon::CART, "food.alisveris"),
             (Tab::Fridge, icon::FRIDGE, "ai.buzdolabi"),
+            (Tab::Recipes, icon::BOOK, "trash.tarifler"),
+            (Tab::Meals, icon::UTENSILS, "nav.yemek_plani"),
             (Tab::Expenses, icon::WALLET, "home.harcamalar"),
         ],
     ),
@@ -66,7 +79,13 @@ const GROUPS: [(&str, &str, &[Named]); 3] = [
         &[
             (Tab::Habits, icon::HABIT, "nav.aliskanliklar"),
             (Tab::Counters, icon::HOURGLASS, "nav.gun_sayaclari"),
+            (Tab::Focus, icon::TIMER, "nav.odak"),
         ],
+    ),
+    (
+        icon::GRID,
+        "nav.tools",
+        &[(Tab::Tools, icon::GRID, "nav.tools")],
     ),
 ];
 #[derive(Clone, Copy, PartialEq)]
@@ -82,6 +101,8 @@ pub struct Screen {
     pub editor: Signal<Option<Open>>,
     /// The planning board that is open.
     pub board: Signal<Option<String>>,
+    /// The recipe that is open.
+    pub recipe: Signal<Option<String>>,
     /// It is shown as a tree.
     pub tree: Signal<bool>,
 }
@@ -93,15 +114,20 @@ pub fn Home() -> Element {
         look: Signal::new(Look::Month),
         editor: Signal::new(None),
         board: Signal::new(None),
+        recipe: Signal::new(None),
         tree: Signal::new(false),
     });
     let mut menu = use_signal(|| false);
     let mut mentions = use_signal(|| false);
+    let mut trash = use_signal(|| false);
+    let timer = use_context_provider(Timer::new);
+    use_future(move || timer.run(account));
     let fresh = unseen(account);
     // Special days that have gone by move on by themselves.
     use_effect(move || {
         let client = account.records();
         if client.is_ready() {
+            clear_old(account);
             account.move_on(passed(client.records("notes")));
         }
     });
@@ -122,10 +148,11 @@ pub fn Home() -> Element {
                 // Nothing to say while a change is just on its way.
                 if offline && unsent > 0 { " · {unsent}" }
             }
+            Pill { onopen: move |_| screen.tab.set(Tab::Focus) }
             if fresh > 0 { button { class: "btn small primary", title: t("comments.bahsetmeler"), aria_label: t("comments.bahsetmeler"), onclick: move |_| mentions.set(true), Icon { d: icon::AT } "{fresh}" } }
             div { class: "menu",
                 button { class: "btn account", aria_expanded: menu(), onclick: move |_| menu.toggle(), {client.email().unwrap_or_else(|| t("main.hesap_menusu"))} }
-                if menu() { div { class: "menu-list", button { onclick: move |_| { menu.set(false); mentions.set(true) }, {t("comments.bahsetmeler")} } SignOutButton {} } }
+                if menu() { div { class: "menu-list", button { onclick: move |_| { menu.set(false); mentions.set(true) }, {t("comments.bahsetmeler")} } button { onclick: move |_| { menu.set(false); trash.set(true) }, {t("nav.cop_kutusu")} } SignOutButton {} } }
             }
         }
         main { id: "view", class: "plan",
@@ -140,6 +167,11 @@ pub fn Home() -> Element {
                 }
             }
             match tab {
+                Tab::Notes => rsx! { Notes {} },
+                Tab::Recipes => rsx! { Recipes {} },
+                Tab::Meals => rsx! { Meals {} },
+                Tab::Focus => rsx! { Focus {} },
+                Tab::Tools => rsx! { Tools {} },
                 Tab::Tasks => rsx! { Tasks {} },
                 Tab::Boards => rsx! { Planning {} },
                 Tab::Agenda => rsx! { Agenda {} },
@@ -151,14 +183,16 @@ pub fn Home() -> Element {
                 Tab::Counters => rsx! { Counters {} },
             }
         }
-        if let Some(note) = (account.note)() { div { class: "note", role: "status", "{note}" } }
+        if let Some(note) = (account.note)() { div { class: "said", role: "status", "{note}" } }
         match (screen.editor)() {
             Some(Open::Card(id)) => rsx! { CardEditor { key: "{id}", id, onclose: move |_| screen.editor.set(None) } },
+            Some(open @ (Open::Note(_) | Open::NewNote { .. })) => rsx! { NoteEditor { key: "{open:?}", open, onclose: move |_| screen.editor.set(None) } },
             Some(Open::Occasion) => rsx! { OccasionEditor { onclose: move |_| screen.editor.set(None) } },
             Some(open) => rsx! { Editor { open, onclose: move |_| screen.editor.set(None) } },
             None => rsx! {},
         }
         if mentions() { Mentions { onclose: move |_| mentions.set(false), onopen: move |open| { mentions.set(false); screen.editor.set(Some(open)) } } }
+        if trash() { Trash { onclose: move |_| trash.set(false) } }
         Reminders {}
         Payments {}
         TellMentions {}

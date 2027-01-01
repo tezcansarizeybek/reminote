@@ -102,7 +102,8 @@ pub fn streaks(v: &Value) -> Option<Value> {
     Some(json!({"current":run,"best":best}))
 }
 
-fn advance(v: &Value) -> Option<Value> {
+/// Ends the focus phases that are over by `now`: `{state, settings, now}` gives `{finished, state}`.
+pub fn advance(v: &Value) -> Option<Value> {
     let mut state = v["state"].clone();
     let settings = &v["settings"];
     let now = v["now"].as_f64()?;

@@ -49,7 +49,7 @@ html > main, body > main { max-width: none; margin: 0; padding: 0; }
 .sheet .fields { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
 .sheet .foot { margin-top: 18px; }
 .sheet .spacer { flex: 1; }
-.note { position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px; background: var(--text); color: var(--bg); }
+.said { position: fixed; left: 50%; bottom: 24px; z-index: 60; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px; background: var(--text); color: var(--bg); }
 
 .line { position: relative; flex: 1; min-width: 0; }
 .line input { width: 100%; }
@@ -130,3 +130,44 @@ button.habit-stat { cursor: pointer; }
   .subtabs { flex-wrap: nowrap; overflow-x: auto; }
   .subtabs .chip { flex: none; }
 }
+
+.note-tags { margin-bottom: 14px; }
+.note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; align-items: start; margin-bottom: 18px; }
+.note-grid .card { margin: 0; cursor: pointer; }
+.note-grid .md { max-height: 13em; }
+.sheet.note-sheet { width: 820px; }
+.sheet.wide-sheet { width: 760px; }
+.note-sheet[class*='note-c-'] { background: color-mix(in srgb, var(--tint) 12%, var(--surface)); }
+.note-sheet .md { max-height: none; min-height: 180px; margin-bottom: 12px; color: var(--text); font-size: 1rem; }
+.note-bar { gap: 8px; margin-bottom: 12px; }
+.note-bar .btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
+.note-bar .on { color: var(--accent); }
+.title-input { width: 100%; margin-bottom: 10px; padding: 8px 2px; border: 0; background: none; color: var(--text); font-size: 1.35rem; font-weight: 700; }
+.note-text { width: 100%; margin-bottom: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); line-height: 1.55; }
+.recipe-card { text-align: start; color: var(--text); font: inherit; }
+/* The renderer does not count for itself. */
+.steps.plain li { display: flex; gap: 12px; padding: 3px 0; counter-increment: none; }
+.steps.plain li::before { content: none; display: none; }
+.step { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); }
+.meal .icon-btn { padding: 2px; }
+.meal .link { text-align: start; color: var(--text); }
+.focus-ring .rest, .focus-ring .full { position: absolute; inset: 0; transform: none; }
+.focus-ring .rest { color: var(--line); }
+.focus-ring .full { color: var(--phase); }
+.focus-week { display: flex; gap: 10px; }
+.focus-week > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); }
+.focus-week .today { color: var(--text); font-weight: 600; }
+.column-bar { display: flex; align-items: flex-end; width: 100%; height: 90px; border-radius: 8px; background: var(--bg); overflow: hidden; }
+.column-bar span { width: 100%; background: var(--brand); }
+button.focus-pill { border: 0; }
+.toolbox nav a { cursor: pointer; }
+.toolbox .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbox .btn { display: inline-flex; align-items: center; gap: 7px; }
+.toolbox .btn.primary svg { color: inherit; }
+.tints button:not([class*='note-c-']) { background: var(--surface); }
+@media (max-width: 760px) {
+  nav.nav.plan-tabs { display: flex; }
+  .note-bar { flex-wrap: wrap; }
+  .folder-row { display: grid; }
+}
+.md li.ticked { list-style: none; }

@@ -26,6 +26,11 @@ pub enum Place {
     Private,
     Space(String),
 }
+impl From<Option<String>> for Place {
+    fn from(space: Option<String>) -> Self {
+        space.map_or(Self::Private, Self::Space)
+    }
+}
 impl Place {
     fn of(scope: &str) -> Self {
         scope

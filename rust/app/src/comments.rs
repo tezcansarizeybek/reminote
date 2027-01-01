@@ -415,17 +415,19 @@ pub fn Mentions(onopen: EventHandler<Open>, onclose: EventHandler<()>) -> Elemen
                         let people = members(account, words(&c, "_space"));
                         let record = account.client().record(if words(&c, "on") == "notes" { "notes" } else { "plans" }, words(&c, "record_id"));
                         let title = record.as_ref().map(|r| words(r, "title").to_owned()).filter(|t| !t.is_empty()).unwrap_or_else(|| t("trash.basliksiz"));
-                        // Plain notes have no editor here yet.
-                        let opens = record.as_ref().and_then(|r| match words(r, "type") {
-                            "card" => Some(Open::Card(words(r, "id").into())),
-                            _ => is_todo(r).then(|| Open::Task(words(r, "id").into())),
+                        let opens = record.as_ref().map(|r| {
+                            let id = words(r, "id").to_owned();
+                            match words(r, "type") {
+                                "card" => Open::Card(id),
+                                _ if is_todo(r) => Open::Task(id),
+                                _ => Open::Note(id),
+                            }
                         });
                         rsx! {
                             button { key: "{words(&c, \"id\")}", class: if seen { "mention-item" } else { "mention-item fresh" },
-                                onclick: { let gone = record.is_none(); move |_| match &opens {
+                                onclick: { move |_| match &opens {
                                     Some(open) => onopen(open.clone()),
-                                    None if gone => account.say(t("comments.kayit_yok")),
-                                    None => {}
+                                    None => account.say(t("comments.kayit_yok"))
                                 } },
                                 div { class: "comment-main",
                                     div { class: "comment-head", b { {writer(&c, &people)} } span { "{title}" } span { {moment(words(&c, "created_at"))} } if !seen { span { class: "mention-new", {t("comments.okunmadi")} } } }

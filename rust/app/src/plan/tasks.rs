@@ -17,7 +17,7 @@ use reminote_client::{Doc, Place};
 use std::{cmp::Ordering, collections::BTreeMap};
 
 /// Pinned ones first.
-fn order(a: &Doc, b: &Doc) -> Ordering {
+pub fn order(a: &Doc, b: &Doc) -> Ordering {
     let loose = |n: &Doc| n.get("is_pinned") != Some(&true.into());
     loose(a)
         .cmp(&loose(b))
@@ -120,7 +120,7 @@ pub fn Tasks() -> Element {
             span { class: "status", "{count}" }
         }
         if let Some(name) = here.clone() {
-            FolderHead { name: name.clone(), notes: all.iter().filter(|n| folder(n).as_ref() == Some(&name)).cloned().collect::<Vec<_>>(), onmove: move |to| inside.set(to) }
+            FolderHead { name: name.clone(), back: t("notes.gorevler"), notes: all.iter().filter(|n| folder(n).as_ref() == Some(&name)).cloned().collect::<Vec<_>>(), onmove: move |to| inside.set(to) }
         } else if !folders.is_empty() {
             div { class: "folder-row",
                 for (name, notes) in folders.clone() {
@@ -155,7 +155,12 @@ fn inside_of(notes: &[Doc]) -> String {
     }
 }
 #[component]
-fn FolderHead(name: String, notes: Vec<Doc>, onmove: EventHandler<Option<String>>) -> Element {
+pub fn FolderHead(
+    name: String,
+    back: String,
+    notes: Vec<Doc>,
+    onmove: EventHandler<Option<String>>,
+) -> Element {
     let account = use_context::<Account>();
     let mut renaming = use_signal(|| None::<String>);
     let mut asked = use_signal(|| false);
@@ -182,7 +187,7 @@ fn FolderHead(name: String, notes: Vec<Doc>, onmove: EventHandler<Option<String>
     };
     rsx! {
         div { class: "folder-head",
-            button { class: "btn small", onclick: move |_| onmove(None), Icon { d: icon::BACK } {t("notes.gorevler")} }
+            button { class: "btn small", onclick: move |_| onmove(None), Icon { d: icon::BACK } "{back}" }
             h3 { span { class: "folder-ico", Icon { d: icon::FOLDER } } "{name}" }
             button { class: "btn small", onclick: { let name = name.clone(); move |_| renaming.set(Some(name.clone())) }, Icon { d: icon::EDIT } {t("folders.yeniden_adlandir")} }
             button { class: "btn small", title: t("folders.klasoru_kaldir_aciklama"), onclick: move |_| asked.set(true), {t("folders.klasoru_kaldir")} }

@@ -5,6 +5,8 @@ pub mod expenses;
 mod food;
 pub mod habit;
 pub mod habits;
+pub mod meals;
 pub mod money;
+pub mod recipes;
 pub mod recurring;
 pub mod stock;

@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadCore } from '../../../web/src/core.ts';
 import { parts, typedMention } from '../../../web/src/comment-text.ts';
+import { ingredientName } from '../../../web/src/ingredient-name.ts';
+import { missingIngredients, neededIngredients, sameProduct } from '../../../web/src/meal-plan.ts';
 import { spreadTimes } from '../../../web/src/daily-times.ts';
 import { counterAlerts, nextMilestone, parseMoment, span } from '../../../web/src/elapsed.ts';
 import { parseMoney } from '../../../web/src/money.ts';
@@ -53,6 +55,15 @@ writeFileSync(new URL('./house.json', import.meta.url), JSON.stringify({
     return { habit: h, today, answer: { current, best, due: isDueOn(h, today), level: level(h, today), kept: kept === null ? null : Math.round(kept * 10000) } };
   }),
   comments: many(400, () => { const text = many(1 + random(5), () => pick(bits)).join(pick([' ', ' ', ''])), typed = typedMention(text, text.length); return { text, people, parts: parts(text, people), typed: typed && [typed.from, typed.query] }; }),
+  buy: [...texts.slice(0, 200), '1 dal maydanoz', '2 yemek kaşığı zeytinyağı', 'soğan, ince doğranmış', '1,5 su bardağı un (elenmiş)', 'ılık su', '3 large eggs', '2 cups of flour', 'tuz isteğe göre', 'incir', 'yarım demet dereotu', 'bir tutam tuz; biber', 'ışkın', ''].map((line) => ({ line, name: ingredientName(line) })),
+  same: many(150, () => { const list = ['domates', 'Cherry domates', 'DOMATES', 'süt', 'sut', 'sütlaç', 'ıspanak', 'İspanak', 'zeytin', 'zeytinyağı', '', 'kâğıt', 'kağıt'], a = pick(list), b = pick(list); return { a, b, same: sameProduct(a, b) }; }),
+  plan: many(80, () => {
+    const some = () => ({ name: pick(['un', 'Süt', 'domates', 'Tuz', 'yumurta', 'cherry domates']), quantity: pick([null, 1, 250, 1.5]), unit: pick([null, 'g', 'kg', 'ml', 'l', 'pcs']) });
+    const recipes = ['a', 'b', 'c'].map((id) => ({ id, title: id.toUpperCase(), servings: pick([null, '4 kişilik', '2-3', '6']), ingredients: many(1 + random(4), () => ({ raw: 'x', ...some() })) }));
+    const meals = many(random(6), () => ({ date: '2027-01-01', slot: 'dinner', title: 'x', recipe_id: pick(['a', 'b', 'c', 'yok', null]), servings: pick([null, 2, 8]) })), fridge = many(random(4), some), list = many(random(3), some);
+    const needed = neededIngredients(meals, recipes);
+    return { recipes, meals, fridge, list, needed, missing: missingIngredients(needed, fridge, list) };
+  }),
   spans: many(300, () => {
     const from = moment(), to = moment(), a = parseMoment(from)!, b = parseMoment(to)!, s = span(a, b), m = nextMilestone(a, b);
     return { from, to, span: [s.years, s.months, s.days, s.hours, s.minutes, s.totalDays], next: m && [m.kind, m.n, m.inDays] };

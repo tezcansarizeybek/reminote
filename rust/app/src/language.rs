@@ -70,6 +70,10 @@ pub fn with(key: &str, value: impl ToString) -> String {
     t(key).replace("{{p0}}", &value.to_string())
 }
 
+/// For the few texts the web client keeps in these two languages only.
+pub fn either(turkish: &str, english: &str) -> String {
+    if current() == "tr" { turkish } else { english }.into()
+}
 pub fn with_two(key: &str, first: impl ToString, second: impl ToString) -> String {
     with(key, first).replace("{{p1}}", &second.to_string())
 }
@@ -167,7 +171,13 @@ mod tests {
     fn every_used_key_exists() {
         let sources = [
             include_str!("comments.rs"),
+            include_str!("focus.rs"),
             include_str!("home.rs"),
+            include_str!("notes.rs"),
+            include_str!("tools.rs"),
+            include_str!("trash.rs"),
+            include_str!("house/recipes.rs"),
+            include_str!("house/meals.rs"),
             include_str!("house/counters.rs"),
             include_str!("house/expenses.rs"),
             include_str!("house/food.rs"),

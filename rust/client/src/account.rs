@@ -93,6 +93,12 @@ impl Client {
     pub fn email(&self) -> Option<String> {
         self.session.borrow().as_ref()?.email.clone()
     }
+    /// What lets a program that comes with the app (AImece) open the same account: who it is, and the token a new
+    /// session is got with. It is as secret as a password.
+    pub fn hand_over(&self) -> Result<(String, Option<String>, String)> {
+        let session = self.session()?.0;
+        Ok((session.uid, session.email, session.refresh))
+    }
     pub fn signed_in(&self) -> bool {
         self.session.borrow().is_some()
     }

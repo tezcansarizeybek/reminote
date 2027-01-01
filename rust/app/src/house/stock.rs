@@ -1,6 +1,7 @@
 //! The shopping list and the fridge (web/src/shopping.ts, fridge.ts).
+pub use super::food::split;
 use super::food::{
-    self, AISLES, UNITS, aisle, aisle_order, amount, days_left, guess_aisle, split, unit_label,
+    self, AISLES, UNITS, aisle, aisle_order, amount, days_left, guess_aisle, unit_label,
 };
 use crate::{
     language::{self, t, with},
@@ -20,7 +21,7 @@ use reminote_client::Doc;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-fn quantity(d: &Doc) -> Option<f64> {
+pub fn quantity(d: &Doc) -> Option<f64> {
     d.get("quantity").and_then(Value::as_f64)
 }
 pub fn space(d: &Doc) -> Option<String> {
@@ -32,7 +33,12 @@ fn record(fields: Value) -> Doc {
     fields.as_object().cloned().unwrap_or_default()
 }
 /// Puts a product on the list, or adds it to the same one that is still to be bought.
-fn add_to_shopping(account: Account, text: &str, category: Option<&str>) -> bool {
+pub fn add_to_shopping(
+    account: Account,
+    text: &str,
+    category: Option<&str>,
+    recipe: Option<&str>,
+) -> bool {
     let product = food::read(text);
     let (key, to) = (food::key(&product.name), account.place("shopping"));
     let here = |d: &&Doc| !on(d, "checked") && food::key(words(d, "name")) == key && space(d) == to;
@@ -61,7 +67,7 @@ fn add_to_shopping(account: Account, text: &str, category: Option<&str>) -> bool
     let category = category
         .filter(|c| !c.is_empty() && *c != "other")
         .unwrap_or_else(|| guess_aisle(&product.name));
-    let item = json!({"name": product.name, "quantity": product.quantity, "unit": product.unit, "category": category, "checked": false, "source_recipe_id": null, "_space": to});
+    let item = json!({"name": product.name, "quantity": product.quantity, "unit": product.unit, "category": category, "checked": false, "source_recipe_id": recipe, "_space": to});
     account.put("shopping", record(item))
 }
 /// By aisle, in the order of a shop.
@@ -77,7 +83,7 @@ fn by_aisle(items: Vec<Doc>) -> Vec<(String, Vec<Doc>)> {
     groups.into_iter().map(|(k, v)| (k.1, v)).collect()
 }
 /// Turkish letters in their own place ("çilek" after "ceviz").
-fn sort_key(name: &str) -> Vec<(u32, bool)> {
+pub fn sort_key(name: &str) -> Vec<(u32, bool)> {
     let letter = |c: char| match c {
         'ç' => (u32::from('c'), true),
         'ğ' => (u32::from('g'), true),
@@ -140,7 +146,7 @@ pub fn Shopping() -> Element {
     };
     let gone: Vec<String> = bought.iter().map(|i| words(i, "id").to_owned()).collect();
     rsx! {
-        Adding { hint: t("shopping.orn_sut_1_kg_domates"), onadd: move |text: String| for product in split(&text) { add_to_shopping(account, &product, None); } }
+        Adding { hint: t("shopping.orn_sut_1_kg_domates"), onadd: move |text: String| for product in split(&text) { add_to_shopping(account, &product, None, None); } }
         if !nothing { Search { value: query, hint: t("shopping.listede_ara") } }
         if nothing { Empty { d: icon::CART, text: t("shopping.liste_bos_ekle_ile_urun_ekleyin") } }
         else if open.is_empty() && bought.is_empty() { Empty { d: icon::CART, text: t("fridge.eslesen_urun_yok") } }
@@ -268,7 +274,7 @@ fn AtHome(item: Doc, onopen: EventHandler<String>) -> Element {
     let to_list = {
         let name = name.clone();
         move |_| {
-            if add_to_shopping(account, &name, Some(&category)) {
+            if add_to_shopping(account, &name, Some(&category), None) {
                 account.say(with("fridge.alisveris_listesine_eklendi", &name));
             }
         }

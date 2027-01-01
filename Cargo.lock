@@ -7337,6 +7337,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.13.2",
+ "memchr",
+ "unicase",
+]
+
+[[package]]
 name = "pure-rust-locales"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7725,6 +7736,7 @@ name = "reminote-app"
 version = "0.1.0"
 dependencies = [
  "android-activity",
+ "arboard",
  "base64 0.22.1",
  "chrono",
  "dioxus",
@@ -7737,11 +7749,14 @@ dependencies = [
  "js-sys",
  "notify-rust",
  "parley",
+ "pulldown-cmark",
  "reminote-client",
  "reminote-core",
+ "serde",
  "serde_json",
  "sys-locale",
  "tokio",
+ "unicode-normalization",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -8422,6 +8437,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
+ "indexmap 2.15.0",
  "itoa",
  "memchr",
  "serde",

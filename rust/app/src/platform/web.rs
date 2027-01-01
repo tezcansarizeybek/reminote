@@ -41,6 +41,14 @@ pub fn keep(name: &str, text: &str) {
         let _ = s.set_item(&format!("reminote.app.{name}"), text);
     }
 }
+/// The browser may still refuse; that is not waited for.
+pub fn copy(text: &str) -> bool {
+    let clipboard = Reflect::get(&window().navigator(), &"clipboard".into()).unwrap_or_default();
+    let write = Reflect::get(&clipboard, &"writeText".into())
+        .ok()
+        .and_then(|w| w.dyn_into::<Function>().ok());
+    write.is_some_and(|w| w.call1(&clipboard, &text.into()).is_ok())
+}
 pub fn may_ask_to_notify() -> bool {
     Reflect::has(&window(), &"Notification".into()).unwrap_or(false)
         && Notification::permission() == NotificationPermission::Default

@@ -5,12 +5,20 @@ mod google;
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::*;
+#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+mod no_windows;
 #[cfg(target_arch = "wasm32")]
 mod web;
+#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+pub use no_windows::*;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+mod windows;
 use futures_util::future::{Either, select};
 use std::{pin::pin, time::Duration};
 #[cfg(target_arch = "wasm32")]
 pub use web::*;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+pub use windows::*;
 
 /// None when it takes longer.
 pub async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {

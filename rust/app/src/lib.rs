@@ -2,14 +2,19 @@
 //! the web.
 mod amounts;
 mod comments;
+mod focus;
 mod home;
 mod house;
 mod language;
+mod markdown;
+mod notes;
 mod plan;
 mod platform;
 mod reminders;
 mod session;
 mod sign_in;
+mod tools;
+mod trash;
 mod ui;
 
 use dioxus::prelude::*;
@@ -18,7 +23,7 @@ use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 11] = [
+const STYLES: [&str; 15] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
@@ -29,6 +34,10 @@ const STYLES: [&str; 11] = [
     include_str!("../../../web/src/habits.css"),
     include_str!("../../../web/src/counters.css"),
     include_str!("../../../web/src/comments.css"),
+    include_str!("../../../web/src/meals.css"),
+    include_str!("../../../web/src/focus.css"),
+    include_str!("../../../web/src/trash.css"),
+    include_str!("../../../web/src/tools.css"),
     include_str!("app.css"),
 ];
 

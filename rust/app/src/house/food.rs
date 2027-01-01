@@ -165,6 +165,11 @@ fn fraction(text: &str) -> Option<f64> {
         _ => return None,
     })
 }
+/// The smaller number of "2-3" at the beginning of a line.
+pub fn range_start(text: &str) -> Option<f64> {
+    let found = RANGE.captures(text.trim()).ok().flatten()?;
+    found[1].replace(',', ".").parse().ok()
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Product {
     pub name: String,

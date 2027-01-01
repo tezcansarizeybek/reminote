@@ -129,6 +129,19 @@ pub fn Agenda() -> Element {
         .into_iter()
         .filter(|i| chosen.is_none_or(|s| i.sort == s))
         .collect();
+    let in_group = |(group, name, label): &(Group, &'static str, &'static str)| {
+        let mut rows: Vec<Item> = shown
+            .iter()
+            .filter(|i| i.group(now) == *group)
+            .cloned()
+            .collect();
+        let n = rows.len();
+        if n > FOLD + 2 && !unfolded.read().contains(name) {
+            rows.truncate(FOLD);
+        }
+        (n > 0).then_some((*name, *label, n, rows))
+    };
+    let groups: Vec<_> = GROUPS.iter().filter_map(in_group).collect();
     rsx! {
         div { class: "page-head",
             h2 { class: "module-heading", {t("tasks.ajanda")} }
@@ -149,20 +162,15 @@ pub fn Agenda() -> Element {
             }
         }
         if shown.is_empty() { p { class: "hint", {t("tasks.ajanda_bos")} } }
-        for (group, name, label) in GROUPS {
-            {
-                let rows: Vec<Item> = shown.iter().filter(|i| i.group(now) == group).cloned().collect();
-                let n = rows.len();
-                let most = if n > FOLD + 2 && !unfolded.read().contains(name) { FOLD } else { n };
-                rsx! { if n > 0 {
-                    section { key: "{name}", class: "agenda-group {name}",
-                        h3 { {t(label)} " " span { class: "count", "{n}" } }
-                        ul { for item in rows.into_iter().take(most) { Row { key: "{item.id}", item } } }
-                        if most < n {
-                            button { class: "link more-rows", onclick: move |_| { unfolded.write().insert(name); }, {with("folders.daha_fazla_goster", n - most)} }
-                        }
-                    }
-                } }
+        for (name, label, n, rows) in groups {
+            section { key: "{name}", class: "agenda-group {name}",
+                h3 { {t(label)} " " span { class: "count", "{n}" } }
+                if rows.len() < n {
+                    ul { for item in rows.iter().cloned() { Row { key: "{item.id}", item } } }
+                    button { class: "link more-rows", onclick: move |_| { unfolded.write().insert(name); }, {with("folders.daha_fazla_goster", n - rows.len())} }
+                } else {
+                    ul { for item in rows { Row { key: "{item.id}", item } } }
+                }
             }
         }
     }
