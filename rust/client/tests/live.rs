@@ -330,7 +330,7 @@ async fn a_space_of_three() {
     a.share_attachments().await.unwrap();
 
     for who in [(&b, &mail[1]), (&c, &mail[2])] {
-        a.invite(&id, who.1).await.unwrap();
+        a.invite(&id, who.1, "view").await.unwrap();
         who.0.refresh_spaces().await.unwrap();
         assert_eq!(who.0.listed().1[0].id, id);
         who.0.answer_invitation(&id, true).await.unwrap();

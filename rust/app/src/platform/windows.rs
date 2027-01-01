@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::AtomicBool,
+    time::{Duration, SystemTime},
 };
 
 pub const HAS_WINDOWS: bool = true;
@@ -151,4 +152,67 @@ pub fn copy(text: &str) -> bool {
         }
         c.as_mut().is_some_and(|c| c.set_text(text).is_ok())
     })
+}
+/// A copy of a file, opened in whatever the computer has for it.
+pub struct Copy {
+    path: PathBuf,
+    seen: Option<SystemTime>,
+    last: Vec<u8>,
+}
+impl Copy {
+    pub fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
+        let all = data_dir().join("open");
+        // Programs keep a file to themselves for as long as it is open, so the copies of earlier days go now. Not
+        // those of this week: something in them may not have been brought back.
+        for old in fs::read_dir(&all).into_iter().flatten().flatten() {
+            let age = old.metadata().and_then(|m| m.modified()).ok();
+            if age
+                .and_then(|a| a.elapsed().ok())
+                .is_some_and(|a| a > Duration::from_secs(7 * 24 * 3600))
+            {
+                let _ = fs::remove_dir_all(old.path());
+            }
+        }
+        let fail = |e: std::io::Error| e.to_string();
+        let dir = all.join(reminote_client::new_id().map_err(|e| format!("{e:?}"))?);
+        fs::create_dir_all(&dir).map_err(fail)?;
+        #[cfg(unix)]
+        fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .map_err(fail)?;
+        let name: String = name
+            .chars()
+            .map(|c| {
+                if "<>:\"/\\|?*".contains(c) || c.is_control() {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let path = dir.join(name);
+        fs::write(&path, bytes).map_err(fail)?;
+        open::that_detached(&path).map_err(fail)?;
+        Ok(Self {
+            seen: modified(&path),
+            path,
+            last: bytes.to_vec(),
+        })
+    }
+    /// What the program has saved since the last time; None when nothing, or while it is still writing.
+    pub fn changed(&mut self) -> Option<Vec<u8>> {
+        let at = modified(&self.path)?;
+        if self.seen == Some(at) || at.elapsed().is_ok_and(|e| e < Duration::from_secs(1)) {
+            return None;
+        }
+        let now = fs::read(&self.path).ok().filter(|b| !b.is_empty())?;
+        self.seen = Some(at);
+        if now == self.last {
+            return None;
+        }
+        self.last.clone_from(&now);
+        Some(now)
+    }
+}
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).ok()?.modified().ok()
 }

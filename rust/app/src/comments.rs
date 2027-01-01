@@ -12,7 +12,7 @@ use crate::{
     ui::{Ask, Empty, Icon, Sheet, icon},
 };
 use dioxus::prelude::*;
-use reminote_client::{Doc, now};
+use reminote_client::{Doc, now, sync::Role};
 use serde_json::{Value, json};
 use std::{collections::HashSet, time::Duration};
 
@@ -262,13 +262,16 @@ pub fn Comments(on: &'static str, id: String, space: String) -> Element {
     let mut list: Vec<Doc> = client
         .records("comments")
         .into_iter()
-        .filter(|c| is_comment(c) && words(c, "record_id") == id)
+        .filter(|c| words(c, "on") == on && words(c, "record_id") == id)
+        .filter(|c| c.get("text").is_some_and(Value::is_string))
         .collect();
     list.sort_by(|a, b| words(a, "created_at").cmp(words(b, "created_at")));
-    let open = client
-        .spaces()
-        .iter()
-        .any(|s| s.id == space && s.takes(on) && s.takes("comments"));
+    let spaces = client.spaces();
+    let here = spaces.iter().find(|s| s.id == space);
+    let role = here.and_then(|s| s.role);
+    let open = role != Some(Role::View) && here.is_some_and(|s| s.takes(on) && s.takes("comments"));
+    // With only that role what was said stays.
+    let corrects = open && role != Some(Role::Comment);
     let people = members(account, &space);
     let record = id.clone();
     use_effect(move || {
@@ -326,7 +329,10 @@ pub fn Comments(on: &'static str, id: String, space: String) -> Element {
             c.insert("text".into(), written.into());
             c.insert("mentions".into(), json!(named));
             if account.put_in("comments", c, Some(space.clone())) {
-                account.tell("mentioned", &space, new);
+                // A notification leads to a note or a card.
+                if on != "docs" {
+                    account.tell("mentioned", &space, new);
+                }
                 text.set(String::new());
                 editing.set(None);
             }
@@ -345,7 +351,7 @@ pub fn Comments(on: &'static str, id: String, space: String) -> Element {
                         div { class: "comment-main",
                             div { class: "comment-head", b { {writer(&c, &people)} } span { {moment(words(&c, "created_at"))} }
                                 if !words(&c, "edited_at").is_empty() { span { {t("comments.duzenlendi")} } }
-                                if words(&c, "author") == me && open {
+                                if words(&c, "author") == me && corrects {
                                     span { class: "comment-acts",
                                         button { class: "icon-btn", r#type: "button", aria_label: t("budgets.duzenle"), onclick: { let c = c.clone(); move |_| { text.set(words(&c, "text").to_owned()); editing.set(Some(c.clone())) } }, Icon { d: icon::EDIT } }
                                         button { class: "icon-btn", r#type: "button", aria_label: t("notes.sil"), onclick: { let id = words(&c, "id").to_owned(); move |_| leaving.set(Some(id.clone())) }, Icon { d: icon::TRASH } }
@@ -375,7 +381,7 @@ pub fn Comments(on: &'static str, id: String, space: String) -> Element {
                         button { class: "btn small primary", r#type: "button", disabled: text().trim().is_empty(), onclick: send, {t(if editing().is_some() { "ai.kaydet" } else { "comments.gonder" })} }
                     }
                 }
-            } else { p { class: "hint", {t("comments.paylasinca")} } }
+            } else if space.is_empty() { p { class: "hint", {t("comments.paylasinca")} } }
         }
         if let Some(id) = leaving() {
             Ask { text: t("comments.silinsin_mi"), yes: t("notes.sil"), onanswer: move |yes| { leaving.set(None); if yes { account.remove("comments", &id) } } }

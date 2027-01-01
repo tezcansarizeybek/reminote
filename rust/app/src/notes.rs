@@ -5,7 +5,7 @@ use crate::{
     history::History,
     home::Screen,
     house::stock::{Search, finds, space},
-    language::{self, t, with},
+    language::{self, either, t, with},
     markdown::{Markdown, plain},
     pictures,
     plan::{
@@ -18,6 +18,7 @@ use crate::{
     session::Account,
     templates::{SaveTemplate, Templates},
     ui::{Ask, Empty, Field, Icon, Sheet, Swatches, Who, color_class, icon, read_time},
+    writing::Writing,
 };
 use dioxus::{
     html::{Key, NamedKey},
@@ -418,6 +419,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
     };
     // Something written is shown first; an empty one is there to be written.
     let mut writing = use_signal(|| is_new || words(&start, "content").trim().is_empty());
+    let mut beside = use_signal(|| false);
     let mut more = use_signal(|| false);
     let mut asked = use_signal(|| false);
     let mut over = use_signal(|| None::<Over>);
@@ -462,15 +464,13 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
     let gone = id.clone();
     let color = color_class(&(draft.color)());
     rsx! {
-        Sheet { title: t("notes.not"), class: "note-sheet {color}", onclose: leave,
+        Sheet { title: t("notes.not"), class: if writing() && beside() { "note-sheet both {color}" } else { "note-sheet {color}" }, onclose: leave,
             div { class: "row note-bar",
                 div { class: "seg",
                     button { r#type: "button", class: if !writing() { "on" }, aria_pressed: !writing(), onclick: move |_| writing.set(false), {t("files.onizleme")} }
-                    button { r#type: "button", class: if writing() { "on" }, aria_pressed: writing(), onclick: move |_| writing.set(true), {t("budgets.duzenle")} }
+                    button { r#type: "button", class: if writing() && !beside() { "on" }, aria_pressed: writing() && !beside(), onclick: move |_| { beside.set(false); writing.set(true) }, {t("budgets.duzenle")} }
+                    button { r#type: "button", class: if writing() && beside() { "on" }, aria_pressed: writing() && beside(), onclick: move |_| { beside.set(true); writing.set(true) }, {either("Yan yana", "Side by side")} }
                 }
-                button { class: "btn small", r#type: "button", title: "- [ ]", onclick: move |_| append("- [ ] "), Icon { d: icon::TODO } }
-                button { class: "btn small", r#type: "button", title: "##", onclick: move |_| append("## "), b { "H" } }
-                button { class: "btn small", r#type: "button", title: "-", onclick: move |_| append("- "), b { "•" } }
                 button { class: "btn small", r#type: "button", disabled: attaching(), title: t("editor.dosya_ekle"), aria_label: t("editor.dosya_ekle"), onclick: attach, Icon { d: icon::CLIP } }
                 span { class: "spacer" }
                 if !id.is_empty() { button { class: "btn small", r#type: "button", title: t("notes.duzenleme_gecmisi"), aria_label: t("notes.duzenleme_gecmisi"), onclick: move |_| over.set(Some(Over::History)), Icon { d: icon::HISTORY } } }
@@ -479,7 +479,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
             }
             input { r#type: "text", class: "title-input", value: "{title}", placeholder: t("planning.baslik"), aria_label: t("planning.baslik"), oninput: move |e| title.set(e.value()) }
             if writing() {
-                textarea { class: "note-text", rows: "14", value: "{content}", aria_label: t("notes.metin"), oninput: move |e| content.set(e.value()) }
+                Writing { id: "note-text", text: content, label: t("notes.metin"), beside: beside() }
             } else {
                 Markdown { text: content(), pictures: true, oncheck: move |which| { let now = toggle_item(&content(), which); content.set(now) } }
             }

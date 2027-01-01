@@ -15,6 +15,8 @@ mod lock;
 mod markdown;
 mod meeting;
 mod notes;
+mod office;
+mod opened;
 mod pictures;
 mod plan;
 mod platform;
@@ -33,6 +35,7 @@ mod trash;
 mod ui;
 mod weather;
 mod widgets;
+mod writing;
 
 use dioxus::prelude::*;
 use language::t;

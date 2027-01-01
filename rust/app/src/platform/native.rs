@@ -120,6 +120,44 @@ pub async fn offer(_name: &str, _mime: &str, _bytes: Vec<u8>) -> Result<bool, St
 pub fn copy(_text: &str) -> bool {
     false
 }
+/// A page of a PDF as the address of a picture, and how many pages there are. None when it cannot be read.
+pub async fn pdf_page(file: Arc<Vec<u8>>, n: usize) -> Option<(String, usize)> {
+    use base64::{Engine, prelude::BASE64_STANDARD};
+    use hayro::{PixmapSettings, RenderCache, RenderSettings, hayro_syntax::Pdf, render};
+    let draw = move || {
+        let pdf = Pdf::new(file).ok()?;
+        let page = pdf.pages().get(n)?;
+        let (width, height) = page.render_dimensions();
+        // Sharp at the width of the sheet, also on a dense screen; a poster must not fill the memory.
+        let scale = (1500. / width.max(1.)).min(4000. / height.max(1.));
+        let size = PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: hayro::vello_cpu::color::palette::css::WHITE,
+        };
+        let picture = render(
+            page,
+            &RenderCache::new(),
+            &Default::default(),
+            &RenderSettings::default(),
+            &size,
+        );
+        let png = BASE64_STANDARD.encode(picture.into_png().ok()?);
+        Some((format!("data:image/png;base64,{png}"), pdf.pages().len()))
+    };
+    // A broken file may make the renderer give up: that ends only its own thread.
+    tokio::task::spawn_blocking(draw).await.ok().flatten()
+}
+/// Only a browser shows a file by itself.
+pub fn address(_bytes: &[u8], _mime: &str) -> Option<String> {
+    None
+}
+pub fn forget_address(_address: &str) {}
+/// Only a browser says where the caret is.
+pub fn caret(_id: &str) -> Option<(usize, usize)> {
+    None
+}
+pub fn set_caret(_id: &'static str, _from: usize, _to: usize) {}
 pub fn may_ask_to_notify() -> bool {
     false
 }

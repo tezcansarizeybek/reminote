@@ -6,7 +6,10 @@ use crate::{
     ui::{Ask, Check, Choice, Icon, Line, icon},
 };
 use dioxus::prelude::*;
-use reminote_client::spaces::{Listed, MODULES};
+use reminote_client::{
+    spaces::{Listed, MODULES},
+    sync::Role,
+};
 use serde_json::{Map, Value};
 
 fn module(coll: &str) -> String {
@@ -33,6 +36,23 @@ pub fn places() -> Map<String, Value> {
     platform::kept("places")
         .and_then(|p| serde_json::from_str(&p).ok())
         .unwrap_or_default()
+}
+fn role_name(role: Role) -> String {
+    t(match role {
+        Role::View => "files.erisim_gor",
+        Role::Comment => "files.erisim_yorum",
+        Role::Edit => "files.erisim_duzenle",
+    })
+}
+/// What someone may do with files shared with them.
+pub fn roles() -> Vec<(String, String)> {
+    [
+        ("view", Role::View),
+        ("comment", Role::Comment),
+        ("edit", Role::Edit),
+    ]
+    .map(|(id, role)| (id.to_owned(), role_name(role)))
+    .into()
 }
 #[derive(Clone, PartialEq)]
 enum Asked {
@@ -103,6 +123,7 @@ fn Card(space: Listed) -> Element {
     let account = use_context::<Account>();
     let mut asked = use_signal(|| None::<Asked>);
     let mut email = use_signal(String::new);
+    let mut role = use_signal(|| "view".to_owned());
     let mut renamed = use_signal(|| None::<String>);
     let me = account.client().uid().unwrap_or_default();
     let owner = space.owner == me;
@@ -117,7 +138,7 @@ fn Card(space: Listed) -> Element {
             return account.say(t("sharing.gecersiz_e_posta"));
         }
         account.attempt(async move {
-            account.client().invite(&id(), &to).await?;
+            account.client().invite(&id(), &to, &role()).await?;
             email.set(String::new());
             account.say(with("sharing.davet_gonderildi", to));
             Ok(())
@@ -164,8 +185,10 @@ fn Card(space: Listed) -> Element {
                     button { class: "btn primary", onclick: move |_| rename(()), {t("ai.kaydet")} }
                 }
             }
+            if space.roles.is_none() {
             h4 { {t("sharing.paylasilan_moduller")} }
             Modules { on, disabled: !owner, onchange: move |now: Vec<&'static str>| account.attempt(async move { account.client().share_modules(&id(), &now).await }) }
+            }
             h4 { {t("sharing.uyeler")} }
             ul { class: "member-list",
                 for (uid, email) in people {
@@ -173,6 +196,7 @@ fn Card(space: Listed) -> Element {
                         span { class: "grow", "{email} "
                             if uid == space.owner || uid == me { span { class: "muted", {format!("({})", [(uid == space.owner).then(|| t("sharing.sahip")), (uid == me).then(|| t("sharing.sen"))].into_iter().flatten().collect::<Vec<_>>().join(" · "))} } }
                         }
+                        if let Some(role) = space.roles.as_ref().filter(|_| uid != space.owner).and_then(|r| r.get(&email)) { span { class: "pill", {role_name(*role)} } }
                         if owner && uid != me { button { class: "btn small danger", onclick: move |_| asked.set(Some(Asked::Remove(uid.clone(), email.clone()))), {t("sharing.cikar")} } }
                     }
                 }
@@ -183,10 +207,11 @@ fn Card(space: Listed) -> Element {
                     }
                 }
             }
-            div { class: "invite-row",
+            if owner || space.roles.is_none() { div { class: "invite-row",
                 Line { value: email(), hint: t("sharing.e_posta_ile_davet_et"), oninput: move |v| email.set(v), onenter: invite }
+                if space.roles.is_some() { Choice { label: t("files.erisim"), value: role(), options: roles(), onchoose: move |r| role.set(r) } }
                 button { class: "btn primary", onclick: move |_| invite(()), {t("sharing.davet_et")} }
-            }
+            } }
             if let Some(what) = asked() {
                 Ask {
                     text: match &what { Asked::Delete => with("sharing.silinsin_mi", &space.name), Asked::Leave => with("sharing.ayrilinsin_mi", &space.name), Asked::Remove(_, email) => with("sharing.cikarilsin_mi", email) },

@@ -1,16 +1,20 @@
 //! Files: text that is edited here, and anything else as an attachment. A record holds its whole path; a folder is
 //! there because files are in it, or because of a marker whose path ends in "/" (web/src/files.ts, doc-paths.ts).
 use crate::{
+    comments::Comments,
     history::History,
     home::Screen,
     house::stock::{Search, finds, sort_key, space},
-    language::{self, t, with, with_two},
+    language::{self, either, t, with, with_two},
     markdown::Markdown,
-    pictures::{self, ending, mime, upload_failed},
+    opened::OpenedFile,
+    pictures::{ending, mime, upload_failed},
     plan::{dates::parse, items::words},
     platform,
     session::Account,
-    ui::{Ask, Empty, Field, FormFoot, Icon, Sheet, icon},
+    sharing::roles,
+    ui::{Ask, Choice, Empty, Field, FormFoot, Icon, Sheet, icon},
+    writing::Writing,
 };
 use dioxus::{core::spawn_forever, prelude::*};
 use reminote_client::{Doc, Error, Place, files::File, merge::merge_record, sync::Role};
@@ -22,7 +26,7 @@ const TEXT: usize = 900 * 1024;
 
 // Paths
 
-fn tidy(path: &str) -> String {
+pub fn tidy(path: &str) -> String {
     let parts: Vec<&str> = path
         .split(['/', '\\'])
         .map(str::trim)
@@ -31,18 +35,18 @@ fn tidy(path: &str) -> String {
     let folder = path.trim_end().ends_with(['/', '\\']) && !parts.is_empty();
     parts.join("/") + if folder { "/" } else { "" }
 }
-fn base(path: &str) -> &str {
+pub fn base(path: &str) -> &str {
     path.trim_end_matches('/')
         .rsplit('/')
         .next()
         .unwrap_or_default()
 }
-fn parent(path: &str) -> &str {
+pub fn parent(path: &str) -> &str {
     path.trim_end_matches('/')
         .rsplit_once('/')
         .map_or("", |p| p.0)
 }
-fn join(folder: &str, name: &str) -> String {
+pub fn join(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.into()
     } else {
@@ -70,7 +74,7 @@ fn is_name(name: &str) -> bool {
         && !n.contains(|c: char| c == '/' || c == '\\' || c.is_control())
 }
 /// `name`, or "name (2).ext" and so on, whichever is free.
-fn free(name: &str, taken: &BTreeSet<String>) -> String {
+pub fn free(name: &str, taken: &BTreeSet<String>) -> String {
     let (stem, ending) = match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
@@ -87,7 +91,7 @@ fn free(name: &str, taken: &BTreeSet<String>) -> String {
         .find(|n| !taken.contains(n))
         .unwrap_or_default()
 }
-fn names_in(docs: &[Doc], folder: &str) -> BTreeSet<String> {
+pub fn names_in(docs: &[Doc], folder: &str) -> BTreeSet<String> {
     let inside = |d: &Doc| {
         let path = tidy(words(d, "path"));
         let rest = if folder.is_empty() {
@@ -121,7 +125,7 @@ fn folders(docs: &[Doc]) -> BTreeSet<String> {
 fn format(name: &str) -> Option<String> {
     Some(ending(name)).filter(|e| matches!(e.as_str(), "pdf" | "docx" | "xlsx" | "pptx"))
 }
-fn attachment(d: &Doc) -> Option<String> {
+pub fn attachment(d: &Doc) -> Option<String> {
     d.get("attachment")
         .and_then(Value::as_str)
         .map(str::to_owned)
@@ -129,7 +133,18 @@ fn attachment(d: &Doc) -> Option<String> {
 
 // What can be done
 
-fn inside(account: Account, scope: &Option<String>) -> Vec<Doc> {
+/// Whether files can be changed there. In a space of shared files that is for those with the role to.
+fn writes(account: Account, scope: &Option<String>) -> bool {
+    scope.as_ref().is_none_or(|id| {
+        account
+            .client()
+            .spaces()
+            .iter()
+            .any(|s| s.id == *id && s.takes("docs") && s.role.is_none_or(|role| role == Role::Edit))
+    })
+}
+
+pub fn inside(account: Account, scope: &Option<String>) -> Vec<Doc> {
     account
         .client()
         .records("docs")
@@ -193,6 +208,50 @@ impl Thing {
         account.sync(false).await;
         Ok(())
     }
+    /// Copies it into a space of its own for `email`, or asks them into the one it is in when that is such a space.
+    async fn share(self, account: Account, email: String, role: String) -> Result<(), Error> {
+        let client = account.client();
+        let there = self.file_space(account);
+        let id = match &there {
+            Some(id) => id.clone(),
+            None => client.create_file_space().await?,
+        };
+        let sent = async {
+            if there.is_none() {
+                for mut d in self.records(account) {
+                    if let Some(file) = attachment(&d) {
+                        let from = self.scope.clone().into();
+                        let f = client.download(&file, &from).await?.ok_or(Error::Locked)?;
+                        let to = Place::Space(id.clone());
+                        let new = client.upload(&f.meta.name, &f.meta.mime, &f.bytes, &to);
+                        d.insert("attachment".into(), new.await?.into());
+                    }
+                    d.insert("path".into(), self.moved(&d, base(&self.path)).into());
+                    for key in ["id", "created_at", "updated_at", "_space"] {
+                        d.remove(key);
+                    }
+                    client.save("docs", d, &Place::Space(id.clone()))?;
+                }
+                account.sync(false).await;
+            }
+            client.invite(&id, &email, &role).await
+        };
+        let sent = sent.await;
+        if sent.is_err() && there.is_none() {
+            // Nobody was asked in: half a copy is of no use.
+            let _ = client.delete_space(&id).await;
+        }
+        sent
+    }
+    /// The space of shared files it is in, when it is one.
+    fn file_space(&self, account: Account) -> Option<String> {
+        let id = self.scope.as_ref()?;
+        let spaces = account.client().spaces();
+        spaces
+            .iter()
+            .find(|s| s.id == *id && s.role.is_some())
+            .map(|s| s.id.clone())
+    }
     fn copy(&self, account: Account) {
         let here = inside(account, &self.scope);
         let to = join(
@@ -209,7 +268,7 @@ impl Thing {
         }
     }
 }
-async fn bytes_of(account: Account, d: &Doc) -> Option<File> {
+pub async fn bytes_of(account: Account, d: &Doc) -> Option<File> {
     account
         .client()
         .download(&attachment(d)?, &space(d).into())
@@ -217,7 +276,7 @@ async fn bytes_of(account: Account, d: &Doc) -> Option<File> {
         .ok()
         .flatten()
 }
-fn save_outside(account: Account, d: Doc) {
+pub fn save_outside(account: Account, d: Doc) {
     // The menu it was chosen from is gone by then.
     spawn_forever(async move {
         let name = base(words(&d, "path")).to_owned();
@@ -255,6 +314,7 @@ enum Over {
     Move(Thing),
     Delete(Thing),
     History(Thing),
+    Share(Thing),
 }
 #[component]
 pub fn Files() -> Element {
@@ -272,11 +332,7 @@ pub fn Files() -> Element {
         .filter(|s| s.shares("docs"))
         .collect();
     let here = scope().filter(|s| spaces.iter().any(|x| x.id == *s));
-    let editable = here.as_ref().is_none_or(|s| {
-        spaces
-            .iter()
-            .any(|x| x.id == *s && x.role != Some(Role::View) && x.takes("docs"))
-    });
+    let editable = writes(account, &here);
     let docs = inside(account, &here);
     let all = folders(&docs);
     let at = if all.contains(&folder()) {
@@ -429,6 +485,7 @@ pub fn Files() -> Element {
             Some(Over::Rename(thing)) => rsx! { Naming { title: t("files.yeniden_adlandir"), start: base(&thing.path).to_owned(), taken: names_in(&docs, parent(&thing.path)), onclose: move |_| over.set(None), onname: move |name: String| { let thing = thing.clone(); let to = join(parent(&thing.path), &name); let scope = thing.scope.clone(); account.attempt(thing.relocate(account, scope, to)) } } },
             Some(Over::Menu(thing)) => rsx! { Menu { thing, editable, onclose: move |_| over.set(None), onchoose: move |next| over.set(Some(next)) } },
             Some(Over::Move(thing)) => rsx! { MoveTo { thing, onclose: move |_| over.set(None) } },
+            Some(Over::Share(thing)) => rsx! { Share { thing, onclose: move |_| over.set(None) } },
             Some(Over::History(thing)) => rsx! { Versions { thing, onclose: move |_| over.set(None) } },
             Some(Over::Delete(thing)) => rsx! { Ask {
                 text: if thing.id.is_some() { with("files.silinsin_mi", base(&thing.path)) } else { with_two("files.klasor_silinsin_mi", base(&thing.path), count(&thing.path)) },
@@ -475,6 +532,15 @@ fn Menu(
         .id
         .as_ref()
         .and_then(|id| account.client().record("docs", id));
+    // Into a space of shared files only its owner asks people.
+    let may_share = thing.file_space(account).is_none_or(|id| {
+        let client = account.client();
+        client
+            .listed()
+            .0
+            .iter()
+            .any(|s| s.id == id && client.uid().is_ok_and(|me| me == s.owner))
+    });
     let attached = record.as_ref().is_some_and(|d| attachment(d).is_some());
     let replace = {
         let record = record.clone();
@@ -515,6 +581,7 @@ fn Menu(
                     button { class: "found-row", onclick: move |_| { save_outside(account, d.clone()); onclose(()) }, Icon { d: icon::DOWNLOAD } {t("files.indir")} }
                     button { class: "found-row", onclick: go(Over::History(thing.clone())), Icon { d: icon::HISTORY } {t("notes.duzenleme_gecmisi")} }
                 }
+                if may_share { button { class: "found-row", onclick: go(Over::Share(thing.clone())), Icon { d: icon::USERS } {t("files.sifreli_kopya_paylas")} } }
                 if editable {
                     if attached { button { class: "found-row", onclick: replace, Icon { d: icon::UPLOAD } {t("files.yeni_surum_yukle")} } }
                     button { class: "found-row", onclick: go(Over::Rename(thing.clone())), Icon { d: icon::EDIT } {t("files.yeniden_adlandir")} }
@@ -522,6 +589,49 @@ fn Menu(
                     button { class: "found-row", onclick: { let thing = thing.clone(); move |_| { thing.copy(account); onclose(()) } }, Icon { d: icon::COPY } {t("files.cogalt")} }
                     button { class: "found-row danger", onclick: go(Over::Delete(thing.clone())), Icon { d: icon::TRASH } {t("notes.sil")} }
                 }
+            }
+        }
+    }
+}
+#[component]
+fn Share(thing: Thing, onclose: EventHandler<()>) -> Element {
+    let account = use_context::<Account>();
+    let email = use_signal(String::new);
+    let mut role = use_signal(|| "view".to_owned());
+    let there = thing.file_space(account);
+    let to = email().trim().to_lowercase();
+    let member = there.as_ref().is_some_and(|id| {
+        let (spaces, _) = account.client().listed();
+        spaces
+            .iter()
+            .any(|s| s.id == *id && (s.member_emails.contains(&to) || s.invited.contains(&to)))
+    });
+    let bad = to
+        .split_once('@')
+        .is_none_or(|(a, b)| a.is_empty() || !b.contains('.'));
+    let send = {
+        let (thing, to) = (thing.clone(), to.clone());
+        move |_| {
+            let (thing, to, role) = (thing.clone(), to.clone(), role());
+            account.say(t("files.yukleniyor"));
+            account.attempt(async move {
+                thing.share(account, to.clone(), role).await?;
+                account.say(with("sharing.davet_gonderildi", to));
+                Ok(())
+            });
+            onclose(());
+        }
+    };
+    rsx! {
+        Sheet { title: t("files.sifreli_kopya_paylas"), onclose,
+            p { b { {base(&thing.path)} } }
+            p { class: "muted", {t(if there.is_some() { "files.paylasim_tum_alan" } else { "files.paylasim_ayri_kopya" })} }
+            Field { label: t("sharing.e_posta_ile_davet_et"), value: email }
+            Choice { label: t("files.erisim"), value: role(), options: roles(), onchoose: move |r| role.set(r) }
+            if member { p { class: "error", role: "alert", {t("files.zaten_uye")} } }
+            div { class: "row foot", span { class: "spacer" }
+                button { class: "btn", onclick: move |_| onclose(()), {t("ai.vazgec")} }
+                button { class: "btn primary", disabled: bad || member, onclick: send, {t("sharing.davet_et")} }
             }
         }
     }
@@ -535,7 +645,7 @@ fn MoveTo(thing: Thing, onclose: EventHandler<()>) -> Element {
         client
             .spaces()
             .into_iter()
-            .filter(|s| s.takes("docs") && s.role != Some(Role::View))
+            .filter(|s| writes(account, &Some(s.id.clone())))
             .map(|s| (Some(s.id), s.name)),
     );
     let mut options = vec![];
@@ -599,16 +709,9 @@ fn Versions(thing: Thing, onclose: EventHandler<()>) -> Element {
 fn OpenFile(id: String, onclose: EventHandler<()>) -> Element {
     let account = use_context::<Account>();
     let start = use_hook(|| account.client().record("docs", &id).unwrap_or_default());
-    let name = base(words(&start, "path")).to_owned();
-    if let Some(file) = attachment(&start) {
-        let picture = mime(&name).starts_with("image/") || mime(&name).starts_with("audio/");
-        return rsx! {
-            Sheet { title: name.clone(), class: "wide-sheet", onclose,
-                if picture { div { class: "md", pictures::Picture { id: file, name: name.clone() } } }
-                else { p { class: "hint", {t("files.ikili_dosya")} } }
-                div { class: "row foot", span { class: "spacer" } button { class: "btn primary", onclick: move |_| save_outside(account, start.clone()), Icon { d: icon::DOWNLOAD } {t("files.indir")} } }
-            }
-        };
+    if attachment(&start).is_some() {
+        let editable = writes(account, &space(&start));
+        return rsx! { OpenedFile { id, editable, onclose } };
     }
     rsx! { TextFile { start, onclose } }
 }
@@ -619,16 +722,12 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
     let mut base_of = use_signal(|| start.clone());
     let mut text = use_signal(|| words(&start, "content").to_owned());
     let mut state = use_signal(String::new);
-    let editable = space(&start).is_none_or(|s| {
-        account
-            .client()
-            .spaces()
-            .iter()
-            .any(|x| x.id == s && x.role != Some(Role::View))
-    });
+    let scope = space(&start);
+    let editable = writes(account, &scope);
     let name = base(words(&start, "path")).to_owned();
     let is_note = matches!(ending(&name).as_str(), "md" | "markdown");
     let mut reading = use_signal(|| is_note && !words(&start, "content").is_empty());
+    let mut beside = use_signal(|| false);
     let mut save = move || -> bool {
         let was = base_of.peek().clone();
         let mut mine = was.clone();
@@ -674,15 +773,18 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
     let mut asked = use_signal(|| false);
     let mut leave = move |()| if save() { onclose(()) } else { asked.set(true) };
     rsx! {
-        Sheet { title: name.clone(), class: "note-sheet", onclose: leave,
+        Sheet { title: name.clone(), class: if is_note && !reading() && beside() { "note-sheet both" } else { "note-sheet" }, onclose: leave,
             if is_note {
                 div { class: "row note-bar", div { class: "seg",
                     button { r#type: "button", class: if reading() { "on" }, aria_pressed: reading(), onclick: move |_| reading.set(true), {t("files.onizleme")} }
-                    button { r#type: "button", class: if !reading() { "on" }, aria_pressed: !reading(), onclick: move |_| reading.set(false), {t("budgets.duzenle")} }
+                    button { r#type: "button", class: if !reading() && !beside() { "on" }, aria_pressed: !reading() && !beside(), onclick: move |_| { beside.set(false); reading.set(false) }, {t("budgets.duzenle")} }
+                    button { r#type: "button", class: if !reading() && beside() { "on" }, aria_pressed: !reading() && beside(), onclick: move |_| { beside.set(true); reading.set(false) }, {either("Yan yana", "Side by side")} }
                 } }
             }
             if reading() { Markdown { text: text(), pictures: true } }
+            else if is_note { Writing { id: "file-text", text, label: name.clone(), beside: beside(), readonly: !editable, oninput: move |()| state.set(String::new()) } }
             else { textarea { class: "note-text code", rows: "20", spellcheck: "false", readonly: !editable, value: "{text}", aria_label: "{name}", oninput: move |e| { text.set(e.value()); state.set(String::new()) } } }
+            if let Some(space) = scope.clone() { Comments { on: "docs", id: words(&start, "id").to_owned(), space } }
             div { class: "row foot",
                 span { class: "muted", role: "status", "{state}" } span { class: "spacer" }
                 button { class: "btn", onclick: move |_| { let mut d = base_of(); d.insert("content".into(), text().into()); save_outside(account, d) }, Icon { d: icon::DOWNLOAD } {t("files.indir")} }

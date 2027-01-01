@@ -5,11 +5,11 @@ use reminote_client::{
     Config,
     store::{Row, Rows, Store},
 };
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc, time::Duration};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    Blob, BlobPropertyBag, HtmlAnchorElement, HtmlInputElement, IdbDatabase,
+    Blob, BlobPropertyBag, HtmlAnchorElement, HtmlInputElement, HtmlTextAreaElement, IdbDatabase,
     IdbObjectStoreParameters, IdbOpenDbRequest, IdbRequest, IdbTransactionMode, MessageEvent,
     Notification, NotificationOptions, NotificationPermission, Storage, Url,
 };
@@ -79,6 +79,48 @@ pub async fn pick(endings: &[&str], many: bool) -> Vec<(String, Vec<u8>)> {
         files.push((file.name(), bytes));
     }
     files
+}
+/// The address under which this page can show some bytes.
+pub fn address(bytes: &[u8], mime: &str) -> Option<String> {
+    let options = BlobPropertyBag::new();
+    options.set_type(mime);
+    let parts = Array::of1(&Uint8Array::from(bytes));
+    let blob = Blob::new_with_u8_array_sequence_and_options(&parts, &options).ok()?;
+    Url::create_object_url_with_blob(&blob).ok()
+}
+pub fn forget_address(address: &str) {
+    let _ = Url::revoke_object_url(address);
+}
+/// The browser draws it itself.
+pub async fn pdf_page(_file: Arc<Vec<u8>>, _n: usize) -> Option<(String, usize)> {
+    None
+}
+fn text_area(id: &str) -> Option<HtmlTextAreaElement> {
+    window().document()?.get_element_by_id(id)?.dyn_into().ok()
+}
+/// What is selected in a text area, in characters.
+pub fn caret(id: &str) -> Option<(usize, usize)> {
+    let area = text_area(id)?;
+    let text: Vec<u16> = area.value().encode_utf16().collect();
+    let chars = |units: u32| {
+        let units = (units as usize).min(text.len());
+        char::decode_utf16(text[..units].iter().copied()).count()
+    };
+    Some((
+        chars(area.selection_start().ok()??),
+        chars(area.selection_end().ok()??),
+    ))
+}
+/// Once the text has been drawn: that puts the caret at its end.
+pub fn set_caret(id: &'static str, from: usize, to: usize) {
+    gloo_timers::callback::Timeout::new(0, move || {
+        let Some(area) = text_area(id) else { return };
+        let text = area.value();
+        let units = |n: usize| text.chars().take(n).map(char::len_utf16).sum::<usize>() as u32;
+        let _ = area.focus();
+        let _ = area.set_selection_range(units(from), units(to));
+    })
+    .forget();
 }
 /// Downloads it.
 pub async fn offer(name: &str, mime: &str, bytes: Vec<u8>) -> Result<bool, String> {

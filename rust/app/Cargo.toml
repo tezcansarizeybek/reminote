@@ -21,6 +21,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 reminote-core = { path = "../core" }
 futures-util = { version = "0.3", default-features = false }
 pdf-extract = "0.12"
+# Word, PowerPoint and Excel files
+quick-xml = "0.42"
 pulldown-cmark = { version = "0.13", default-features = false }
 rxing = { version = "0.9", default-features = false, features = ["decoders", "encoding_rs", "oned"] }
 serde = { version = "1", features = ["derive"] }
@@ -38,6 +40,8 @@ dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["na
 dioxus-native = "=0.8.0-alpha.4"
 dirs = "7"
 getrandom = "0.3"
+# Draws the pages of a PDF; a browser shows them itself.
+hayro = "0.10"
 parley = "0.13"
 reminote-client = { path = "../client" }
 sys-locale = "0.3"
@@ -47,6 +51,7 @@ webbrowser = "1"
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 arboard = { version = "3", default-features = false }
 notify-rust = "4"
+open = "5"
 reminote-ffmpeg = { path = "../ffmpeg" }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 
@@ -62,7 +67,7 @@ reminote-client = { path = "../client", default-features = false }
 sys-locale = { version = "0.3", features = ["js"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", "DomException", "Element", "File", "FileList", "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "Url", "console", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbObjectStoreParameters", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "MessageEvent", "Navigator", "Notification", "NotificationOptions", "NotificationPermission", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", "DomException", "Element", "File", "FileList", "HtmlAnchorElement", "HtmlElement", "HtmlInputElement", "HtmlTextAreaElement", "Url", "console", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbObjectStoreParameters", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "Location", "MessageEvent", "Navigator", "Notification", "NotificationOptions", "NotificationPermission", "Storage", "Window"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

@@ -99,12 +99,54 @@ impl Client {
         self.space_call(Method::PATCH, id, "", json!({"modules": modules(on)}))
             .await
     }
-    pub async fn invite(&self, id: &str, email: &str) -> Result<()> {
+    /// A space for a copy of some files. Everyone in it may do what their role says.
+    pub async fn create_file_space(&self) -> Result<String> {
+        let identity = self.identity().await?;
+        let (id, key, uid) = (new_id()?, generate_recovery_key()?, self.uid()?);
+        let member = Member {
+            space: &id,
+            uid: &uid,
+            version: 1,
+        };
+        let wrap = wrap_space_key(&key, &identity.public, &member)?;
+        // The server can read a space's name: what is in it is only told by the sealed records.
+        let name = format!("Files · {}", id.get(..6).unwrap_or_default());
+        let made = self
+            .ask(
+                Method::POST,
+                "/api/spaces",
+                json!({"id": id, "name": name, "file_share": true, "versions": {"1": wrap}}),
+            )
+            .await?;
+        if !made["roles"].is_object() {
+            return Err(Error::Server(501, "file sharing".into()));
+        }
+        self.refresh_spaces().await?;
+        Ok(id)
+    }
+    /// PDF and Office files cannot be merged: one window at a time edits them. Whether `holder` may, and who else
+    /// does. The hold ends by itself when it is not renewed.
+    pub async fn hold_file(
+        &self,
+        space: Option<&str>,
+        id: &str,
+        holder: &str,
+        release: bool,
+    ) -> Result<(bool, Option<String>)> {
+        let body = json!({"space": space, "id": id, "holder": holder, "release": release});
+        let answer = self.ask(Method::POST, "/api/file-lock", body).await?;
+        Ok((
+            answer["mine"] == true,
+            answer["by"].as_str().map(str::to_owned),
+        ))
+    }
+    /// The role counts only in a space of files.
+    pub async fn invite(&self, id: &str, email: &str, role: &str) -> Result<()> {
         self.space_call(
             Method::POST,
             id,
             "/invite",
-            json!({"email": email.trim().to_lowercase(), "role": "view"}),
+            json!({"email": email.trim().to_lowercase(), "role": role}),
         )
         .await
     }
