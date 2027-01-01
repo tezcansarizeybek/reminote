@@ -53,6 +53,11 @@ pub fn select(code: &str) {
     *LANGUAGE.write() = i;
     platform::keep("language", code);
 }
+/// For tests: nothing is kept on the computer.
+#[cfg(test)]
+pub fn speak(code: &str) {
+    *LANGUAGE.write() = find(code).expect("a language");
+}
 fn text(language: usize, key: &str) -> Option<String> {
     TEXTS.with(|all| {
         let texts =

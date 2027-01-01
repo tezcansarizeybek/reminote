@@ -128,7 +128,7 @@ mod tests {
         let examples: Value = serde_json::from_str(include_str!("../tests/amounts.json")).unwrap();
         VirtualDom::new(|| rsx! {}).in_scope(ScopeId::ROOT, || {
             for (language, _) in crate::language::all() {
-                crate::language::select(language);
+                crate::language::speak(language);
                 let of = |name: &str| examples[language][name].as_array().unwrap();
                 for e in of("numbers") {
                     assert_eq!(number(e[0].as_f64().unwrap(), 0, 2), e[1], "{language} {e}");
@@ -154,7 +154,6 @@ mod tests {
                     assert_eq!(percent(e[0].as_i64().unwrap()), e[1], "{language} {e}");
                 }
             }
-            crate::language::select("tr");
         });
     }
 }

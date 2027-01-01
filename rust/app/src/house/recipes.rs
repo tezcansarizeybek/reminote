@@ -561,6 +561,7 @@ mod tests {
     #[test]
     fn other_helpings() {
         VirtualDom::new(|| rsx! {}).in_scope(dioxus::core::ScopeId::ROOT, || {
+            crate::language::speak("tr");
             assert_eq!(
                 scaled(&ingredient("2-3 adet domates"), 2.),
                 "4-6 adet domates"
