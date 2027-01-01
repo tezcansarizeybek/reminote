@@ -3,6 +3,7 @@
 mod amounts;
 mod backup;
 mod comments;
+mod files;
 mod focus;
 mod history;
 mod home;
@@ -15,14 +16,17 @@ mod pictures;
 mod plan;
 mod platform;
 mod reminders;
+mod search;
 mod session;
 mod settings;
 mod sharing;
 mod sign_in;
+mod start;
 mod templates;
 mod tools;
 mod trash;
 mod ui;
+mod weather;
 
 use dioxus::prelude::*;
 use language::t;
@@ -31,7 +35,7 @@ use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 16] = [
+const STYLES: [&str; 17] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
@@ -47,6 +51,7 @@ const STYLES: [&str; 16] = [
     include_str!("../../../web/src/trash.css"),
     include_str!("../../../web/src/tools.css"),
     include_str!("../../../web/src/templates.css"),
+    include_str!("../../../web/src/home.css"),
     include_str!("app.css"),
 ];
 

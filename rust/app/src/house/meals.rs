@@ -19,20 +19,20 @@ use dioxus::prelude::*;
 use reminote_client::Doc;
 use serde_json::{Value, json};
 
-const SLOTS: [(&str, &str); 4] = [
+pub const SLOTS: [(&str, &str); 4] = [
     ("breakfast", "meals.kahvalti"),
     ("lunch", "meals.ogle"),
     ("dinner", "meals.aksam"),
     ("snack", "meals.ara_ogun"),
 ];
 
-fn slot(m: &Doc) -> &'static str {
+pub fn slot(m: &Doc) -> &'static str {
     SLOTS
         .iter()
         .find(|s| s.0 == words(m, "slot"))
         .map_or("dinner", |s| s.0)
 }
-fn day(m: &Doc) -> Option<NaiveDate> {
+pub fn day(m: &Doc) -> Option<NaiveDate> {
     words(m, "date").parse().ok()
 }
 fn round(n: f64) -> f64 {

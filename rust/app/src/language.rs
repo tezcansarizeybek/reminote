@@ -155,6 +155,13 @@ pub fn time(at: NaiveTime) -> String {
     })
     .to_string()
 }
+/// The few places that measure warmth in Fahrenheit.
+pub fn fahrenheit() -> bool {
+    let place = sys_locale::get_locale().unwrap_or_default();
+    ["US", "LR", "BS", "BZ", "KY", "PW"]
+        .iter()
+        .any(|c| place.ends_with(&format!("-{c}")))
+}
 pub fn week_start() -> Weekday {
     match current() {
         "en" | "hi" | "pt" | "id" | "ja" | "bn" | "ur" | "mr" => Weekday::Sun,

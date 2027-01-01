@@ -29,7 +29,7 @@ fn period_name(account: Account) -> String {
     format!("period-{}", account.client().uid().unwrap_or_default())
 }
 /// The day on which a period begins; kept on this device, as the web client does.
-fn period_day(account: Account) -> u32 {
+pub fn period_day(account: Account) -> u32 {
     platform::kept(&period_name(account))
         .and_then(|d| d.trim().parse().ok())
         .filter(|d| (1..=31).contains(d))

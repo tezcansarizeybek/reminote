@@ -40,7 +40,7 @@ fn place(d: &Doc) -> Place {
         .map_or(Place::Private, |s| Place::Space(s.into()))
 }
 #[component]
-fn Bar(percent: usize, #[props(default = "var(--brand)".into())] color: String) -> Element {
+pub fn Bar(percent: usize, #[props(default = "var(--brand)".into())] color: String) -> Element {
     rsx! { span { class: "progress", role: "progressbar", aria_valuenow: "{percent}", span { style: "width:{percent}%;background:{color}" } } }
 }
 #[component]

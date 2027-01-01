@@ -337,6 +337,10 @@ impl Client {
             .filter(|_| answer["more"] == true);
         Ok((found.collect(), next))
     }
+    /// A public page of another site. Nothing of the account goes along.
+    pub async fn page(&self, url: &str) -> Result<String> {
+        self.api.page(url).await
+    }
     /// A public text of the site, such as the list of recipe pages.
     pub async fn site_text(&self, path: &str) -> Result<String> {
         self.api.text(path).await

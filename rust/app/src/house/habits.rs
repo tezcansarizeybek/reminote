@@ -71,7 +71,7 @@ fn ring_text(h: &Habit) -> String {
     }
 }
 /// The newest copy with another count; says so when that was the last of today's.
-fn set_count(account: Account, id: &str, day: NaiveDate, change: impl FnOnce(&Habit) -> i64) {
+pub fn set_count(account: Account, id: &str, day: NaiveDate, change: impl FnOnce(&Habit) -> i64) {
     let Some(h) = account.client().record("habits", id).map(Habit) else {
         return;
     };

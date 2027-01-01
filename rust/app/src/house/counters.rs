@@ -58,7 +58,7 @@ fn remind_label(r: Remind) -> String {
 fn remind_at(c: &Doc) -> NaiveTime {
     read_time(words(c, "remind_time")).unwrap_or(crate::plan::editor::MORNING)
 }
-fn at(c: &Doc) -> Option<NaiveDateTime> {
+pub fn at(c: &Doc) -> Option<NaiveDateTime> {
     read(words(c, "date"))
 }
 fn has_time(c: &Doc) -> bool {
@@ -93,7 +93,7 @@ fn soonest(c: &Doc, now: NaiveDateTime) -> i64 {
     }
 }
 /// The big number, which way it runs, and the same in other units.
-fn reading(c: &Doc, at: NaiveDateTime, now: NaiveDateTime) -> (String, String, Vec<String>) {
+pub fn reading(c: &Doc, at: NaiveDateTime, now: NaiveDateTime) -> (String, String, Vec<String>) {
     if !has_time(c) && at.date() == now.date() {
         return (t("tasks.bugun"), String::new(), vec![]);
     }

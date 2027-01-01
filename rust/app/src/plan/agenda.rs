@@ -82,7 +82,7 @@ pub fn opens(i: &Item) -> Open {
         Open::Card(i.id.clone())
     }
 }
-fn when(i: &Item) -> String {
+pub fn when(i: &Item) -> String {
     let Some(at) = i.due else {
         return String::new();
     };

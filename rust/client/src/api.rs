@@ -233,10 +233,10 @@ impl Api {
     }
     /// Something everyone may read.
     pub async fn text(&self, path: &str) -> Result<String> {
-        let request = self
-            .http
-            .get(format!("{}{path}", self.config.site))
-            .timeout(Duration::from_secs(20));
+        self.page(&format!("{}{path}", self.config.site)).await
+    }
+    pub async fn page(&self, url: &str) -> Result<String> {
+        let request = self.http.get(url).timeout(Duration::from_secs(20));
         let answer = request.send().await.map_err(offline)?;
         match answer.status() {
             s if s.is_success() => answer.text().await.map_err(offline),

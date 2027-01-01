@@ -1,6 +1,7 @@
 //! The signed-in window: the bar at the top, the chosen screen and what lies over it.
 use crate::{
     comments::{Mentions, TellMentions, unseen},
+    files::Files,
     focus::{Focus, Pill, Timer},
     house::{
         counters::Counters,
@@ -23,10 +24,12 @@ use crate::{
         tasks::Tasks,
     },
     reminders::Reminders,
+    search::Finder,
     session::Account,
     settings::Settings,
     sharing::Sharing,
     sign_in::{Logo, SignOutButton},
+    start::Start,
     tools::Tools,
     trash::{Trash, clear_old},
     ui::{Icon, icon},
@@ -35,6 +38,8 @@ use dioxus::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tab {
+    Home,
+    Files,
     Notes,
     Tasks,
     Boards,
@@ -54,7 +59,12 @@ pub enum Tab {
 }
 type Named = (Tab, &'static str, &'static str);
 /// The screens, in groups.
-const GROUPS: [(&str, &str, &[Named]); 4] = [
+const GROUPS: [(&str, &str, &[Named]); 5] = [
+    (
+        icon::OVERVIEW,
+        "home.ana_sayfa",
+        &[(Tab::Home, icon::OVERVIEW, "home.ana_sayfa")],
+    ),
     (
         icon::TODO,
         "shortcuts.planlama",
@@ -64,6 +74,7 @@ const GROUPS: [(&str, &str, &[Named]); 4] = [
             (Tab::Boards, icon::KANBAN, "planning.panolar"),
             (Tab::Agenda, icon::BELL, "tasks.ajanda"),
             (Tab::Calendar, icon::CALENDAR, "nav.takvim"),
+            (Tab::Files, icon::FOLDER, "nav.dosyalar"),
         ],
     ),
     (
@@ -107,6 +118,8 @@ pub struct Screen {
     pub board: Signal<Option<String>>,
     /// The recipe that is open.
     pub recipe: Signal<Option<String>>,
+    /// The file that is open.
+    pub file: Signal<Option<String>>,
     /// It is shown as a tree.
     pub tree: Signal<bool>,
 }
@@ -114,7 +127,8 @@ pub struct Screen {
 pub fn Home() -> Element {
     let mut account = use_context::<Account>();
     let mut screen = use_context_provider(|| Screen {
-        tab: Signal::new(Tab::Tasks),
+        tab: Signal::new(Tab::Home),
+        file: Signal::new(None),
         look: Signal::new(Look::Month),
         editor: Signal::new(None),
         board: Signal::new(None),
@@ -124,6 +138,7 @@ pub fn Home() -> Element {
     let mut menu = use_signal(|| false);
     let mut mentions = use_signal(|| false);
     let mut trash = use_signal(|| false);
+    let mut finding = use_signal(|| false);
     let timer = use_context_provider(Timer::new);
     use_future(move || timer.run(account));
     let fresh = unseen(account);
@@ -153,6 +168,7 @@ pub fn Home() -> Element {
                 // Nothing to say while a change is just on its way.
                 if offline && unsent > 0 { " · {unsent}" }
             }
+            button { class: "btn small", title: t("main.ara"), aria_label: t("main.ara"), onclick: move |_| finding.set(true), Icon { d: icon::SEARCH } }
             Pill { onopen: move |_| screen.tab.set(Tab::Focus) }
             if fresh > 0 { button { class: "btn small primary", title: t("comments.bahsetmeler"), aria_label: t("comments.bahsetmeler"), onclick: move |_| mentions.set(true), Icon { d: icon::AT } "{fresh}" } }
             if invited > 0 { button { class: "btn small primary", title: t("sharing.davetler"), aria_label: t("sharing.davetler"), onclick: move |_| screen.tab.set(Tab::Sharing), Icon { d: icon::USERS } "{invited}" } }
@@ -168,7 +184,7 @@ pub fn Home() -> Element {
                 button { class: "link", onclick: move |_| account.refused.set(0), {t("ui.tamam")} }
             }
             div { class: "subtabs", role: "navigation",
-                for (to, d, label) in GROUPS.iter().find(|g| g.2.iter().any(|x| x.0 == tab)).map_or(&[][..], |g| g.2).iter().copied() {
+                for (to, d, label) in GROUPS.iter().find(|g| g.2.len() > 1 && g.2.iter().any(|x| x.0 == tab)).map_or(&[][..], |g| g.2).iter().copied() {
                     button { key: "{label}", class: if to == tab { "chip on" } else { "chip" }, aria_pressed: to == tab, onclick: move |_| screen.tab.set(to), Icon { d } {t(label)} }
                 }
             }
@@ -176,6 +192,8 @@ pub fn Home() -> Element {
                 Tab::Notes => rsx! { Notes {} },
                 Tab::Recipes => rsx! { Recipes {} },
                 Tab::Meals => rsx! { Meals {} },
+                Tab::Home => rsx! { Start {} },
+                Tab::Files => rsx! { Files {} },
                 Tab::Sharing => rsx! { Sharing {} },
                 Tab::Settings => rsx! { Settings {} },
                 Tab::Focus => rsx! { Focus {} },
@@ -200,6 +218,7 @@ pub fn Home() -> Element {
             None => rsx! {},
         }
         if mentions() { Mentions { onclose: move |_| mentions.set(false), onopen: move |open| { mentions.set(false); screen.editor.set(Some(open)) } } }
+        if finding() { Finder { onclose: move |_| finding.set(false) } }
         if trash() { Trash { onclose: move |_| trash.set(false) } }
         Reminders {}
         Payments {}
