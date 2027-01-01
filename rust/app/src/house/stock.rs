@@ -1,4 +1,5 @@
 //! The shopping list and the fridge (web/src/shopping.ts, fridge.ts).
+use super::barcode::Barcode;
 pub use super::food::split;
 use super::food::{
     self, AISLES, UNITS, aisle, aisle_order, amount, days_left, guess_aisle, unit_label,
@@ -126,6 +127,7 @@ pub fn Shopping() -> Element {
     let query = use_signal(String::new);
     let mut editing = use_signal(|| None::<String>);
     let mut asked = use_signal(|| false);
+    let mut scanning = use_signal(|| false);
     let mut items = account.records().records("shopping");
     let nothing = items.is_empty();
     items.retain(|i| finds(&query(), words(i, "name")));
@@ -147,7 +149,8 @@ pub fn Shopping() -> Element {
     let gone: Vec<String> = bought.iter().map(|i| words(i, "id").to_owned()).collect();
     rsx! {
         Adding { hint: t("shopping.orn_sut_1_kg_domates"), onadd: move |text: String| for product in split(&text) { add_to_shopping(account, &product, None, None); } }
-        if !nothing { Search { value: query, hint: t("shopping.listede_ara") } }
+        div { class: "page-head", if !nothing { Search { value: query, hint: t("shopping.listede_ara") } } button { class: "btn", onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } {t("barcode.okut")} } }
+        if scanning() { Barcode { onclose: move |_| scanning.set(false), onfound: move |(name, aisle): (String, String)| { add_to_shopping(account, &name, Some(&aisle), None); } } }
         if nothing { Empty { d: icon::CART, text: t("shopping.liste_bos_ekle_ile_urun_ekleyin") } }
         else if open.is_empty() && bought.is_empty() { Empty { d: icon::CART, text: t("fridge.eslesen_urun_yok") } }
         div { class: "aisles",
@@ -200,6 +203,7 @@ pub fn Fridge() -> Element {
     let account = use_context::<Account>();
     let query = use_signal(String::new);
     let mut soon = use_signal(|| false);
+    let mut scanning = use_signal(|| false);
     let mut editing = use_signal(|| None::<String>);
     let left = |i: &Doc| days_left(words(i, "expires_at")).unwrap_or(i64::MAX);
     let mut items = account.records().records("fridge");
@@ -219,6 +223,11 @@ pub fn Fridge() -> Element {
     };
     rsx! {
         Adding { hint: t("fridge.or_1_kg_domates"), onadd: add }
+        div { class: "page-head", span { class: "spacer" } button { class: "btn", onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } {t("barcode.okut")} } }
+        if scanning() { Barcode { onclose: move |_| scanning.set(false), onfound: move |(name, aisle): (String, String)| {
+            let item = json!({"quantity": 1., "unit": "pcs", "category": aisle, "name": name, "expires_at": null, "_space": account.place("fridge")});
+            account.put("fridge", record(item));
+        } } }
         if !nothing {
             div { class: "page-head",
                 Search { value: query, hint: t("fridge.buzdolabinda_ara") }

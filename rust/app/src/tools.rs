@@ -1,6 +1,7 @@
 //! The tools: windows of their own that come with the desktop app (rust/native), AImece (rust/aimece), and small ones
 //! that work on the records themselves (web/src/tools.ts).
 use crate::{
+    assistant::{Assistant, Meeting},
     home::Screen,
     house::{
         recipes::Kitchen,
@@ -135,6 +136,8 @@ const WINDOWS: [(&str, &str, &str, &str, Steps); 9] = [
 ];
 #[derive(Clone, Copy, PartialEq)]
 enum Tool {
+    Assistant,
+    Meeting,
     Aimece,
     Kitchen,
     Flows,
@@ -144,6 +147,11 @@ enum Tool {
 impl Tool {
     fn look(self) -> (&'static str, String) {
         match self {
+            Self::Assistant => (icon::COMMENT, either("Asistan", "Assistant")),
+            Self::Meeting => (
+                icon::USERS,
+                either("Toplantı asistanı", "Meeting assistant"),
+            ),
             Self::Aimece => (icon::COMMAND, "AImece".into()),
             Self::Kitchen => (icon::UTENSILS, either("Akıllı mutfak", "Smart kitchen")),
             Self::Flows => (icon::PLAY, either("Otomasyonlar", "Automations")),
@@ -158,7 +166,14 @@ impl Tool {
 #[component]
 pub fn Tools() -> Element {
     let mut open = use_signal(|| Tool::Aimece);
-    let small = [Tool::Aimece, Tool::Kitchen, Tool::Flows, Tool::Code];
+    let small = [
+        Tool::Aimece,
+        Tool::Assistant,
+        Tool::Meeting,
+        Tool::Kitchen,
+        Tool::Flows,
+        Tool::Code,
+    ];
     let windows = (0..WINDOWS.len())
         .filter(|_| platform::HAS_WINDOWS)
         .map(Tool::Window);
@@ -179,6 +194,8 @@ pub fn Tools() -> Element {
                 div { class: "tool-body",
                     match now {
                         Tool::Aimece => rsx! { Aimece {} },
+                        Tool::Assistant => rsx! { Assistant {} },
+                        Tool::Meeting => rsx! { Meeting {} },
                         Tool::Kitchen => rsx! { Kitchen {} },
                         Tool::Flows => rsx! { Flows {} },
                         Tool::Code => rsx! { Code {} },

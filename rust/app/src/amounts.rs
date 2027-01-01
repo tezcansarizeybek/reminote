@@ -94,6 +94,12 @@ pub fn money(amount: f64, currency: &str) -> String {
 pub fn percent(n: i64) -> String {
     fill(&rules()["percent"], &n.to_string())
 }
+/// Thousands are written apart, as in French or Russian: "1 250,50".
+pub fn groups_apart() -> bool {
+    rules()["group"]
+        .as_str()
+        .is_some_and(|g| g.trim().is_empty())
+}
 /// "3 days", of a unit in assets/amounts.mjs ("day long").
 pub fn length(n: i64, unit: &str) -> String {
     let words = &rules()["units"][unit];

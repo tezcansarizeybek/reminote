@@ -59,7 +59,7 @@ pub enum Tab {
 }
 type Named = (Tab, &'static str, &'static str);
 /// The screens, in groups.
-const GROUPS: [(&str, &str, &[Named]); 5] = [
+pub const GROUPS: [(&str, &str, &[Named]); 5] = [
     (
         icon::OVERVIEW,
         "home.ana_sayfa",

@@ -191,12 +191,18 @@ impl Api {
         body: Option<&Value>,
         fresh: bool,
     ) -> Result<Response> {
+        // A language model thinks for a while.
+        let wait = if path.starts_with("/api/nvidia/") {
+            90
+        } else {
+            30
+        };
         let token = self.token(session, fresh).await?;
         let mut r = self
             .http
             .request(method.clone(), format!("{}{path}", self.config.site))
             .bearer_auth(token)
-            .timeout(Duration::from_secs(30));
+            .timeout(Duration::from_secs(wait));
         if let Some(body) = body {
             r = r.json(body);
         }

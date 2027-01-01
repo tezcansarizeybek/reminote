@@ -1,6 +1,7 @@
 //! Reminote's client in Rust: the web client's look and texts, drawn by Blitz on desktops and by the browser on
 //! the web.
 mod amounts;
+mod assistant;
 mod backup;
 mod comments;
 mod files;
@@ -9,8 +10,10 @@ mod history;
 mod home;
 mod house;
 mod language;
+mod layouts;
 mod lock;
 mod markdown;
+mod meeting;
 mod notes;
 mod pictures;
 mod plan;
@@ -21,12 +24,15 @@ mod session;
 mod settings;
 mod sharing;
 mod sign_in;
+mod sky;
 mod start;
+mod sums;
 mod templates;
 mod tools;
 mod trash;
 mod ui;
 mod weather;
+mod widgets;
 
 use dioxus::prelude::*;
 use language::t;
@@ -35,7 +41,7 @@ use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 17] = [
+const STYLES: [&str; 18] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
@@ -52,6 +58,7 @@ const STYLES: [&str; 17] = [
     include_str!("../../../web/src/tools.css"),
     include_str!("../../../web/src/templates.css"),
     include_str!("../../../web/src/home.css"),
+    include_str!("../../../web/src/assistants.css"),
     include_str!("app.css"),
 ];
 

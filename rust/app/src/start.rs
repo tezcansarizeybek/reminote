@@ -5,15 +5,18 @@ use crate::{
     home::{Screen, Tab},
     house::{
         counters,
-        expenses::{period_day, signed},
+        expenses::{Budget, budget_space, period_day, signed},
         food::{amount, days_left, split},
         habit::Habit,
         habits::set_count,
         meals,
-        money::{boundary, entries, is_income, label, main_currency, period, within},
+        money::{
+            boundary, budget_progress, entries, is_income, label, main_currency, period, within,
+        },
         stock::{add_to_shopping, quantity, sort_key},
     },
     language::{self, t, with},
+    layouts::Layouts,
     notes::title_of,
     plan::{
         agenda::{Box as Tick, opens, when},
@@ -28,6 +31,7 @@ use crate::{
     session::Account,
     ui::{Ask, Icon, Line, Sheet, icon},
     weather::{Now, Weather},
+    widgets,
 };
 use chrono::{Datelike, Local, Timelike};
 use dioxus::prelude::*;
@@ -45,7 +49,7 @@ type Known = (
     bool,
     Option<Tab>,
 );
-const WIDGETS: [Known; 23] = [
+const WIDGETS: [Known; 41] = [
     ("clock", icon::TIMER, "widgets.saat", 3, true, None),
     (
         "modules",
@@ -195,37 +199,126 @@ const WIDGETS: [Known; 23] = [
     ),
     ("water", icon::GLASS, "widgets.su_takibi", 1, false, None),
     ("dice", icon::DICE, "widgets.zar", 1, false, None),
+    (
+        "month",
+        icon::CALENDAR,
+        "nav.takvim",
+        1,
+        false,
+        Some(Tab::Calendar),
+    ),
+    ("moon", icon::MOON, "widgets.ay", 1, false, None),
+    ("sun", icon::SUN, "widgets.gunes", 1, false, None),
+    (
+        "golden",
+        icon::SUN,
+        "widgets.altin_mavi_saat",
+        1,
+        false,
+        None,
+    ),
+    ("links", icon::GRID, "home.kisayollar", 2, false, None),
+    ("onenote", icon::NOTE, "widgets.secili_not", 1, false, None),
+    (
+        "budget",
+        icon::CHART,
+        "nav.butceler",
+        1,
+        false,
+        Some(Tab::Expenses),
+    ),
+    ("rates", icon::COINS, "widgets.doviz", 1, false, None),
+    (
+        "exchange",
+        icon::COINS,
+        "widgets.doviz_cevirici",
+        1,
+        false,
+        None,
+    ),
+    (
+        "units",
+        icon::RESIZE,
+        "widgets.birim_cevirici",
+        1,
+        false,
+        None,
+    ),
+    (
+        "calculator",
+        icon::GRID,
+        "widgets.hesap_makinesi",
+        1,
+        false,
+        None,
+    ),
+    ("analog", icon::TIMER, "widgets.analog", 1, false, None),
+    (
+        "worldclock",
+        icon::GLOBE,
+        "widgets.dunya_saatleri",
+        1,
+        false,
+        None,
+    ),
+    (
+        "timer",
+        icon::HOURGLASS,
+        "widgets.zamanlayici",
+        1,
+        false,
+        None,
+    ),
+    (
+        "stopwatch",
+        icon::TIMER,
+        "widgets.kronometre",
+        1,
+        false,
+        None,
+    ),
+    ("breathe", icon::FLAME, "widgets.nefes", 1, false, None),
+    ("bookmarks", icon::PIN, "widgets.yer_imleri", 1, false, None),
+    ("photo", icon::IMAGE, "widgets.fotograf", 1, false, None),
 ];
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Placed {
+pub struct Placed {
     id: String,
     size: u8,
 }
 fn known(id: &str) -> Option<&'static Known> {
     WIDGETS.iter().find(|w| w.0 == id)
 }
-/// Without widgets that no longer exist and with nothing twice; the starting one when none was saved.
+/// Without widgets that this app does not have and with nothing twice.
+pub fn clean(saved: &serde_json::Value) -> Vec<Placed> {
+    let mut out: Vec<Placed> = vec![];
+    for p in saved.as_array().into_iter().flatten() {
+        let Some(k) = p["id"].as_str().and_then(known) else {
+            continue;
+        };
+        if !out.iter().any(|o| o.id == k.0) {
+            let size = p["size"].as_u64().map_or(k.3, |s| s.clamp(1, 3) as u8);
+            out.push(Placed {
+                id: k.0.into(),
+                size,
+            });
+        }
+    }
+    out
+}
+/// The starting one when none was saved.
 fn read_layout(saved: Option<&str>) -> Vec<Placed> {
-    let Some(list) = saved.and_then(|s| serde_json::from_str::<Vec<Placed>>(s).ok()) else {
-        return WIDGETS
+    match saved.and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok()) {
+        Some(list) if list.is_array() => clean(&list),
+        _ => WIDGETS
             .iter()
             .filter(|w| w.4)
             .map(|w| Placed {
                 id: w.0.into(),
                 size: w.3,
             })
-            .collect();
-    };
-    let mut out: Vec<Placed> = vec![];
-    for p in list {
-        if known(&p.id).is_some() && !out.iter().any(|o| o.id == p.id) {
-            out.push(Placed {
-                size: p.size.clamp(1, 3),
-                ..p
-            });
-        }
+            .collect(),
     }
-    out
 }
 fn greeting(hour: u32) -> &'static str {
     match hour {
@@ -236,7 +329,7 @@ fn greeting(hour: u32) -> &'static str {
     }
 }
 /// The time, drawn again when the minute changes.
-fn use_minute() -> Signal<chrono::DateTime<Local>> {
+pub fn use_minute() -> Signal<chrono::DateTime<Local>> {
     let mut now = use_signal(Local::now);
     use_future(move || async move {
         loop {
@@ -256,6 +349,7 @@ pub fn Start() -> Element {
     let mut editing = use_signal(|| false);
     let mut picking = use_signal(|| false);
     let mut asked = use_signal(|| false);
+    let mut arranging = use_signal(|| false);
     let now = use_minute();
     let mut keep = move |next: Vec<Placed>| {
         platform::keep("home", &serde_json::to_string(&next).unwrap_or_default());
@@ -287,6 +381,7 @@ pub fn Start() -> Element {
                         button { class: "btn", onclick: move |_| asked.set(true), Icon { d: icon::UNDO } span { class: "hide-narrow", {t("home.varsayilana_don")} } }
                         button { class: "btn primary", onclick: move |_| editing.set(false), Icon { d: icon::CHECK } {t("home.bitti")} }
                     } else {
+                        button { class: "btn", onclick: move |_| arranging.set(true), title: t("layouts.duzenler"), aria_label: t("layouts.duzenler"), Icon { d: icon::LAYOUT } }
                         button { class: "btn", onclick: move |_| editing.set(true), title: t("home.duzenle"), aria_label: t("home.duzenle"), Icon { d: icon::GEAR } span { class: "hide-narrow", {t("home.duzenle")} } }
                     }
                 }
@@ -310,6 +405,7 @@ pub fn Start() -> Element {
                 }
             }
         }
+        if arranging() { Layouts { now: layout(), onshow: keep, onclose: move |_| arranging.set(false) } }
         if picking() {
             Sheet { title: t("home.widget_ekle"), class: "wide-sheet", onclose: move |_| picking.set(false),
                 div { class: "module-checks",
@@ -350,13 +446,31 @@ fn Body(id: &'static str) -> Element {
         "expiring" => rsx! { Expiring {} },
         "boards" => rsx! { Boards {} },
         "recipe" => rsx! { Recipe {} },
-        "year" => rsx! { Year {} },
+        "year" => rsx! { widgets::Year {} },
+        "month" => rsx! { widgets::Month {} },
+        "moon" => rsx! { widgets::Moon {} },
+        "sun" => rsx! { widgets::Sun {} },
+        "golden" => rsx! { widgets::Golden {} },
+        "links" => rsx! { widgets::Links {} },
+        "onenote" => rsx! { widgets::OneNote {} },
+        "budget" => rsx! { Budgets {} },
+        "rates" => rsx! { widgets::RateList {} },
+        "exchange" => rsx! { widgets::Exchange {} },
+        "units" => rsx! { widgets::Units {} },
+        "calculator" => rsx! { widgets::Calculator {} },
+        "analog" => rsx! { widgets::Analog {} },
+        "worldclock" => rsx! { widgets::WorldClock {} },
+        "timer" => rsx! { widgets::Timer {} },
+        "stopwatch" => rsx! { widgets::Stopwatch {} },
+        "breathe" => rsx! { widgets::Breathe {} },
+        "bookmarks" => rsx! { widgets::Bookmarks {} },
+        "photo" => rsx! { widgets::Photo {} },
         "water" => rsx! { Water {} },
         _ => rsx! { Dice {} },
     }
 }
 #[component]
-fn Nothing(key_of: &'static str) -> Element {
+pub fn Nothing(key_of: &'static str) -> Element {
     rsx! { div { class: "w-empty", p { {t(key_of)} } } }
 }
 #[component]
@@ -488,7 +602,7 @@ fn Notes(pinned: bool) -> Element {
 }
 /// A line that adds something to the list above it.
 #[component]
-fn AddLine(hint: String, onadd: EventHandler<String>) -> Element {
+pub fn AddLine(hint: String, onadd: EventHandler<String>) -> Element {
     let mut line = use_signal(String::new);
     let mut add = move |()| {
         let text = line.peek().trim().to_owned();
@@ -517,7 +631,7 @@ fn Todo() -> Element {
         AddLine { hint: t("notes.not_veya_gorev_ekle"), onadd: move |text: String| { let place = account.place("notes"); account.put_in("notes", new_task(&text), place); } }
     }
 }
-fn all_items(account: Account) -> Vec<Item> {
+pub fn all_items(account: Account) -> Vec<Item> {
     let client = account.records();
     items(
         &client.records("notes"),
@@ -702,11 +816,19 @@ fn Recipe() -> Element {
     rsx! { button { class: "link w-pick", onclick: move |_| Goal::Recipe(id.clone()).open(screen), b { {words(r, "title")} } } button { class: "btn small", onclick: move |_| turn += 1, {t("widgets.baska")} } }
 }
 #[component]
-fn Year() -> Element {
-    let day = use_minute()().date_naive();
-    let all = if day.leap_year() { 366 } else { 365 };
-    let share = day.ordinal() * 100 / all;
-    rsx! { div { class: "w-sum", b { {percent(i64::from(share))} } small { "{day.year()}" } } Bar { percent: share as usize } p { class: "muted", {days_away(i64::from(all - day.ordinal()) + 1)} " · {day.year() + 1}" } }
+fn Budgets() -> Element {
+    let account = use_context::<Account>();
+    let client = account.records();
+    let day = period_day(account);
+    let from = period(today(), day);
+    let rows = budget_progress(
+        &client.records("budgets"),
+        budget_space(account).as_deref(),
+        &entries(&client.records("expenses")),
+        boundary(from, day, 0),
+        boundary(from, day, 1),
+    );
+    rsx! { if rows.is_empty() { Nothing { key_of: "budgets.henuz_butce_yok" } } else { div { class: "budget-list", for row in rows.into_iter().take(5) { Budget { key: "{row.category}", row } } } } }
 }
 /// Glasses of water today, on this device only.
 #[component]

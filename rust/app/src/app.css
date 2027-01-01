@@ -221,3 +221,26 @@ button.focus-pill { border: 0; }
 .note-text.code { font-family: ui-monospace, Consolas, monospace; font-size: .9rem; }
 .found-row.danger, .found-row.danger svg { color: var(--danger); }
 .chips .chip svg { width: 15px; height: 15px; }
+
+.statement-list { max-height: 50vh; overflow-y: auto; margin: 12px 0; }
+.statement-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.statement-row .check-row { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.statement-row .grow { flex: 1; min-width: 0; }
+.statement-row b, .statement-row small { display: block; }
+.statement-row small { color: var(--muted); }
+.statement-row .fields { flex: 1 1 100%; }
+
+.convert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.convert .line { flex: 1 1 90px; }
+.convert .line input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); }
+.convert output { flex: 1 1 90px; font-size: 1.3rem; font-weight: 650; }
+.convert .choice > span:empty { display: none; }
+.w-analog { margin: 0 auto; }
+.sun-arc { display: block; margin: 0 auto; }
+.breathe { display: grid; place-items: center; height: 160px; margin-bottom: 10px; }
+.breathe > div { display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--brand); background: var(--brand-soft); }
+.framed { display: block; width: 100%; max-height: 320px; object-fit: cover; border-radius: 14px; margin-bottom: 10px; }
+.one-note { max-height: 320px; overflow-y: auto; margin-bottom: 10px; }
+.w-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
+.w-chips .chip svg { width: 15px; height: 15px; }
+.layouts .plain { margin-bottom: 12px; }

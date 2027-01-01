@@ -12,14 +12,21 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "unstable-locales", "wasmbind"] }
+chrono-tz = { version = "0.10", default-features = false }
 dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["html", "hooks", "macro", "signals", "launch"] }
+encoding_rs = "0.8"
 fancy-regex = "0.16"
+# Pictures of barcodes
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
 reminote-core = { path = "../core" }
 futures-util = { version = "0.3", default-features = false }
+pdf-extract = "0.12"
 pulldown-cmark = { version = "0.13", default-features = false }
+rxing = { version = "0.9", default-features = false, features = ["decoders", "encoding_rs", "oned"] }
 serde = { version = "1", features = ["derive"] }
 # Formatting JSON in the tools keeps the order of its fields.
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
 unicode-normalization = "0.1"
 url = "2"
 # Backups

@@ -44,7 +44,7 @@ pub fn next(rule: &Doc) -> Option<DateTime<Local>> {
     parse(words(rule, "next"))
 }
 /// Noon, so that the day stays the same in the time zones around.
-fn noon(day: NaiveDate) -> DateTime<Local> {
+pub fn noon(day: NaiveDate) -> DateTime<Local> {
     local(day.and_time(NaiveTime::from_hms_opt(12, 0, 0).unwrap_or_default()))
 }
 /// Turns a new expense into a rule whose first payment is the one just entered.

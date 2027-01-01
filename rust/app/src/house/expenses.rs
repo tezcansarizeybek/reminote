@@ -1,4 +1,5 @@
 //! Expenses: a period at a time, totals, budgets and spending by category (web/src/expenses.ts, budgets.ts).
+use super::{documents::Import, recurring::noon, statement::Receipt};
 use super::{
     money::{
         self, Entry, INCOME, Level, Progress, SPENDING, TOTAL, active_budgets, boundary,
@@ -36,7 +37,7 @@ pub fn period_day(account: Account) -> u32 {
         .unwrap_or(1)
 }
 /// New budgets go where new expenses go, when that space also shares budgets.
-fn budget_space(account: Account) -> Option<String> {
+pub fn budget_space(account: Account) -> Option<String> {
     let client = account.client();
     let to = account.place("expenses");
     let both = to.as_ref().is_none_or(|to| {
@@ -54,6 +55,7 @@ enum Over {
     Budgets,
     Recurring(Option<String>),
     Day,
+    Import,
 }
 #[component]
 pub fn Expenses() -> Element {
@@ -124,6 +126,7 @@ pub fn Expenses() -> Element {
             button { class: "btn", onclick: move |_| over.set(Some(Over::Entry(None, true))), Icon { d: icon::COINS } {t("expenses.gelir_ekle")} }
             button { class: "btn", onclick: move |_| over.set(Some(Over::Budgets)), Icon { d: icon::CHART } {t("budgets.butceler")} }
             button { class: "btn", onclick: move |_| over.set(Some(Over::Recurring(None))), Icon { d: icon::REPEAT } {t("recurring.tekrarlayanlar")} }
+            button { class: "btn", onclick: move |_| over.set(Some(Over::Import)), Icon { d: icon::UPLOAD } {t("expense-import.belge_aktar")} }
         }
         div { class: "period-panel",
             div { class: "period-nav", role: "group", aria_label: t("expenses.harcama_donemi"),
@@ -171,6 +174,7 @@ pub fn Expenses() -> Element {
             Some(Over::Entry(id, income)) => rsx! { EntryEditor { id, income, onclose: move |_| over.set(None) } },
             Some(Over::Budgets) => rsx! { BudgetEditor { currency, onclose: move |_| over.set(None) } },
             Some(Over::Recurring(id)) => rsx! { Recurring { first: id, onclose: move |_| over.set(None) } },
+            Some(Over::Import) => rsx! { Import { onclose: move |_| over.set(None) } },
             Some(Over::Day) => rsx! { DayEditor { day: day(), onclose: move |_| over.set(None), onchoose: move |d: u32| {
                 day.set(d);
                 platform::keep(&period_name(account), &d.to_string());
@@ -202,7 +206,7 @@ fn Row(entry: Entry, onopen: EventHandler<String>) -> Element {
 }
 /// Colour and words both say how far it is.
 #[component]
-fn Budget(row: Progress) -> Element {
+pub fn Budget(row: Progress) -> Element {
     let (class, says) = match row.level {
         Level::Fine => ("ok", "budgets.yolunda"),
         Level::Near => ("warn", "budgets.sinira_yakin"),
@@ -271,7 +275,12 @@ pub fn categories(list: &[(&str, &str)], now: &str) -> Vec<(String, String)> {
     all
 }
 #[component]
-fn EntryEditor(id: Option<String>, income: bool, onclose: EventHandler<()>) -> Element {
+pub fn EntryEditor(
+    id: Option<String>,
+    income: bool,
+    /* What a receipt says. */ #[props(default)] bill: Receipt,
+    onclose: EventHandler<()>,
+) -> Element {
     let account = use_context::<Account>();
     let old = use_hook(|| {
         id.as_ref().and_then(|id| {
@@ -286,21 +295,42 @@ fn EntryEditor(id: Option<String>, income: bool, onclose: EventHandler<()>) -> E
         })
     });
     let income = old.as_ref().map_or(income, |e| is_income(&e.category));
-    let amount = use_signal(|| old.as_ref().map(|e| typed(e.amount)).unwrap_or_default());
+    let amount = use_signal(|| {
+        old.as_ref()
+            .map(|e| e.amount)
+            .or(bill.amount)
+            .map(typed)
+            .unwrap_or_default()
+    });
     let currency = use_signal(|| {
         old.as_ref().map_or_else(
-            || main_currency(&entries(&account.client().records("expenses"))),
+            || {
+                if bill.currency.is_empty() {
+                    main_currency(&entries(&account.client().records("expenses")))
+                } else {
+                    bill.currency.clone()
+                }
+            },
             |e| e.currency.clone(),
         )
     });
-    let note = use_signal(|| old.as_ref().map(|e| e.note.clone()).unwrap_or_default());
+    let note = use_signal(|| {
+        old.as_ref()
+            .map_or_else(|| bill.note.clone(), |e| e.note.clone())
+    });
     let mut category = use_signal(|| {
         old.as_ref().map_or_else(
             || if income { "salary" } else { "other" }.to_owned(),
             |e| e.category.clone(),
         )
     });
-    let at = use_hook(|| old.as_ref().map_or_else(Local::now, |e| e.at));
+    let at = use_hook(|| {
+        let read = bill.day.map(noon);
+        old.as_ref()
+            .map(|e| e.at)
+            .or(read)
+            .unwrap_or_else(Local::now)
+    });
     let mut day = use_signal(|| at.date_naive());
     let time = use_signal(|| at.format("%H:%M").to_string());
     let who = use_signal(|| {

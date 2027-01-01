@@ -16,8 +16,8 @@ const FRESH: i64 = 30 * 60_000;
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct City {
     pub name: String,
-    lat: f64,
-    lon: f64,
+    pub lat: f64,
+    pub lon: f64,
 }
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Report {
@@ -25,7 +25,7 @@ struct Report {
     at: i64,
     answer: Value,
 }
-static CITY: GlobalSignal<Option<City>> =
+pub static CITY: GlobalSignal<Option<City>> =
     Signal::global(|| serde_json::from_str(&platform::kept("city")?).ok());
 static REPORT: GlobalSignal<Option<Report>> =
     Signal::global(|| serde_json::from_str(&platform::kept("weather")?).ok());
@@ -133,6 +133,15 @@ pub fn Now() -> Element {
     let now = &w["current"];
     let (class, label, d) = sky(&now["weather_code"], now["is_day"] != 0);
     rsx! { div { class: "w-clock-sky", span { class: "sky sky-{class}", Icon { d } } div { b { {degrees(&now["temperature_2m"])} } small { "{city.name} · " {t(label)} } } } }
+}
+/// Asks for the place, for what needs to know it.
+#[component]
+pub fn NoCity() -> Element {
+    let mut picking = use_signal(|| false);
+    rsx! {
+        div { class: "w-empty", p { {t("weather.sehir_secin")} } button { class: "btn small", onclick: move |_| picking.set(true), Icon { d: icon::MAP_PIN } {t("weather.sehir_sec")} } }
+        if picking() { PickCity { onclose: move |_| picking.set(false) } }
+    }
 }
 #[component]
 pub fn Weather() -> Element {
