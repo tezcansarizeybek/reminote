@@ -279,3 +279,112 @@ async fn without_a_connection() {
     drop(a);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_space_of_three() {
+    let (Some(a), Some(b), Some(c)) = (device(), device(), device()) else {
+        return;
+    };
+    let mut mail = vec![];
+    for who in [&a, &b, &c] {
+        mail.push(format!(
+            "three-{}@example.test",
+            reminote_client::new_id().unwrap()
+        ));
+        let email = mail.last().unwrap();
+        start(
+            who,
+            SignIn::Register {
+                email,
+                password: "secret-1",
+            },
+        )
+        .await;
+        who.refresh_spaces().await.unwrap();
+        who.pull().await.unwrap();
+    }
+    let id = a
+        .create_space(" Ev ", &["notes", "shopping"])
+        .await
+        .unwrap();
+    assert_eq!(
+        (a.listed().0[0].name.as_str(), a.listed().0[0].ready),
+        ("Ev", true)
+    );
+    let home = Place::Space(id.clone());
+    // Larger than one piece
+    let picture: Vec<u8> = (0..700_000u32).map(|i| (i % 251) as u8).collect();
+    let own = a
+        .upload("a.png", "image/png", &picture, &Place::Private)
+        .await
+        .unwrap();
+    let text = format!("![a](att:{own})");
+    let note = a
+        .save(
+            "notes",
+            doc(json!({"title": "Bir", "content": text})),
+            &home,
+        )
+        .unwrap();
+    a.pull().await.unwrap();
+    a.share_attachments().await.unwrap();
+
+    for who in [(&b, &mail[1]), (&c, &mail[2])] {
+        a.invite(&id, who.1).await.unwrap();
+        who.0.refresh_spaces().await.unwrap();
+        assert_eq!(who.0.listed().1[0].id, id);
+        who.0.answer_invitation(&id, true).await.unwrap();
+        a.refresh_spaces().await.unwrap();
+        a.hand_out_keys().await.unwrap();
+        who.0.refresh_spaces().await.unwrap();
+        who.0.pull().await.unwrap();
+        assert_eq!(who.0.record("notes", &note).unwrap()["title"], "Bir");
+        let file = who.0.download(&own, &home).await.unwrap().unwrap();
+        assert!(file.bytes == picture && file.meta.name == "a.png");
+    }
+    edit(&b, "notes", &note, json!({"title": "İki"}));
+    b.pull().await.unwrap();
+    a.pull().await.unwrap();
+    let (versions, more) = a.versions("notes", &note, Some(&id), None).await.unwrap();
+    assert!(more.is_none());
+    assert!(
+        versions.iter().any(|v| v.doc["title"] == "Bir"),
+        "{versions:?}"
+    );
+
+    // One leaves against their will: the other two go on with a new key, also with what was there before.
+    let gone = a.listed().0[0]
+        .people()
+        .find(|p| p.1 == mail[2])
+        .unwrap()
+        .0
+        .to_owned();
+    a.remove_member(&id, &gone).await.unwrap();
+    c.refresh_spaces().await.unwrap();
+    assert!(c.spaces().is_empty() && c.listed().0.is_empty());
+    let late = device().unwrap();
+    start(
+        &late,
+        SignIn::Password {
+            email: &mail[1],
+            password: "secret-1",
+        },
+    )
+    .await;
+    late.refresh_spaces().await.unwrap();
+    late.pull().await.unwrap();
+    assert_eq!(late.record("notes", &note).unwrap()["title"], "İki");
+    assert!(late.download(&own, &home).await.unwrap().is_some());
+    edit(&late, "notes", &note, json!({"title": "Üç"}));
+    late.pull().await.unwrap();
+    a.pull().await.unwrap();
+    assert_eq!(a.record("notes", &note).unwrap()["title"], "Üç");
+
+    late.leave_space(&id).await.unwrap();
+    assert!(late.spaces().is_empty());
+    a.share_modules(&id, &["shopping"]).await.unwrap();
+    a.rename_space(&id, "Aile").await.unwrap();
+    assert!(a.spaces()[0].name == "Aile" && !a.spaces()[0].takes("notes"));
+    a.delete_space(&id).await.unwrap();
+    assert!(a.listed().0.is_empty());
+}

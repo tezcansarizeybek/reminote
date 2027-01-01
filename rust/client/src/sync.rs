@@ -2,6 +2,7 @@
 //! sends what waits and then fetches everything that changed since the last look.
 use crate::{
     Client, Doc, Error, Result, head, merge, new_id, now,
+    spaces::Listed,
     store::{Sealed, Write},
     text,
 };
@@ -81,7 +82,9 @@ pub struct Space {
     pub members: Vec<(String, String)>,
     modules: Value,
     version: u32,
-    ciphers: BTreeMap<u32, Rc<Cipher>>,
+    pub(crate) ciphers: BTreeMap<u32, Rc<Cipher>>,
+    /// What the ciphers are made of, to wrap it for others.
+    pub(crate) keys: BTreeMap<u32, String>,
 }
 impl Space {
     pub fn shares(&self, coll: &str) -> bool {
@@ -97,7 +100,7 @@ impl Space {
         self.shares(coll) && self.current().is_some()
     }
     /// The key new things are sealed with; a new member waits for it.
-    fn current(&self) -> Option<&Rc<Cipher>> {
+    pub(crate) fn current(&self) -> Option<&Rc<Cipher>> {
         self.ciphers.get(&self.version)
     }
 }
@@ -112,6 +115,11 @@ pub(crate) struct State {
     /// Records the server refused, by their place, until one is accepted there.
     refused: HashSet<Key>,
     pub(crate) spaces: BTreeMap<String, Space>,
+    pub(crate) listed: Vec<Listed>,
+    pub(crate) invitations: Vec<Listed>,
+    /// The files each place is known to have, and those this account cannot find.
+    pub(crate) files: HashMap<Place, HashSet<String>>,
+    pub(crate) lost: HashSet<(Place, String)>,
     /// This device has had everything at least once.
     pub(crate) ready: bool,
 }
@@ -200,7 +208,7 @@ fn nonce(sealed: &Value) -> Option<&str> {
     sealed["nonce"].as_str()
 }
 /// What goes to the server: `base` only as the nonce that names that copy.
-fn outgoing(w: &Write, base: Option<&Value>) -> Value {
+pub(crate) fn outgoing(w: &Write, base: Option<&Value>) -> Value {
     let mut out = json!({"scope": w.scope, "coll": w.coll, "id": w.id, "sealed": w.sealed});
     if let Some(head) = &w.head {
         out["head"] = head.clone();
@@ -235,14 +243,14 @@ impl Client {
             Place::Space(s) => format!("s:{s}"),
         })
     }
-    fn path(&self, place: &Place, coll: &str, id: &str) -> Result<String> {
+    pub(crate) fn path(&self, place: &Place, coll: &str, id: &str) -> Result<String> {
         Ok(match place {
             Place::Private => format!("users/{}/{coll}/{id}", self.uid()?),
             Place::Space(s) => format!("spaces/{s}/{coll}/{id}"),
         })
     }
     /// The opened document; None when it is deleted or cannot be opened (yet).
-    fn open(&self, place: &Place, coll: &str, id: &str, sealed: &Value) -> Option<Doc> {
+    pub(crate) fn open(&self, place: &Place, coll: &str, id: &str, sealed: &Value) -> Option<Doc> {
         let path = self.path(place, coll, id).ok()?;
         let e: Envelope = serde_json::from_value(sealed.clone()).ok()?;
         let mut payload: Value = match place {
@@ -883,7 +891,7 @@ impl Client {
             Err(e) => Err(e),
         }
     }
-    async fn identity(&self) -> Result<Identity> {
+    pub(crate) async fn identity(&self) -> Result<Identity> {
         if let Some(i) = &*self.identity.borrow() {
             return Ok(i.clone());
         }
@@ -931,17 +939,6 @@ impl Client {
     }
     /// Fetches the spaces and this account's keys to them, and opens their records.
     pub async fn refresh_spaces(&self) -> Result<()> {
-        #[derive(Deserialize)]
-        struct Shared {
-            id: String,
-            name: String,
-            owner: String,
-            members: Vec<String>,
-            member_emails: Vec<String>,
-            modules: Value,
-            key_version: u32,
-            roles: Option<HashMap<String, Role>>,
-        }
         let (session, run) = self.session()?;
         // An account without an address cannot be invited.
         if session.email.is_none() {
@@ -950,10 +947,12 @@ impl Client {
         let identity = self.identity().await?;
         let mut answer = self.remembered("spaces", "/api/state").await?;
         self.still(run)?;
-        let list: Vec<Shared> = serde_json::from_value(answer["spaces"].take())?;
+        let mut list: Vec<Listed> = serde_json::from_value(answer["spaces"].take())?;
+        let invitations: Vec<Listed> =
+            serde_json::from_value(answer["invitations"].take()).unwrap_or_default();
         let mut spaces = BTreeMap::new();
-        for s in list {
-            let mut ciphers = BTreeMap::new();
+        for s in &mut list {
+            let (mut ciphers, mut keys) = (BTreeMap::new(), BTreeMap::new());
             for (version, wrap) in answer["keys"][&s.id].as_object().into_iter().flatten() {
                 let (Ok(version), Ok(wrap)) = (
                     version.parse(),
@@ -968,8 +967,10 @@ impl Client {
                 };
                 if let Some(key) = unwrap_space_key(&wrap, &identity, &member) {
                     ciphers.insert(version, Rc::new(Cipher::from_recovery_key(&key)?));
+                    keys.insert(version, key);
                 }
             }
+            s.ready = ciphers.contains_key(&s.key_version);
             if ciphers.is_empty() {
                 continue;
             }
@@ -988,21 +989,31 @@ impl Client {
                         .unwrap_or(Role::View)
                 }
             });
-            let members = s.members.into_iter().zip(s.member_emails).collect();
+            let members = s
+                .members
+                .iter()
+                .cloned()
+                .zip(s.member_emails.iter().cloned())
+                .collect();
             spaces.insert(
                 s.id.clone(),
                 Space {
-                    id: s.id,
-                    name: s.name,
+                    id: s.id.clone(),
+                    name: s.name.clone(),
                     role,
                     members,
-                    modules: s.modules,
+                    modules: s.modules.clone(),
                     version: s.key_version,
                     ciphers,
+                    keys,
                 },
             );
         }
-        self.state.borrow_mut().spaces = spaces;
+        list.sort_by_key(|s| s.name.to_lowercase());
+        {
+            let mut state = self.state.borrow_mut();
+            (state.spaces, state.listed, state.invitations) = (spaces, list, invitations);
+        }
         // Keys may have come for records that are here already.
         for r in self
             .store

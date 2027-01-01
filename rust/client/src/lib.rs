@@ -6,8 +6,10 @@
 pub mod account;
 mod api;
 pub mod events;
+pub mod files;
 mod head;
 pub mod merge;
+pub mod spaces;
 pub mod store;
 pub mod sync;
 mod text;

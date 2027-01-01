@@ -17,7 +17,7 @@ pub struct Sealed {
     pub sealed: Value,
 }
 /// A write on its way to the server.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Write {
     /// `me` or a space.
     pub scope: String,

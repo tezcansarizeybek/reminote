@@ -231,6 +231,18 @@ impl Api {
     pub async fn get(&self, session: &Session, path: &str) -> Result<Value> {
         self.call(session, Method::GET, path, None).await
     }
+    /// Something everyone may read.
+    pub async fn text(&self, path: &str) -> Result<String> {
+        let request = self
+            .http
+            .get(format!("{}{path}", self.config.site))
+            .timeout(Duration::from_secs(20));
+        let answer = request.send().await.map_err(offline)?;
+        match answer.status() {
+            s if s.is_success() => answer.text().await.map_err(offline),
+            s => Err(Error::Server(s.as_u16(), format!("HTTP {s}"))),
+        }
+    }
     pub async fn events(&self, ticket: &str) -> Result<Response> {
         let request = self
             .http
