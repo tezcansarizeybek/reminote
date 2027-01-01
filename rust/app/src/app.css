@@ -79,7 +79,7 @@ html > main, body > main { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 760px) {
   .top .menu > .account { max-width: 150px; }
   .plan { padding-bottom: 96px; }
-  .note { bottom: 96px; }
+  .said { bottom: 96px; }
   .sheet-back { align-items: flex-end; padding: 0; }
   .sheet { border-radius: 20px 20px 0 0; }
 }

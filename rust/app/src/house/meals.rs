@@ -67,7 +67,7 @@ fn in_unit(to: Option<&str>, n: f64, from: Option<&str>) -> Option<f64> {
         })
     };
     let (a, b) = (base(to)?, base(from)?);
-    (a.0 == b.0).then(|| n * b.1 / a.1)
+    (a.0 == b.0).then_some(n * b.1 / a.1)
 }
 #[derive(Clone, Debug, PartialEq)]
 struct Need {
