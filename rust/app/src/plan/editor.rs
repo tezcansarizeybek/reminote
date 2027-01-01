@@ -4,19 +4,23 @@ use super::{
     items::{all_day, due, repeat, words},
 };
 use crate::{
+    comments::Comments,
+    house::stock::space,
     language::{t, with},
     session::Account,
-    ui::{Choice, DayField, Line, Sheet, read_time},
+    ui::{Choice, DayField, Line, Sheet, Who, read_time},
 };
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, Timelike};
 use dioxus::prelude::*;
-use reminote_client::{Doc, Place};
+use reminote_client::Doc;
 use serde_json::{Value, json};
 
 /// What the editor has open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Open {
     New(Option<NaiveDate>),
+    /// A new special day.
+    Occasion,
     /// By its id.
     Task(String),
     /// A card of a board, by its id.
@@ -110,7 +114,7 @@ pub fn reminds(d: &Doc) -> Option<i64> {
 pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     let account = use_context::<Account>();
     let start = use_hook(|| match &open {
-        Open::New(_) | Open::Card(_) => new_task(""),
+        Open::New(_) | Open::Occasion | Open::Card(_) => new_task(""),
         Open::Task(id) => account
             .client()
             .record("notes", id)
@@ -135,6 +139,7 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     );
     let bad_time = read_time(&time()).is_none();
     let id = words(&start, "id").to_owned();
+    let who = use_signal(|| space(&start));
     let save = {
         let start = start.clone();
         move |_| {
@@ -172,11 +177,7 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
             if let Some(at_time) = due_change(at, day(), at_time) {
                 set("due_at", at_time, of("due_at"));
             }
-            let place = doc
-                .get("_space")
-                .and_then(Value::as_str)
-                .map_or(Place::Private, |s| Place::Space(s.into()));
-            account.save("notes", doc, &place);
+            account.put_in("notes", doc, who());
             onclose(());
         }
     };
@@ -205,6 +206,8 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
             if !occasion && !words(&start, "folder").starts_with('@') {
                 label { class: "field", {t("folders.klasor")} Line { value: folder(), hint: t("folders.ornek_is"), oninput: move |v| folder.set(v) } }
             }
+            Who { coll: "notes", value: who }
+            if !is_new { Comments { on: "notes", id: id.clone(), space: words(&start, "_space").to_owned() } }
             div { class: "row foot",
                 if !is_new {
                     button { class: "btn danger", r#type: "button", onclick: move |_| { account.remove("notes", &id); onclose(()); }, {t("notes.sil")} }

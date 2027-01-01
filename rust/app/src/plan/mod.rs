@@ -6,5 +6,6 @@ pub mod card;
 pub mod dates;
 pub mod editor;
 pub mod items;
+pub mod occasion;
 pub mod tasks;
 pub mod when;

@@ -83,3 +83,50 @@ html > main, body > main { max-width: none; margin: 0; padding: 0; }
   .sheet-back { align-items: flex-end; padding: 0; }
   .sheet { border-radius: 20px 20px 0 0; }
 }
+
+.subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.subtabs .chip, .line-add .btn, .page-head > .btn, .habit-days .chip { display: inline-flex; align-items: center; gap: 7px; }
+.subtabs svg { width: 16px; height: 16px; }
+.search { flex: 1; min-width: 200px; margin-bottom: 12px; }
+.page-head .search { margin-bottom: 0; }
+.day-search { margin-top: 14px; }
+/* Columns of text do not exist in the renderer. */
+.aisles { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.aisles .list { flex: 1 1 320px; max-width: 560px; margin: 0; overflow: visible; }
+.list.bought { margin-top: 14px; }
+.list-title { display: flex; align-items: center; gap: 8px; }
+.list-title .btn { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; }
+.list-title .spacer, .list-title > span:first-child { flex: 1; }
+.item .link, .item.link, .counter, .mention-item { text-align: start; color: var(--text); text-decoration: none; }
+.item.link { width: 100%; }
+.item.flat { cursor: default; }
+.item .bar { margin-top: 6px; }
+.item + .item { border-top: 0; }
+.list + .list, .upcoming + .list { margin-top: 14px; }
+.aisles .list + .list { margin-top: 0; }
+.plus { color: var(--brand); }
+.minus { color: var(--danger); }
+.space-badge { display: inline-flex; align-items: center; gap: 4px; }
+.space-badge svg { width: 13px; height: 13px; }
+.sheet .wide > * { flex: 1 1 180px; margin: 0; }
+.field.bad input, .budget-input .bad { border-color: var(--danger); }
+.choice .year { width: 72px; min-height: 0; padding: 4px 8px; }
+.tints button { background: var(--tint, var(--surface)); box-shadow: 0 0 0 1px var(--line); }
+.tints .on { box-shadow: 0 0 0 2px var(--text); }
+.habit-ring.rest { color: color-mix(in srgb, var(--tint) 18%, var(--line)); transform: none; }
+.habit-ring.full { color: var(--tint); transform: none; }
+.habit .title { font-size: 1.02rem; font-weight: 650; text-align: start; color: var(--text); }
+.habit-main { cursor: default; }
+button.habit-stat { cursor: pointer; }
+.habit-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.section-title { margin: 18px 0 10px; }
+.archive { margin: 8px 0 12px; }
+.comments { margin-top: 14px; }
+.comment-list { padding: 0; margin: 0; }
+.mention-items { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.search input { padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
+@media (max-width: 760px) {
+  .plan-tabs a { flex: 1; }
+  .subtabs { flex-wrap: nowrap; overflow-x: auto; }
+  .subtabs .chip { flex: none; }
+}

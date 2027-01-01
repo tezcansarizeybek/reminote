@@ -2,6 +2,7 @@
 use crate::{
     language,
     plan::dates::{self, add, add_months},
+    session::Account,
 };
 use chrono::{Datelike, NaiveDate, NaiveTime};
 use dioxus::{html::NamedKey, prelude::*};
@@ -28,6 +29,23 @@ pub mod icon {
         "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z";
     pub const STOP: &str =
         "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
+    pub const CART: &str = "M2.05 2.05l1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25M16 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
+    pub const FRIDGE: &str =
+        "M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM5 10h14M15 7v6";
+    pub const WALLET: &str = "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4";
+    pub const HABIT: &str = "M8 2v3M16 2v3M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 9h18M9 15l2 2 4-4";
+    pub const TRASH: &str = "M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2";
+    pub const CHART: &str = "M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1zM21.21 15.89A10 10 0 1 1 8 2.83";
+    pub const COINS: &str = "M13.744 17.736a6 6 0 1 1-7.48-7.48M15 6h1v4M6.134 14.768l.866-.5 2 3.464M10 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0";
+    pub const FLAME: &str = "M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4";
+    pub const USERS: &str = "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0";
+    pub const COMMENT: &str = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z";
+    pub const AT: &str =
+        "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8";
+    pub const HOURGLASS: &str = "M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2";
+    pub const CHECK: &str = "M20 6 9 17l-5-5";
+    pub const HOUSE: &str = "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
+    pub const MINUS: &str = "M5 12h14";
 }
 #[component]
 pub fn Icon(d: &'static str) -> Element {
@@ -63,6 +81,118 @@ pub fn Choice(
             }
         }
     }
+}
+/// Who sees a record: only me, or the members of a space. Not shown to someone without a space for such records.
+#[component]
+pub fn Who(coll: &'static str, value: Signal<Option<String>>) -> Element {
+    let account = use_context::<Account>();
+    let spaces = account
+        .client()
+        .spaces()
+        .into_iter()
+        .filter(|s| s.takes(coll));
+    let spaces: Vec<_> = spaces.map(|s| (s.id, s.name)).collect();
+    if spaces.is_empty() {
+        return rsx! {};
+    }
+    let options: Vec<_> = std::iter::once((String::new(), language::t("sharing.yalnizca_ben")))
+        .chain(spaces)
+        .collect();
+    rsx! {
+        Choice { label: language::t("sharing.kimler_gorsun"), value: value().unwrap_or_default(), options,
+            onchoose: move |s: String| value.set(Some(s).filter(|s| !s.is_empty())) }
+    }
+}
+/// The space a record is in, if it is shared.
+#[component]
+pub fn Shared(space: Option<String>) -> Element {
+    let account = use_context::<Account>();
+    let name = space
+        .and_then(|id| account.client().spaces().into_iter().find(|s| s.id == id))
+        .map(|s| s.name);
+    rsx! {
+        if let Some(name) = name { span { class: "space-badge", title: language::with("sharing.ortak_alan", &name), Icon { d: icon::USERS } span { "{name}" } } }
+    }
+}
+const COLORS: [(&str, &str); 11] = [
+    ("default", "colors.varsayilan"),
+    ("red", "colors.kirmizi"),
+    ("orange", "colors.turuncu"),
+    ("yellow", "colors.sari"),
+    ("green", "colors.yesil"),
+    ("teal", "colors.camgobegi"),
+    ("blue", "colors.mavi"),
+    ("purple", "colors.mor"),
+    ("pink", "colors.pembe"),
+    ("brown", "colors.kahverengi"),
+    ("gray", "colors.gri"),
+];
+/// The class that gives a part its colour.
+pub fn color_class(color: &str) -> String {
+    let known = COLORS.iter().any(|c| c.0 == color && c.0 != "default");
+    if known {
+        format!("note-c-{color}")
+    } else {
+        String::new()
+    }
+}
+#[component]
+pub fn Swatches(value: Signal<String>) -> Element {
+    rsx! {
+        p { class: "opts-label", {language::t("colors.renk")} }
+        div { class: "colors tints", role: "group",
+            for (color, name) in COLORS {
+                button { key: "{color}", r#type: "button", class: if value() == color { format!("{} on", color_class(color)) } else { color_class(color) },
+                    title: language::t(name), aria_label: language::t(name), aria_pressed: value() == color, onclick: move |_| value.set(color.into()) }
+            }
+        }
+    }
+}
+/// A sign for a record: typed, or one of these.
+#[component]
+pub fn Sign(value: Signal<String>, signs: Vec<&'static str>) -> Element {
+    rsx! {
+        div { class: "field", {language::t("habits.simge")}
+            div { class: "habit-emoji-row",
+                input { r#type: "text", class: "habit-emoji-input", aria_label: language::t("habits.simge"), value: "{value}", oninput: move |e| value.set(e.value().chars().take(8).collect()) }
+                for sign in signs { button { key: "{sign}", r#type: "button", class: "habit-emoji-pick", onclick: move |_| value.set(sign.into()), "{sign}" } }
+            }
+        }
+    }
+}
+/// A labelled line of a form.
+#[component]
+pub fn Field(
+    label: String,
+    value: Signal<String>,
+    #[props(default)] hint: String,
+    #[props(default)] bad: bool,
+) -> Element {
+    rsx! {
+        label { class: if bad { "field bad" } else { "field" }, "{label}" Line { value: value(), hint, oninput: move |v| value.set(v) } }
+    }
+}
+/// What is done with a form: delete, leave or save it.
+#[component]
+pub fn FormFoot(
+    #[props(default)] bad: bool,
+    onsave: EventHandler<()>,
+    onclose: EventHandler<()>,
+    #[props(default)] onremove: Option<EventHandler<()>>,
+) -> Element {
+    rsx! {
+        div { class: "row foot",
+            if let Some(remove) = onremove { button { class: "btn danger", r#type: "button", onclick: move |_| { remove(()); onclose(()) }, {language::t("notes.sil")} } }
+            span { class: "spacer" }
+            button { class: "btn", r#type: "button", onclick: move |_| onclose(()), {language::t("ai.vazgec")} }
+            button { class: "btn primary", r#type: "button", disabled: bad, onclick: move |_| onsave(()), {language::t("ai.kaydet")} }
+        }
+    }
+}
+/// A screen with nothing on it yet.
+#[component]
+pub fn Empty(d: &'static str, text: String) -> Element {
+    rsx! { div { class: "empty", Icon { d } p { "{text}" } } }
 }
 /// Something over the screen that has to be dealt with first.
 #[component]
@@ -193,7 +323,9 @@ pub fn DayField(
                 div { class: "menu-list days",
                     div { class: "row between",
                         button { class: "icon-btn", r#type: "button", aria_label: language::t("calendar.onceki"), onclick: move |_| shown.set(Some(add_months(month, -1, 1))), "‹" }
-                        b { {language::month(month)} }
+                        b { {language::month_name(month)} }
+                        input { r#type: "text", class: "year", aria_label: language::month(month), value: "{month.year()}",
+                            oninput: move |e| if let Some(day) = e.value().trim().parse().ok().filter(|y| (1900..2200).contains(y)).and_then(|y| NaiveDate::from_ymd_opt(y, month.month(), 1)) { shown.set(Some(day)) } }
                         button { class: "icon-btn", r#type: "button", aria_label: language::t("calendar.sonraki"), onclick: move |_| shown.set(Some(add_months(month, 1, 1))), "›" }
                     }
                     div { class: "day-grid",
@@ -211,6 +343,17 @@ pub fn DayField(
             }
         }
     }
+}
+/// "1,5" or "1.5"; None for what is no number. Nothing written is nothing: `Some(None)`.
+pub fn read_number(text: &str) -> Option<Option<f64>> {
+    let text = text.trim().replace(',', ".");
+    if text.is_empty() {
+        return Some(None);
+    }
+    text.parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n >= 0.)
+        .map(Some)
 }
 /// "9", "9:30", "0930" or "9.30"
 pub fn read_time(text: &str) -> Option<NaiveTime> {

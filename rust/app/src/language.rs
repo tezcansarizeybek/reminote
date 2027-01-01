@@ -120,6 +120,9 @@ pub fn long_day(d: NaiveDate) -> String {
 pub fn plain_day(d: NaiveDate) -> String {
     write(d, "%b %-d, %Y", "%Y年%-m月%-d日", "%-d %b %Y")
 }
+pub fn month_name(d: NaiveDate) -> String {
+    d.format_localized("%B", names()).to_string()
+}
 pub fn month(d: NaiveDate) -> String {
     write(d, "%B %Y", "%Y年%-m月", "%B %Y")
 }
@@ -146,6 +149,7 @@ pub fn week_start() -> Weekday {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
     #[test]
     fn texts() {
         assert_eq!(text(0, "main.sifre").as_deref(), Some("Şifre"));
@@ -162,39 +166,49 @@ mod tests {
     #[test]
     fn every_used_key_exists() {
         let sources = [
-            include_str!("lib.rs"),
+            include_str!("comments.rs"),
             include_str!("home.rs"),
-            include_str!("sign_in.rs"),
-            include_str!("session.rs"),
-            include_str!("ui.rs"),
-            include_str!("plan/items.rs"),
-            include_str!("plan/tasks.rs"),
+            include_str!("house/counters.rs"),
+            include_str!("house/expenses.rs"),
+            include_str!("house/food.rs"),
+            include_str!("house/habits.rs"),
+            include_str!("house/money.rs"),
+            include_str!("house/recurring.rs"),
+            include_str!("house/stock.rs"),
+            include_str!("lib.rs"),
             include_str!("plan/agenda.rs"),
-            include_str!("plan/calendar.rs"),
-            include_str!("plan/editor.rs"),
+            include_str!("plan/board.rs"),
             include_str!("plan/boards.rs"),
+            include_str!("plan/calendar.rs"),
             include_str!("plan/card.rs"),
+            include_str!("plan/editor.rs"),
+            include_str!("plan/items.rs"),
+            include_str!("plan/occasion.rs"),
+            include_str!("plan/tasks.rs"),
             include_str!("reminders.rs"),
+            include_str!("session.rs"),
+            include_str!("sign_in.rs"),
+            include_str!("ui.rs"),
         ];
         let quoted = sources.iter().flat_map(|s| s.split('"').skip(1).step_by(2));
+        // Every text belongs to a part that has some: "main.", "notes."
+        let parts: HashSet<&str> = TEXTS
+            .with(|_| ALL[0].2)
+            .split("\n  \"")
+            .skip(1)
+            .filter_map(|l| l.split('.').next())
+            .collect();
         let keys: Vec<_> = quoted
             .filter(|s| {
-                [
-                    "main.",
-                    "notes.",
-                    "common.",
-                    "shortcuts.",
-                    "ai.",
-                    "admin.",
-                    "sync.",
-                    "home.",
-                ]
-                .iter()
-                .any(|p| s.starts_with(p))
+                s.split_once('.').is_some_and(|(part, name)| {
+                    parts.contains(part)
+                        && !name.is_empty()
+                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                })
             })
             .filter(|s| !s.ends_with(".rs"))
             .collect();
-        assert!(keys.len() > 20);
+        assert!(keys.len() > 200);
         for key in keys {
             assert!(text(0, key).is_some(), "{key}");
         }

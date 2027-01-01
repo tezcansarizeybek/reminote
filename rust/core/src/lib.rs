@@ -64,7 +64,8 @@ fn detect(v: Value) -> Option<Value> {
 fn week(d: NaiveDate) -> NaiveDate {
     d - Duration::days(d.weekday().num_days_from_monday() as i64)
 }
-fn streaks(v: &Value) -> Option<Value> {
+/// Days (or weeks) in a row: `{today, done, schedule, times, days}` gives `{current, best}`.
+pub fn streaks(v: &Value) -> Option<Value> {
     let today = v["today"].as_str()?.parse::<NaiveDate>().ok()?;
     let done = v["done"]
         .as_array()?

@@ -58,6 +58,11 @@ pub fn Looks() -> Element {
         }
     }
 }
+#[component]
+pub fn AddOccasion() -> Element {
+    let mut screen = use_context::<Screen>();
+    rsx! { button { class: "btn", onclick: move |_| screen.editor.set(Some(Open::Occasion)), Icon { d: icon::GIFT } {t("occasions.ozel_gun_ekle")} } }
+}
 /// What stands before an item: a box to tick, or for a special day, which nobody finishes, its sign.
 #[component]
 pub fn Box(item: Item) -> Element {
@@ -128,6 +133,7 @@ pub fn Agenda() -> Element {
         div { class: "page-head",
             h2 { class: "module-heading", {t("tasks.ajanda")} }
             Looks {}
+            AddOccasion {}
             label { class: "check-row",
                 input { r#type: "checkbox", checked: done(), oninput: move |_| done.toggle() }
                 {t("tasks.tamamlananlari_goster")}

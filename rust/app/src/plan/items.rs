@@ -136,7 +136,8 @@ fn advance(n: &mut Doc) -> Option<DateTime<Local>> {
     }
     Some(next)
 }
-fn place_occasion(n: &mut Doc, from: NaiveDate) -> Option<DateTime<Local>> {
+/// Puts a special day on its next date from `from` on, and the age it will be in its title.
+pub fn place_occasion(n: &mut Doc, from: NaiveDate) -> Option<DateTime<Local>> {
     let o = n.get("occasion")?.clone();
     let number = |key: &str| o[key].as_u64().map(|v| v as u32);
     let next = next_date(number("month")?, number("day")?, from)?;

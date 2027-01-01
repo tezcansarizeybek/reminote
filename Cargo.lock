@@ -7738,6 +7738,7 @@ dependencies = [
  "notify-rust",
  "parley",
  "reminote-client",
+ "reminote-core",
  "serde_json",
  "sys-locale",
  "tokio",

@@ -1,6 +1,9 @@
 //! Reminote's client in Rust: the web client's look and texts, drawn by Blitz on desktops and by the browser on
 //! the web.
+mod amounts;
+mod comments;
 mod home;
+mod house;
 mod language;
 mod plan;
 mod platform;
@@ -15,12 +18,17 @@ use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 6] = [
+const STYLES: [&str; 11] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
     include_str!("../../../web/src/calendar.css"),
     include_str!("../../../web/src/reminder-card.css"),
+    include_str!("../../../web/src/budgets.css"),
+    include_str!("../../../web/src/recurring.css"),
+    include_str!("../../../web/src/habits.css"),
+    include_str!("../../../web/src/counters.css"),
+    include_str!("../../../web/src/comments.css"),
     include_str!("app.css"),
 ];
 

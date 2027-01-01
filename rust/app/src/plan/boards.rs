@@ -10,6 +10,7 @@ use super::{
     items::{assignees, due, on, position, rank, words},
 };
 use crate::{
+    comments::Count,
     home::Screen,
     language::{t, with, with_two},
     session::Account,
@@ -484,6 +485,7 @@ fn Card(card: Doc, me: String, onput: EventHandler<String>) -> Element {
                 Due { plan: card.clone() } Priority { card: card.clone() } Hard { card: card.clone() } Time { card: card.clone() }
                 if !items.is_empty() { span { class: "tree-count", "☑ {ticked}/{items.len()}" } }
                 span { class: "grow" }
+                Count { id: words(&card, "id").to_owned() }
                 People { people: assignees(&card), me }
             }
         }

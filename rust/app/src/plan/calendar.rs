@@ -1,6 +1,6 @@
 //! The agenda's dated items on a month or a week. A day opens a panel with its items.
 use super::{
-    agenda::{Box, Looks, opens},
+    agenda::{AddOccasion, Box, Looks, opens},
     dates::{add, add_months, month_grid, move_to, occurrences, start_of_week, today},
     editor::Open,
     items::{Item, Sort, items},
@@ -120,6 +120,7 @@ pub fn Calendar() -> Element {
                     span { class: "cal-range", "{title}" }
                 }
                 Looks {}
+                AddOccasion {}
             }
             div { class: "cal-legend",
                 for (k, label) in [("k-todos", "notes.gorevler"), ("k-plans", "planning.panolar"), ("k-milestone", "planning.kilometre_tasi"), ("k-occasions", "folders.ozel_gunler")] {

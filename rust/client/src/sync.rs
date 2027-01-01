@@ -87,6 +87,10 @@ impl Space {
         }
         self.modules[coll] == true
     }
+    /// Whether records of this kind can be put into it now.
+    pub fn takes(&self, coll: &str) -> bool {
+        self.shares(coll) && self.current().is_some()
+    }
     /// The key new things are sealed with; a new member waits for it.
     fn current(&self) -> Option<&Rc<Cipher>> {
         self.ciphers.get(&self.version)
@@ -848,10 +852,11 @@ impl Client {
 // Shared spaces
 
 impl Client {
-    /// Tells people on their phones that they were given something in this space.
-    pub async fn tell_assigned(&self, space: &str, people: &[String]) -> Result<()> {
+    /// Tells people on their phones that they were given something in this space (`assigned`), or that a comment
+    /// is for them (`mentioned`).
+    pub async fn tell(&self, kind: &str, space: &str, people: &[String]) -> Result<()> {
         let (session, _) = self.session()?;
-        let body = json!({"space": space, "uids": people, "kind": "assigned"});
+        let body = json!({"space": space, "uids": people, "kind": kind});
         self.api
             .call(&session, Method::POST, "/api/notify", Some(&body))
             .await

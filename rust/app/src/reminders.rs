@@ -2,7 +2,13 @@
 //! a card in the corner that stays until it is answered or put off. Putting off is kept in the account, so every
 //! device waits. The rules are those of web/src/reminders.ts and snooze.ts.
 use crate::{
-    home::Screen,
+    home::{Screen, Tab},
+    house::{
+        counters,
+        habit::Habit,
+        money::{paused, rules},
+        recurring,
+    },
     language::{self, t, with},
     plan::{
         dates::{add, local},
@@ -33,11 +39,18 @@ pub struct Reminder {
     at: i64,
     title: String,
     body: String,
-    open: Open,
+    to: Goal,
+}
+/// What a reminder opens.
+#[derive(Clone, Debug, PartialEq)]
+enum Goal {
+    Editor(Open),
+    Tab(Tab),
 }
 fn reminders(
     notes: &[Doc],
     plans: &[Doc],
+    house: Vec<Reminder>,
     snoozed: &HashMap<String, i64>,
     me: &str,
 ) -> Vec<Reminder> {
@@ -60,7 +73,7 @@ fn reminders(
             at,
             title,
             body: format!("{place}{time}"),
-            open,
+            to: Goal::Editor(open),
         })
     };
     let todos = notes
@@ -79,7 +92,7 @@ fn reminders(
                 .unwrap_or_default();
             make(c, "c", Open::Card(words(c, "id").into()), &place)
         });
-    let mut all: Vec<Reminder> = todos.chain(cards).collect();
+    let mut all: Vec<Reminder> = todos.chain(cards).chain(house).collect();
     let again: Vec<Reminder> = all
         .iter()
         .filter_map(|r| {
@@ -92,6 +105,60 @@ fn reminders(
         })
         .collect();
     all.extend(again);
+    all
+}
+/// Habits of today, payments to come and counted days, under the names the web client gives them.
+fn of_the_house(habits: Vec<Doc>, expenses: &[Doc], counters: &[Doc]) -> Vec<Reminder> {
+    let make = |key: String, at: i64, title: String, body: String, tab: Tab| Reminder {
+        root: key.clone(),
+        key,
+        at,
+        title,
+        body,
+        to: Goal::Tab(tab),
+    };
+    let (now, mut all) = (Local::now(), vec![]);
+    for h in habits.into_iter().map(Habit) {
+        let times = h.rings().len();
+        let title = format!("{} {}", words(&h.0, "emoji"), words(&h.0, "name"))
+            .trim()
+            .to_owned();
+        for (i, minute) in h.open_rings(now) {
+            let at = local(
+                now.date_naive().and_time(NaiveTime::default()) + TimeDelta::minutes(minute.into()),
+            )
+            .timestamp_millis();
+            let (mut key, mut body) = (
+                format!("habit:{}:{}", words(&h.0, "id"), now.date_naive()),
+                t("habits.hatirlatma"),
+            );
+            if times > 1 {
+                key += &format!(":{i}");
+                body += &format!(" · {}/{times}", i + 1);
+            }
+            all.push(make(key, at, title.clone(), body, Tab::Habits));
+        }
+    }
+    for r in rules(expenses).iter().filter(|r| !paused(r)) {
+        if let (Some(at), Some(next)) = (recurring::remind_time(r), recurring::next(r)) {
+            let at = at.timestamp_millis();
+            let body = format!(
+                "{} · {}",
+                recurring::price_text(r),
+                language::plain_day(next.date_naive())
+            );
+            all.push(make(
+                format!("e:{}@{at}", words(r, "id")),
+                at,
+                recurring::name(r),
+                body,
+                Tab::Expenses,
+            ));
+        }
+    }
+    for (at, key, title, body) in counters.iter().flat_map(|c| counters::rings(c, now)) {
+        all.push(make(key, at.timestamp_millis(), title, body, Tab::Counters));
+    }
     all
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -168,6 +235,11 @@ pub fn Reminders() -> Element {
             let all = reminders(
                 &client.records("notes"),
                 &client.records("plans"),
+                of_the_house(
+                    client.records("habits"),
+                    &client.records("expenses"),
+                    &client.records("counters"),
+                ),
                 &snoozed,
                 &uid,
             );
@@ -233,12 +305,13 @@ pub fn Reminders() -> Element {
             div { id: "reminders", role: "region", aria_label: t("tasks.hatirlatici"),
                 for r in list {
                     section { key: "{r.key}", class: "reminder-card", role: "alert",
-                        button { class: "link", onclick: { let r = r.clone(); move |_| { screen.editor.set(Some(r.open.clone())); shown.write().retain(|s| s.root != r.root) } },
+                        button { class: "link", onclick: { let r = r.clone(); move |_| { match &r.to { Goal::Editor(open) => screen.editor.set(Some(open.clone())), Goal::Tab(tab) => screen.tab.set(*tab) } shown.write().retain(|s| s.root != r.root) } },
                             b { "{r.title}" } small { "{r.body}" }
                         }
                         button { class: "icon-btn", aria_label: t("create.kapat"), onclick: { let root = r.root.clone(); move |_| shown.write().retain(|s| s.root != root) }, Icon { d: icon::CLOSE } }
                         footer { {t("reminders.ertele")}
-                            for how in [Later::Minutes, Later::Hour, Later::Tomorrow] {
+                            // A habit, or a counter that rings daily, asks again tomorrow by itself.
+                            for how in [Later::Minutes, Later::Hour, Later::Tomorrow].into_iter().filter(|how| *how != Later::Tomorrow || !(r.root.starts_with("habit:") || r.root.contains(":daily:"))) {
                                 button { class: "btn small", onclick: { let r = r.clone(); move |_| later(&r, how) }, {how.label()} }
                             }
                         }
@@ -288,7 +361,7 @@ mod tests {
             ];
             let ms = at.timestamp_millis();
             let put_off = HashMap::from([(format!("n:a@{ms}"), ms + 600_000)]);
-            let all = reminders(&notes, &plans, &put_off, "me");
+            let all = reminders(&notes, &plans, vec![], &put_off, "me");
             let keys: Vec<_> = all.iter().map(|r| (r.key.clone(), r.at)).collect();
             assert_eq!(keys, [
                 (format!("n:a@{ms}"), ms),

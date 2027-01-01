@@ -187,21 +187,37 @@ impl Account {
         id
     }
     /// Their phones hear of it. Without a connection they see it when they open the app.
-    pub fn tell_assigned(self, space: &str, people: Vec<String>) {
+    pub fn tell(self, kind: &'static str, space: &str, people: Vec<String>) {
         let space = space.to_owned();
-        if !space.is_empty() {
+        if !space.is_empty() && !people.is_empty() {
             spawn_forever(async move {
-                let _ = self.client().tell_assigned(&space, &people).await;
+                let _ = self.client().tell(kind, &space, &people).await;
             });
         }
     }
+    /// Where a new record goes: what a household has goes to the first space that shares it, the rest stays mine.
+    pub fn place(self, coll: &str) -> Option<String> {
+        let household = matches!(
+            coll,
+            "shopping" | "fridge" | "expenses" | "recipes" | "budgets"
+        );
+        let spaces = self.client().spaces();
+        spaces
+            .into_iter()
+            .find(|s| household && s.takes(coll))
+            .map(|s| s.id)
+    }
     /// Saves a record where it was read.
     pub fn put(self, coll: &str, record: Doc) -> bool {
-        let place = record
+        let space = record
             .get("_space")
             .and_then(Value::as_str)
-            .map_or(Place::Private, |s| Place::Space(s.into()));
-        self.save(coll, record, &place)
+            .map(str::to_owned);
+        self.put_in(coll, record, space)
+    }
+    /// Saves a record in a space, or as mine alone. It goes from where it was read.
+    pub fn put_in(self, coll: &str, record: Doc, space: Option<String>) -> bool {
+        self.save(coll, record, &space.map_or(Place::Private, Place::Space))
     }
     /// Changes nobody asked for: one that cannot be saved (in a space that is only to be read) stays as it is.
     pub fn move_on(self, notes: Vec<Doc>) {

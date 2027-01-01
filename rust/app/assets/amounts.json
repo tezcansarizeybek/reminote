@@ -1,0 +1,1284 @@
+{
+ "tr": {
+  "group": ".",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "%#",
+  "money": {
+   "TRY": "₺#",
+   "USD": "$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "¥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "CN¥#",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# yıl",
+    "one": "# yıl"
+   },
+   "month long": {
+    "other": "# ay",
+    "one": "# ay"
+   },
+   "week long": {
+    "other": "# hafta",
+    "one": "# hafta"
+   },
+   "day long": {
+    "other": "# gün",
+    "one": "# gün"
+   },
+   "day short": {
+    "other": "# gün",
+    "one": "# gün"
+   },
+   "week short": {
+    "other": "# hf.",
+    "one": "# hf."
+   },
+   "hour short": {
+    "other": "# sa.",
+    "one": "# sa."
+   },
+   "minute short": {
+    "other": "# dk.",
+    "one": "# dk."
+   },
+   "second short": {
+    "other": "# sn.",
+    "one": "# sn."
+   }
+  },
+  "near": [
+   "evvelsi gün",
+   "dün",
+   "bugün",
+   "yarın",
+   "öbür gün"
+  ],
+  "past": {
+   "other": "# gün önce",
+   "one": "# gün önce"
+  },
+  "ahead": {
+   "other": "# gün sonra",
+   "one": "# gün sonra"
+  }
+ },
+ "en": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "¥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "CN¥#",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# years",
+    "one": "# year"
+   },
+   "month long": {
+    "other": "# months",
+    "one": "# month"
+   },
+   "week long": {
+    "other": "# weeks",
+    "one": "# week"
+   },
+   "day long": {
+    "other": "# days",
+    "one": "# day"
+   },
+   "day short": {
+    "other": "# days",
+    "one": "# day"
+   },
+   "week short": {
+    "other": "# wks",
+    "one": "# wk"
+   },
+   "hour short": {
+    "other": "# hr",
+    "one": "# hr"
+   },
+   "minute short": {
+    "other": "# min",
+    "one": "# min"
+   },
+   "second short": {
+    "other": "# sec",
+    "one": "# sec"
+   }
+  },
+  "near": [
+   null,
+   "yesterday",
+   "today",
+   "tomorrow",
+   null
+  ],
+  "past": {
+   "other": "# days ago",
+   "one": "# day ago"
+  },
+  "ahead": {
+   "other": "in # days",
+   "one": "in # day"
+  }
+ },
+ "zh-CN": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "US$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "JP¥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "¥#",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "#年"
+   },
+   "month long": {
+    "other": "#个月"
+   },
+   "week long": {
+    "other": "#周"
+   },
+   "day long": {
+    "other": "#天"
+   },
+   "day short": {
+    "other": "#天"
+   },
+   "week short": {
+    "other": "#周"
+   },
+   "hour short": {
+    "other": "#小时"
+   },
+   "minute short": {
+    "other": "#分钟"
+   },
+   "second short": {
+    "other": "#秒"
+   }
+  },
+  "near": [
+   "前天",
+   "昨天",
+   "今天",
+   "明天",
+   "后天"
+  ],
+  "past": {
+   "other": "#天前"
+  },
+  "ahead": {
+   "other": "#天后"
+  }
+ },
+ "hi": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   2
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "JP¥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "CN¥#",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# वर्ष",
+    "one": "# वर्ष"
+   },
+   "month long": {
+    "other": "# महीने",
+    "one": "# महीना"
+   },
+   "week long": {
+    "other": "# सप्ताह",
+    "one": "# सप्ताह"
+   },
+   "day long": {
+    "other": "# दिन",
+    "one": "# दिन"
+   },
+   "day short": {
+    "other": "# दिन",
+    "one": "# दिन"
+   },
+   "week short": {
+    "other": "# सप्ताह",
+    "one": "# सप्ताह"
+   },
+   "hour short": {
+    "other": "# घं॰",
+    "one": "# घं॰"
+   },
+   "minute short": {
+    "other": "# मि॰",
+    "one": "# मि॰"
+   },
+   "second short": {
+    "other": "# से॰",
+    "one": "# से॰"
+   }
+  },
+  "near": [
+   "परसों",
+   "कल",
+   "आज",
+   "कल",
+   "परसों"
+  ],
+  "past": {
+   "other": "# दिन पहले",
+   "one": "# दिन पहले"
+  },
+  "ahead": {
+   "other": "# दिन में",
+   "one": "# दिन में"
+  }
+ },
+ "es": {
+  "group": ".",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 5,
+  "percent": "# %",
+  "money": {
+   "TRY": "# TRY",
+   "USD": "# US$",
+   "EUR": "# €",
+   "GBP": "# GBP",
+   "JPY": "# JPY",
+   "INR": "# INR",
+   "RUB": "# RUB",
+   "BRL": "# BRL",
+   "CNY": "# CNY",
+   "CHF": "# CHF",
+   "IDR": "# IDR",
+   "PKR": "# PKR",
+   "BDT": "# BDT",
+   "EGP": "# EGP",
+   "SAR": "# SAR",
+   "AED": "# AED",
+   "UAH": "# UAH",
+   "AZN": "# AZN",
+   "XXZ": "# XXZ"
+  },
+  "units": {
+   "year long": {
+    "other": "# años",
+    "one": "# año"
+   },
+   "month long": {
+    "other": "# meses",
+    "one": "# mes"
+   },
+   "week long": {
+    "other": "# semanas",
+    "one": "# semana"
+   },
+   "day long": {
+    "other": "# días",
+    "one": "# día"
+   },
+   "day short": {
+    "other": "# d",
+    "one": "# d"
+   },
+   "week short": {
+    "other": "# sem.",
+    "one": "# sem."
+   },
+   "hour short": {
+    "other": "# h",
+    "one": "# h"
+   },
+   "minute short": {
+    "other": "# min",
+    "one": "# min"
+   },
+   "second short": {
+    "other": "# s",
+    "one": "# s"
+   }
+  },
+  "near": [
+   "anteayer",
+   "ayer",
+   "hoy",
+   "mañana",
+   "pasado mañana"
+  ],
+  "past": {
+   "other": "hace # días",
+   "one": "hace # día"
+  },
+  "ahead": {
+   "other": "dentro de # días",
+   "one": "dentro de # día"
+  }
+ },
+ "ar": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#‎%‎",
+  "money": {
+   "TRY": "‏# TRY",
+   "USD": "‏# US$",
+   "EUR": "‏# €",
+   "GBP": "‏# UK£",
+   "JPY": "‏# JP¥",
+   "INR": "‏# ₹",
+   "RUB": "‏# RUB",
+   "BRL": "‏# R$",
+   "CNY": "‏# CN¥",
+   "CHF": "‏# CHF",
+   "IDR": "‏# IDR",
+   "PKR": "‏# PKR",
+   "BDT": "‏# BDT",
+   "EGP": "‏# ج.م.‏",
+   "SAR": "‏# ر.س.‏",
+   "AED": "‏# د.إ.‏",
+   "UAH": "‏# UAH",
+   "AZN": "‏# AZN",
+   "XXZ": "‏# XXZ"
+  },
+  "units": {
+   "year long": {
+    "many": "# سنة",
+    "other": "# سنة",
+    "few": "# سنوات",
+    "two": "سنتان",
+    "one": "سنة",
+    "zero": "# سنة"
+   },
+   "month long": {
+    "many": "# شهرًا",
+    "other": "# شهر",
+    "few": "# أشهر",
+    "two": "شهران",
+    "one": "شهر",
+    "zero": "# شهر"
+   },
+   "week long": {
+    "many": "# أسبوعًا",
+    "other": "# أسبوع",
+    "few": "# أسابيع",
+    "two": "أسبوعان",
+    "one": "أسبوع",
+    "zero": "# أسبوع"
+   },
+   "day long": {
+    "many": "# يومًا",
+    "other": "# يوم",
+    "few": "# أيام",
+    "two": "يومان",
+    "one": "يوم",
+    "zero": "# يوم"
+   },
+   "day short": {
+    "many": "# يومًا",
+    "other": "# يوم",
+    "few": "# أيام",
+    "two": "يومان",
+    "one": "يوم",
+    "zero": "# يوم"
+   },
+   "week short": {
+    "many": "# أسبوعًا",
+    "other": "# أسبوع",
+    "few": "# أسابيع",
+    "two": "أسبوعان",
+    "one": "أسبوع",
+    "zero": "# أسبوع"
+   },
+   "hour short": {
+    "many": "# س",
+    "other": "# س",
+    "few": "# س",
+    "two": "# س",
+    "one": "# س",
+    "zero": "# س"
+   },
+   "minute short": {
+    "many": "# د",
+    "other": "# د",
+    "few": "# د",
+    "two": "# د",
+    "one": "# د",
+    "zero": "# د"
+   },
+   "second short": {
+    "many": "# ث",
+    "other": "# ث",
+    "few": "# ث",
+    "two": "# ث",
+    "one": "# ث",
+    "zero": "# ث"
+   }
+  },
+  "near": [
+   "أول أمس",
+   "أمس",
+   "اليوم",
+   "غدًا",
+   "بعد الغد"
+  ],
+  "past": {
+   "many": "قبل # يومًا",
+   "other": "قبل # يوم",
+   "few": "قبل # أيام",
+   "two": "قبل يومين",
+   "one": "قبل يوم واحد",
+   "zero": "قبل # يوم"
+  },
+  "ahead": {
+   "many": "خلال # يومًا",
+   "other": "خلال # يوم",
+   "few": "خلال # أيام",
+   "two": "خلال يومين",
+   "one": "خلال يوم واحد",
+   "zero": "خلال # يوم"
+  }
+ },
+ "fr": {
+  "group": " ",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "# %",
+  "money": {
+   "TRY": "# TRY",
+   "USD": "# $US",
+   "EUR": "# €",
+   "GBP": "# £GB",
+   "JPY": "# JPY",
+   "INR": "# ₹",
+   "RUB": "# RUB",
+   "BRL": "# R$",
+   "CNY": "# CNY",
+   "CHF": "# CHF",
+   "IDR": "# IDR",
+   "PKR": "# PKR",
+   "BDT": "# BDT",
+   "EGP": "# EGP",
+   "SAR": "# SAR",
+   "AED": "# AED",
+   "UAH": "# UAH",
+   "AZN": "# AZN",
+   "XXZ": "# XXZ"
+  },
+  "units": {
+   "year long": {
+    "other": "# ans",
+    "one": "# an"
+   },
+   "month long": {
+    "other": "# mois",
+    "one": "# mois"
+   },
+   "week long": {
+    "other": "# semaines",
+    "one": "# semaine"
+   },
+   "day long": {
+    "other": "# jours",
+    "one": "# jour"
+   },
+   "day short": {
+    "other": "# j",
+    "one": "# j"
+   },
+   "week short": {
+    "other": "# sem.",
+    "one": "# sem."
+   },
+   "hour short": {
+    "other": "# h",
+    "one": "# h"
+   },
+   "minute short": {
+    "other": "# min",
+    "one": "# min"
+   },
+   "second short": {
+    "other": "# s",
+    "one": "# s"
+   }
+  },
+  "near": [
+   "avant-hier",
+   "hier",
+   "aujourd’hui",
+   "demain",
+   "après-demain"
+  ],
+  "past": {
+   "other": "il y a # jours",
+   "one": "il y a # jour"
+  },
+  "ahead": {
+   "other": "dans # jours",
+   "one": "dans # jour"
+  }
+ },
+ "bn": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   2
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "# TRY",
+   "USD": "# US$",
+   "EUR": "#€",
+   "GBP": "#£",
+   "JPY": "# JP¥",
+   "INR": "#₹",
+   "RUB": "# RUB",
+   "BRL": "# R$",
+   "CNY": "# CN¥",
+   "CHF": "# CHF",
+   "IDR": "# IDR",
+   "PKR": "# PKR",
+   "BDT": "#৳",
+   "EGP": "# EGP",
+   "SAR": "# SAR",
+   "AED": "# AED",
+   "UAH": "# UAH",
+   "AZN": "# AZN",
+   "XXZ": "# XXZ"
+  },
+  "units": {
+   "year long": {
+    "other": "# বছর",
+    "one": "# বছর"
+   },
+   "month long": {
+    "other": "# মাস",
+    "one": "# মাস"
+   },
+   "week long": {
+    "other": "# সপ্তাহ",
+    "one": "# সপ্তাহ"
+   },
+   "day long": {
+    "other": "# দিন",
+    "one": "# দিন"
+   },
+   "day short": {
+    "other": "# দিন",
+    "one": "# দিন"
+   },
+   "week short": {
+    "other": "# সপ্তাহ",
+    "one": "# সপ্তাহ"
+   },
+   "hour short": {
+    "other": "# ঘণ্টা",
+    "one": "# ঘণ্টা"
+   },
+   "minute short": {
+    "other": "# মিনিট",
+    "one": "# মিনিট"
+   },
+   "second short": {
+    "other": "# সেকেন্ড",
+    "one": "# সেকেন্ড"
+   }
+  },
+  "near": [
+   "গত পরশু",
+   "গতকাল",
+   "আজ",
+   "আগামীকাল",
+   "আগামী পরশু"
+  ],
+  "past": {
+   "other": "# দিন আগে",
+   "one": "# দিন আগে"
+  },
+  "ahead": {
+   "other": "# দিনের মধ্যে",
+   "one": "# দিনের মধ্যে"
+  }
+ },
+ "pt": {
+  "group": ".",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "US$ #",
+   "EUR": "€ #",
+   "GBP": "£ #",
+   "JPY": "JP¥ #",
+   "INR": "₹ #",
+   "RUB": "RUB #",
+   "BRL": "R$ #",
+   "CNY": "CN¥ #",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# anos",
+    "one": "# ano"
+   },
+   "month long": {
+    "other": "# meses",
+    "one": "# mês"
+   },
+   "week long": {
+    "other": "# semanas",
+    "one": "# semana"
+   },
+   "day long": {
+    "other": "# dias",
+    "one": "# dia"
+   },
+   "day short": {
+    "other": "# dias",
+    "one": "# dia"
+   },
+   "week short": {
+    "other": "# sem.",
+    "one": "# sem."
+   },
+   "hour short": {
+    "other": "# h",
+    "one": "# h"
+   },
+   "minute short": {
+    "other": "# min",
+    "one": "# min"
+   },
+   "second short": {
+    "other": "# s",
+    "one": "# s"
+   }
+  },
+  "near": [
+   "anteontem",
+   "ontem",
+   "hoje",
+   "amanhã",
+   "depois de amanhã"
+  ],
+  "past": {
+   "other": "há # dias",
+   "one": "há # dia"
+  },
+  "ahead": {
+   "other": "em # dias",
+   "one": "em # dia"
+  }
+ },
+ "ru": {
+  "group": " ",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "# %",
+  "money": {
+   "TRY": "# TRY",
+   "USD": "# $",
+   "EUR": "# €",
+   "GBP": "# £",
+   "JPY": "# ¥",
+   "INR": "# ₹",
+   "RUB": "# ₽",
+   "BRL": "# R$",
+   "CNY": "# CN¥",
+   "CHF": "# CHF",
+   "IDR": "# IDR",
+   "PKR": "# PKR",
+   "BDT": "# BDT",
+   "EGP": "# EGP",
+   "SAR": "# SAR",
+   "AED": "# AED",
+   "UAH": "# ₴",
+   "AZN": "# AZN",
+   "XXZ": "# XXZ"
+  },
+  "units": {
+   "year long": {
+    "many": "# лет",
+    "one": "# год",
+    "few": "# года"
+   },
+   "month long": {
+    "many": "# месяцев",
+    "one": "# месяц",
+    "few": "# месяца"
+   },
+   "week long": {
+    "many": "# недель",
+    "one": "# неделя",
+    "few": "# недели"
+   },
+   "day long": {
+    "many": "# дней",
+    "one": "# день",
+    "few": "# дня"
+   },
+   "day short": {
+    "many": "# дн.",
+    "one": "# дн.",
+    "few": "# дн."
+   },
+   "week short": {
+    "many": "# нед.",
+    "one": "# нед.",
+    "few": "# нед."
+   },
+   "hour short": {
+    "many": "# ч",
+    "one": "# ч",
+    "few": "# ч"
+   },
+   "minute short": {
+    "many": "# мин",
+    "one": "# мин",
+    "few": "# мин"
+   },
+   "second short": {
+    "many": "# с",
+    "one": "# с",
+    "few": "# с"
+   }
+  },
+  "near": [
+   "позавчера",
+   "вчера",
+   "сегодня",
+   "завтра",
+   "послезавтра"
+  ],
+  "past": {
+   "many": "# дней назад",
+   "one": "# день назад",
+   "few": "# дня назад"
+  },
+  "ahead": {
+   "many": "через # дней",
+   "one": "через # день",
+   "few": "через # дня"
+  }
+ },
+ "id": {
+  "group": ".",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "US$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "JP¥#",
+   "INR": "Rs #",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "CN¥#",
+   "CHF": "CHF #",
+   "IDR": "Rp #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# tahun"
+   },
+   "month long": {
+    "other": "# bulan"
+   },
+   "week long": {
+    "other": "# minggu"
+   },
+   "day long": {
+    "other": "# hari"
+   },
+   "day short": {
+    "other": "# hr"
+   },
+   "week short": {
+    "other": "# mgg"
+   },
+   "hour short": {
+    "other": "# j"
+   },
+   "minute short": {
+    "other": "# mnt"
+   },
+   "second short": {
+    "other": "# dtk"
+   }
+  },
+  "near": [
+   "kemarin dulu",
+   "kemarin",
+   "hari ini",
+   "besok",
+   "lusa"
+  ],
+  "past": {
+   "other": "# hari yang lalu"
+  },
+  "ahead": {
+   "other": "dalam # hari"
+  }
+ },
+ "ur": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "JP¥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "CN¥#",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "Rs #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# سال",
+    "one": "# سال"
+   },
+   "month long": {
+    "other": "# مہینے",
+    "one": "# مہینہ"
+   },
+   "week long": {
+    "other": "# ہفتے",
+    "one": "# ہفتہ"
+   },
+   "day long": {
+    "other": "# دن",
+    "one": "# دن"
+   },
+   "day short": {
+    "other": "# دن",
+    "one": "# دن"
+   },
+   "week short": {
+    "other": "# ہفتے",
+    "one": "# ہفتہ"
+   },
+   "hour short": {
+    "other": "# گھنٹے",
+    "one": "# گھنٹہ"
+   },
+   "minute short": {
+    "other": "# منٹ",
+    "one": "# منٹ"
+   },
+   "second short": {
+    "other": "# سیکنڈ",
+    "one": "# سیکنڈ"
+   }
+  },
+  "near": [
+   "گزشتہ پرسوں",
+   "گزشتہ کل",
+   "آج",
+   "آئندہ کل",
+   "آنے والا پرسوں"
+  ],
+  "past": {
+   "other": "# دنوں پہلے",
+   "one": "# دن پہلے"
+  },
+  "ahead": {
+   "other": "# دنوں میں",
+   "one": "# دن میں"
+  }
+ },
+ "de": {
+  "group": ".",
+  "point": ",",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "# %",
+  "money": {
+   "TRY": "# TRY",
+   "USD": "# $",
+   "EUR": "# €",
+   "GBP": "# £",
+   "JPY": "# ¥",
+   "INR": "# ₹",
+   "RUB": "# RUB",
+   "BRL": "# R$",
+   "CNY": "# CN¥",
+   "CHF": "# CHF",
+   "IDR": "# IDR",
+   "PKR": "# PKR",
+   "BDT": "# BDT",
+   "EGP": "# EGP",
+   "SAR": "# SAR",
+   "AED": "# AED",
+   "UAH": "# UAH",
+   "AZN": "# AZN",
+   "XXZ": "# XXZ"
+  },
+  "units": {
+   "year long": {
+    "other": "# Jahre",
+    "one": "# Jahr"
+   },
+   "month long": {
+    "other": "# Monate",
+    "one": "# Monat"
+   },
+   "week long": {
+    "other": "# Wochen",
+    "one": "# Woche"
+   },
+   "day long": {
+    "other": "# Tage",
+    "one": "# Tag"
+   },
+   "day short": {
+    "other": "# Tg.",
+    "one": "# Tg."
+   },
+   "week short": {
+    "other": "# Wo.",
+    "one": "# Wo."
+   },
+   "hour short": {
+    "other": "# Std.",
+    "one": "# Std."
+   },
+   "minute short": {
+    "other": "# Min.",
+    "one": "# Min."
+   },
+   "second short": {
+    "other": "# Sek.",
+    "one": "# Sek."
+   }
+  },
+  "near": [
+   "vorgestern",
+   "gestern",
+   "heute",
+   "morgen",
+   "übermorgen"
+  ],
+  "past": {
+   "other": "vor # Tagen",
+   "one": "vor # Tag"
+  },
+  "ahead": {
+   "other": "in # Tagen",
+   "one": "in # Tag"
+  }
+ },
+ "ja": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   3
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "￥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "元 #",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# 年"
+   },
+   "month long": {
+    "other": "# か月"
+   },
+   "week long": {
+    "other": "# 週間"
+   },
+   "day long": {
+    "other": "# 日"
+   },
+   "day short": {
+    "other": "# 日"
+   },
+   "week short": {
+    "other": "# 週間"
+   },
+   "hour short": {
+    "other": "# 時間"
+   },
+   "minute short": {
+    "other": "# 分"
+   },
+   "second short": {
+    "other": "# 秒"
+   }
+  },
+  "near": [
+   "一昨日",
+   "昨日",
+   "今日",
+   "明日",
+   "明後日"
+  ],
+  "past": {
+   "other": "# 日前"
+  },
+  "ahead": {
+   "other": "# 日後"
+  }
+ },
+ "mr": {
+  "group": ",",
+  "point": ".",
+  "sizes": [
+   3,
+   2
+  ],
+  "least": 4,
+  "percent": "#%",
+  "money": {
+   "TRY": "TRY #",
+   "USD": "$#",
+   "EUR": "€#",
+   "GBP": "£#",
+   "JPY": "JP¥#",
+   "INR": "₹#",
+   "RUB": "RUB #",
+   "BRL": "R$#",
+   "CNY": "CN¥#",
+   "CHF": "CHF #",
+   "IDR": "IDR #",
+   "PKR": "PKR #",
+   "BDT": "BDT #",
+   "EGP": "EGP #",
+   "SAR": "SAR #",
+   "AED": "AED #",
+   "UAH": "UAH #",
+   "AZN": "AZN #",
+   "XXZ": "XXZ #"
+  },
+  "units": {
+   "year long": {
+    "other": "# वर्षे",
+    "one": "# वर्ष"
+   },
+   "month long": {
+    "other": "# महिने",
+    "one": "# महिना"
+   },
+   "week long": {
+    "other": "# आठवडे",
+    "one": "# आठवडा"
+   },
+   "day long": {
+    "other": "# दिवस",
+    "one": "# दिवस"
+   },
+   "day short": {
+    "other": "# दिवस",
+    "one": "# दिवस"
+   },
+   "week short": {
+    "other": "# आ",
+    "one": "# आ"
+   },
+   "hour short": {
+    "other": "# ता",
+    "one": "# ता"
+   },
+   "minute short": {
+    "other": "# मिनि",
+    "one": "# मिनि"
+   },
+   "second short": {
+    "other": "# से",
+    "one": "# से"
+   }
+  },
+  "near": [
+   null,
+   "काल",
+   "आज",
+   "उद्या",
+   null
+  ],
+  "past": {
+   "other": "# दिवसांपूर्वी",
+   "one": "# दिवसापूर्वी"
+  },
+  "ahead": {
+   "other": "येत्या # दिवसांमध्ये",
+   "one": "येत्या # दिवसामध्ये"
+  }
+ }
+}

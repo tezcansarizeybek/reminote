@@ -5,6 +5,7 @@ use super::{
     items::{assignees, due, noon, on, overdue, plan_done, running, spent, toggle_timer, words},
 };
 use crate::{
+    comments::Comments,
     language::{self, t, with, with_two},
     session::Account,
     ui::{Ask, Choice, Icon, Sheet, icon, read_time},
@@ -269,8 +270,8 @@ pub fn CardEditor(id: String, onclose: EventHandler<()>) -> Element {
             if done() != on(&card, "done") {
                 doc = plan_done(doc, done());
             }
-            if account.put("plans", doc) && !new.is_empty() {
-                account.tell_assigned(words(&card, "_space"), new);
+            if account.put("plans", doc) {
+                account.tell("assigned", words(&card, "_space"), new);
             }
             onclose(());
         }
@@ -323,6 +324,7 @@ pub fn CardEditor(id: String, onclose: EventHandler<()>) -> Element {
                 }
                 if !can_assign(&board, &me) { p { class: "hint", {t("tasks.yalnizca_pano_sahibi_atayabilir")} } }
             }
+            Comments { on: "plans", id: id.clone(), space: words(&card, "_space").to_owned() }
             div { class: "row foot",
                 button { class: "btn danger", r#type: "button", onclick: move |_| asked.set(true), {t("notes.sil")} }
                 span { class: "spacer" }
