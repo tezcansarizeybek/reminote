@@ -1,6 +1,7 @@
 //! Against the real server; tests/live.mts starts it and prepares an account. Without that nothing happens.
 use reminote_client::{
-    Client, Config, Doc, Error, Place, Protection, SignIn, account::Migration, store::Sqlite,
+    Client, Config, Doc, Error, Place, Protection, SignIn, account::Migration, events::Event,
+    store::Sqlite,
 };
 use serde_json::{Value, json};
 use std::{env::var, time::Duration};
@@ -94,9 +95,14 @@ async fn a_new_account_on_two_devices() {
     b.pull().await.unwrap();
     assert_eq!(b.record("notes", &id).unwrap()["title"], "Çöp");
 
+    // Told at once about what another device sends
+    let mut events = a.events().await.unwrap();
+    assert_eq!(events.next().await, Ok(Event::Hello));
+
     // Removed there, in the trash here; put back, and out of the trash.
     b.remove("notes", &id).unwrap();
     b.pull().await.unwrap();
+    assert_eq!(events.next().await, Ok(Event::Records));
     a.pull().await.unwrap();
     assert!(a.record("notes", &id).is_none());
     let kept = a.record("trash", &format!("notes-{id}")).unwrap();

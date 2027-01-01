@@ -1,0 +1,24 @@
+[package]
+name = "reminote-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Reminote client in Rust"
+
+[dependencies]
+base64 = "0.22"
+dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["native", "html", "hooks", "macro", "signals", "launch"] }
+# The same version, for the window's own settings.
+dioxus-native = "=0.8.0-alpha.4"
+dirs = "7"
+getrandom = "0.3"
+parley = "0.13"
+reminote-client = { path = "../client" }
+serde_json = "1"
+sys-locale = "0.3"
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "time"] }
+url = "2"
+webbrowser = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

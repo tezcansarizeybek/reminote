@@ -1,0 +1,14 @@
+/* What this app needs besides the web client's own styles. */
+html, body { height: 100%; }
+input[type="text"], input[type="email"], input[type="password"] { min-height: 42px; }
+.languages { z-index: 2; max-height: 340px; overflow-y: auto; min-width: 180px; }
+.top .state { flex: 1; text-align: end; color: var(--muted); font-size: .9rem; }
+.top .logo { width: 30px; height: 30px; border-radius: 8px; }
+.tasks { max-width: 900px; margin: 0 auto; padding: 24px 20px; }
+.tasks .add input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+.tasks .waiting { color: var(--muted); }
+/* The renderer leaves the padding of a background that is not repeated empty. */
+.center { background: none; }
+/* The renderer puts everything into a <main> of its own. */
+html > main, body > main { max-width: none; margin: 0; padding: 0; }
+input[type="password"] { font-family: 'Reminote Dots'; }

@@ -41,7 +41,10 @@ fn text(v: &Value) -> Option<String> {
 }
 impl Api {
     pub fn new(config: Config) -> Result<Self> {
+        // The event stream says something every 25 seconds, so a longer silence is a dead connection.
         let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(60))
             .build()
             .map_err(|_| Error::Offline)?;
         Ok(Self {
@@ -228,5 +231,16 @@ impl Api {
     }
     pub async fn get(&self, session: &Session, path: &str) -> Result<Value> {
         self.call(session, Method::GET, path, None).await
+    }
+    pub async fn events(&self, ticket: &str) -> Result<Response> {
+        let request = self
+            .http
+            .get(format!("{}/api/events", self.config.site))
+            .query(&[("t", ticket)]);
+        let answer = request.send().await.map_err(offline)?;
+        match answer.status() {
+            s if s.is_success() => Ok(answer),
+            s => Err(Error::Server(s.as_u16(), format!("HTTP {s}"))),
+        }
     }
 }

@@ -5,6 +5,7 @@
 //! Everything runs on one thread. The rules are those of web/src/sync.ts, whose clients share the server.
 pub mod account;
 mod api;
+pub mod events;
 mod head;
 pub mod merge;
 pub mod store;
