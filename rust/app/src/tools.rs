@@ -224,6 +224,7 @@ fn Flows() -> Element {
             title,
             content,
             folder: String::new(),
+            tags: vec![],
         }))
     };
     let day = move |_| {
@@ -343,7 +344,7 @@ fn Code() -> Element {
         textarea { rows: "6", value: "{result}", aria_label: either("Sonuç", "Result"), oninput: move |e| result.set(e.value()) }
         div { class: "row",
             button { class: "btn", disabled: result().is_empty(), onclick: move |_| if platform::copy(&result()) { account.say(t("notes.panoya_kopyalandi")) }, Icon { d: icon::COPY } {either("Kopyala", "Copy")} }
-            button { class: "btn", disabled: result().is_empty(), onclick: move |_| screen.editor.set(Some(Open::NewNote { title: either("Geliştirici araçları", "Developer tools"), content: format!("```\n{}\n```", result()), folder: String::new() })), {t("shortcuts.yeni_not")} }
+            button { class: "btn", disabled: result().is_empty(), onclick: move |_| screen.editor.set(Some(Open::NewNote { title: either("Geliştirici araçları", "Developer tools"), content: format!("```\n{}\n```", result()), folder: String::new(), tags: vec![] })), {t("shortcuts.yeni_not")} }
         }
     }
 }

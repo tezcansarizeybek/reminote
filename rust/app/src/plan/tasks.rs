@@ -13,7 +13,7 @@ use crate::{
 };
 use chrono::Local;
 use dioxus::prelude::*;
-use reminote_client::{Doc, Place};
+use reminote_client::Doc;
 use std::{cmp::Ordering, collections::BTreeMap};
 
 /// Pinned ones first.
@@ -91,7 +91,7 @@ pub fn Tasks() -> Element {
             if let Some(f) = &here {
                 task.insert("folder".into(), f.clone().into());
             }
-            if account.save("notes", task, &Place::Private) {
+            if account.save("notes", task, &account.place("notes").into()) {
                 title.set(String::new());
                 if let Some(due) = due {
                     account.say(with(

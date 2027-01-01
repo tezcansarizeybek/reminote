@@ -1,5 +1,6 @@
 //! Shows a note's Markdown. Notes may come from someone else: raw HTML stays text, and links lead only to web pages,
 //! mail and phone numbers (web/src/markdown.ts).
+use crate::pictures::Picture;
 use dioxus::prelude::*;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
@@ -121,8 +122,15 @@ pub fn plain(text: &str) -> String {
     write(&read(text), &mut out);
     out.replace('\u{a0}', " ").trim().to_owned()
 }
+#[derive(Clone, Copy)]
+struct Pictures(bool);
 #[component]
-pub fn Markdown(text: String, #[props(default)] oncheck: Option<EventHandler<usize>>) -> Element {
+pub fn Markdown(
+    text: String,
+    #[props(default)] oncheck: Option<EventHandler<usize>>,
+    /* Files of the account are shown, not only named. */ #[props(default)] pictures: bool,
+) -> Element {
+    use_context_provider(|| Pictures(pictures));
     let nodes = use_memo(use_reactive!(|text| read(&text)));
     rsx! { div { class: "md", Nodes { nodes: nodes(), oncheck } } }
 }
@@ -153,11 +161,15 @@ fn One(node: Node, oncheck: Option<EventHandler<usize>>) -> Element {
                 }
             })
             .collect::<String>();
-        // Files of the account are not opened here yet: their names are shown.
         return if is_safe(url) {
             rsx! { img { src: "{url}", alt: "{name}", referrerpolicy: "no-referrer" } }
         } else {
-            rsx! { span { class: "pill", "📎 {name}" } }
+            match url.strip_prefix("att:") {
+                Some(id) if use_context::<Pictures>().0 => {
+                    rsx! { Picture { key: "{id}", id: id.to_owned(), name } }
+                }
+                _ => rsx! { span { class: "pill", "📎 {name}" } },
+            }
         };
     }
     let ticked = matches!(nodes.first(), Some(Node::Check(..)));

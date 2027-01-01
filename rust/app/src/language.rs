@@ -135,6 +135,14 @@ pub fn month_name(d: NaiveDate) -> String {
 pub fn month(d: NaiveDate) -> String {
     write(d, "%B %Y", "%Y年%-m月", "%B %Y")
 }
+/// 1 Ocak 2027
+pub fn full_day(d: NaiveDate) -> String {
+    write(d, "%B %-d, %Y", "%Y年%-m月%-d日", "%-d %B %Y")
+}
+/// Cuma
+pub fn weekday_name(d: NaiveDate) -> String {
+    d.format_localized("%A", names()).to_string()
+}
 /// Cum
 pub fn weekday(d: NaiveDate) -> String {
     d.format_localized("%a", names()).to_string()
@@ -174,37 +182,20 @@ mod tests {
     /// A key that is not in the catalogue would show as itself.
     #[test]
     fn every_used_key_exists() {
-        let sources = [
-            include_str!("comments.rs"),
-            include_str!("focus.rs"),
-            include_str!("home.rs"),
-            include_str!("notes.rs"),
-            include_str!("tools.rs"),
-            include_str!("trash.rs"),
-            include_str!("house/recipes.rs"),
-            include_str!("house/meals.rs"),
-            include_str!("house/counters.rs"),
-            include_str!("house/expenses.rs"),
-            include_str!("house/food.rs"),
-            include_str!("house/habits.rs"),
-            include_str!("house/money.rs"),
-            include_str!("house/recurring.rs"),
-            include_str!("house/stock.rs"),
-            include_str!("lib.rs"),
-            include_str!("plan/agenda.rs"),
-            include_str!("plan/board.rs"),
-            include_str!("plan/boards.rs"),
-            include_str!("plan/calendar.rs"),
-            include_str!("plan/card.rs"),
-            include_str!("plan/editor.rs"),
-            include_str!("plan/items.rs"),
-            include_str!("plan/occasion.rs"),
-            include_str!("plan/tasks.rs"),
-            include_str!("reminders.rs"),
-            include_str!("session.rs"),
-            include_str!("sign_in.rs"),
-            include_str!("ui.rs"),
-        ];
+        fn read(dir: &std::path::Path, out: &mut Vec<String>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                if e.path().is_dir() {
+                    read(&e.path(), out);
+                } else if e.path().extension().is_some_and(|x| x == "rs") {
+                    out.push(std::fs::read_to_string(e.path()).unwrap());
+                }
+            }
+        }
+        let mut sources = vec![];
+        read(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut sources,
+        );
         let quoted = sources.iter().flat_map(|s| s.split('"').skip(1).step_by(2));
         // Every text belongs to a part that has some: "main.", "notes."
         let parts: HashSet<&str> = TEXTS

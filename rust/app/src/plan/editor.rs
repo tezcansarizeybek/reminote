@@ -25,6 +25,7 @@ pub enum Open {
         title: String,
         content: String,
         folder: String,
+        tags: Vec<String>,
     },
     /// A new special day.
     Occasion,
@@ -146,7 +147,13 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     );
     let bad_time = read_time(&time()).is_none();
     let id = words(&start, "id").to_owned();
-    let who = use_signal(|| space(&start));
+    let who = use_signal(|| {
+        if is_new {
+            account.place("notes")
+        } else {
+            space(&start)
+        }
+    });
     let save = {
         let start = start.clone();
         move |_| {

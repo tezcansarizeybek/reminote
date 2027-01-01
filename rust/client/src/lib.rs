@@ -74,6 +74,7 @@ impl From<serde_json::Error> for Error {
     }
 }
 /// 24 hexadecimal digits, like the ids of the other clients.
+pub use reminote_vault::pin_hash;
 pub fn new_id() -> Result<String> {
     let mut bytes = [0u8; 12];
     getrandom::fill(&mut bytes).map_err(|_| reminote_vault::Error::Random)?;

@@ -178,6 +178,12 @@ fn password_key(email: &str, password: &str, salt: &[u8], iterations: u32) -> Ke
         pbkdf2::pbkdf2::<Hmac<Sha256>>(password.as_bytes(), &long, iterations, key.as_mut_slice());
     key
 }
+/// What is kept of the PIN that opens the app on this device, as web/src/lock.ts makes it.
+pub fn pin_hash(pin: &str, salt: &str) -> String {
+    let mut hash = [0; 32];
+    let _ = pbkdf2::pbkdf2::<Hmac<Sha256>>(pin.as_bytes(), salt.as_bytes(), 400_000, &mut hash);
+    hash.iter().map(|b| format!("{b:02x}")).collect()
+}
 fn wrap_aad(uid: &str) -> String {
     format!("{WRAP_PURPOSE}:{uid}")
 }

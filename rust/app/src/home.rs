@@ -24,6 +24,8 @@ use crate::{
     },
     reminders::Reminders,
     session::Account,
+    settings::Settings,
+    sharing::Sharing,
     sign_in::{Logo, SignOutButton},
     tools::Tools,
     trash::{Trash, clear_old},
@@ -47,6 +49,8 @@ pub enum Tab {
     Counters,
     Focus,
     Tools,
+    Sharing,
+    Settings,
 }
 type Named = (Tab, &'static str, &'static str);
 /// The screens, in groups.
@@ -133,6 +137,7 @@ pub fn Home() -> Element {
     });
     let client = account.records();
     let unsent = client.unsent().unwrap_or_default();
+    let invited = client.listed().1.len();
     let offline = (account.offline)();
     let tab = (screen.tab)();
     rsx! {
@@ -150,9 +155,10 @@ pub fn Home() -> Element {
             }
             Pill { onopen: move |_| screen.tab.set(Tab::Focus) }
             if fresh > 0 { button { class: "btn small primary", title: t("comments.bahsetmeler"), aria_label: t("comments.bahsetmeler"), onclick: move |_| mentions.set(true), Icon { d: icon::AT } "{fresh}" } }
+            if invited > 0 { button { class: "btn small primary", title: t("sharing.davetler"), aria_label: t("sharing.davetler"), onclick: move |_| screen.tab.set(Tab::Sharing), Icon { d: icon::USERS } "{invited}" } }
             div { class: "menu",
                 button { class: "btn account", aria_expanded: menu(), onclick: move |_| menu.toggle(), {client.email().unwrap_or_else(|| t("main.hesap_menusu"))} }
-                if menu() { div { class: "menu-list", button { onclick: move |_| { menu.set(false); mentions.set(true) }, {t("comments.bahsetmeler")} } button { onclick: move |_| { menu.set(false); trash.set(true) }, {t("nav.cop_kutusu")} } SignOutButton {} } }
+                if menu() { div { class: "menu-list", button { onclick: move |_| { menu.set(false); mentions.set(true) }, {t("comments.bahsetmeler")} } button { onclick: move |_| { menu.set(false); screen.tab.set(Tab::Sharing) }, {t("sharing.ortak_alanlar")} } button { onclick: move |_| { menu.set(false); screen.tab.set(Tab::Settings) }, {t("settings.baslik")} } button { onclick: move |_| { menu.set(false); trash.set(true) }, {t("nav.cop_kutusu")} } SignOutButton {} } }
             }
         }
         main { id: "view", class: "plan",
@@ -170,6 +176,8 @@ pub fn Home() -> Element {
                 Tab::Notes => rsx! { Notes {} },
                 Tab::Recipes => rsx! { Recipes {} },
                 Tab::Meals => rsx! { Meals {} },
+                Tab::Sharing => rsx! { Sharing {} },
+                Tab::Settings => rsx! { Settings {} },
                 Tab::Focus => rsx! { Focus {} },
                 Tab::Tools => rsx! { Tools {} },
                 Tab::Tasks => rsx! { Tasks {} },

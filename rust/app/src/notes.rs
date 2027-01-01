@@ -2,10 +2,12 @@
 //! note meanwhile is brought into it (web/src/notes.ts).
 use crate::{
     comments::{Comments, Count},
+    history::History,
     home::Screen,
     house::stock::{Search, finds, space},
     language::{self, t, with},
     markdown::{Markdown, plain},
+    pictures,
     plan::{
         board::toggle_item,
         editor::{MORNING, Open, Remind, When, due_change, reminds},
@@ -14,6 +16,7 @@ use crate::{
     },
     platform,
     session::Account,
+    templates::{SaveTemplate, Templates},
     ui::{Ask, Empty, Field, Icon, Sheet, Swatches, Who, color_class, icon, read_time},
 };
 use dioxus::{
@@ -53,7 +56,7 @@ pub fn title_of(n: &Doc) -> String {
         .to_owned()
         + more
 }
-fn tags(n: &Doc) -> Vec<String> {
+pub fn tags(n: &Doc) -> Vec<String> {
     n.get("tags")
         .and_then(Value::as_array)
         .into_iter()
@@ -66,6 +69,7 @@ pub fn Notes() -> Element {
     let account = use_context::<Account>();
     let mut screen = use_context::<Screen>();
     let query = use_signal(String::new);
+    let mut templates = use_signal(|| false);
     let mut tag = use_signal(|| None::<String>);
     let mut inside = use_signal(|| None::<String>);
     let client = account.records();
@@ -115,8 +119,10 @@ pub fn Notes() -> Element {
     rsx! {
         div { class: "page-head",
             if !all.is_empty() { Search { value: query, hint: t("home.notlarda_ara") } }
-            button { class: "btn primary", onclick: move |_| screen.editor.set(Some(Open::NewNote { title: String::new(), content: String::new(), folder: folder_now.clone().unwrap_or_default() })), Icon { d: icon::PLUS } {t("shortcuts.yeni_not")} }
+            button { class: "btn", onclick: move |_| templates.set(true), Icon { d: icon::LAYOUT } {t("templates.sablondan")} }
+            button { class: "btn primary", onclick: move |_| screen.editor.set(Some(Open::NewNote { title: String::new(), content: String::new(), folder: folder_now.clone().unwrap_or_default(), tags: vec![] })), Icon { d: icon::PLUS } {t("shortcuts.yeni_not")} }
         }
+        if templates() { Templates { onclose: move |_| templates.set(false), onopen: move |open| { templates.set(false); screen.editor.set(Some(open)) } } }
         if used.len() > 1 || chosen.is_some() {
             div { class: "chips note-tags",
                 for (name, n) in used { button { key: "{name}", class: if chosen.as_ref() == Some(&name) { "chip on" } else { "chip" }, onclick: { let (name, off) = (name.clone(), chosen.as_ref() == Some(&name)); move |_| tag.set((!off).then(|| name.clone())) }, "#{name} " span { class: "count", "{n}" } } }
@@ -356,6 +362,11 @@ impl Draft {
         true
     }
 }
+#[derive(Clone, Copy, PartialEq)]
+enum Over {
+    History,
+    Template,
+}
 #[component]
 pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
     let account = use_context::<Account>();
@@ -370,16 +381,18 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
             fields.as_object().cloned().unwrap_or_default()
         })
     });
-    let (given_title, given_text, given_folder) = match &open {
+    let (given_title, given_text, given_folder, given_tags) = match &open {
         Open::NewNote {
             title,
             content,
             folder,
-        } => (title.clone(), content.clone(), folder.clone()),
+            tags,
+        } => (title.clone(), content.clone(), folder.clone(), tags.clone()),
         _ => (
             words(&start, "title").into(),
             words(&start, "content").into(),
             folder(&start).unwrap_or_default(),
+            tags(&start),
         ),
     };
     let at = due(&start);
@@ -391,16 +404,24 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
         pinned: use_signal(|| on(&start, "is_pinned")),
         color: use_signal(|| color_of(&start)),
         folder: use_signal(|| given_folder),
-        tags: use_signal(|| tags(&start).join(", ")),
+        tags: use_signal(|| given_tags.join(", ")),
         day: use_signal(|| at.map(|d| d.date_naive())),
         time: use_signal(|| at.map_or(MORNING, |d| d.time()).format("%H:%M").to_string()),
         remind: use_signal(|| reminds(&start)),
-        who: use_signal(|| space(&start)),
+        who: use_signal(|| {
+            if is_new {
+                account.place("notes")
+            } else {
+                space(&start)
+            }
+        }),
     };
     // Something written is shown first; an empty one is there to be written.
     let mut writing = use_signal(|| is_new || words(&start, "content").trim().is_empty());
     let mut more = use_signal(|| false);
     let mut asked = use_signal(|| false);
+    let mut over = use_signal(|| None::<Over>);
+    let mut attaching = use_signal(|| false);
     let mut failed = use_signal(|| false);
     use_future(move || async move {
         loop {
@@ -428,6 +449,15 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
         content.set(format!("{text}{gap}{mark}"));
         writing.set(true);
     };
+    let attach = move |_| async move {
+        attaching.set(true);
+        let lines = pictures::attach(account, draft.who.peek().clone().into()).await;
+        if !lines.is_empty() {
+            append(&lines.join("\n\n"));
+            writing.set(false);
+        }
+        attaching.set(false);
+    };
     let id = words(&draft.base.read(), "id").to_owned();
     let gone = id.clone();
     let color = color_class(&(draft.color)());
@@ -441,14 +471,17 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
                 button { class: "btn small", r#type: "button", title: "- [ ]", onclick: move |_| append("- [ ] "), Icon { d: icon::TODO } }
                 button { class: "btn small", r#type: "button", title: "##", onclick: move |_| append("## "), b { "H" } }
                 button { class: "btn small", r#type: "button", title: "-", onclick: move |_| append("- "), b { "•" } }
+                button { class: "btn small", r#type: "button", disabled: attaching(), title: t("editor.dosya_ekle"), aria_label: t("editor.dosya_ekle"), onclick: attach, Icon { d: icon::CLIP } }
                 span { class: "spacer" }
+                if !id.is_empty() { button { class: "btn small", r#type: "button", title: t("notes.duzenleme_gecmisi"), aria_label: t("notes.duzenleme_gecmisi"), onclick: move |_| over.set(Some(Over::History)), Icon { d: icon::HISTORY } } }
+                button { class: "btn small", r#type: "button", title: t("templates.sablon_olarak_kaydet"), aria_label: t("templates.sablon_olarak_kaydet"), onclick: move |_| over.set(Some(Over::Template)), Icon { d: icon::LAYOUT } }
                 button { class: if pinned() { "btn small on" } else { "btn small" }, r#type: "button", aria_pressed: pinned(), aria_label: t("notes.sabitle"), onclick: move |_| pinned.toggle(), Icon { d: icon::PIN } }
             }
             input { r#type: "text", class: "title-input", value: "{title}", placeholder: t("planning.baslik"), aria_label: t("planning.baslik"), oninput: move |e| title.set(e.value()) }
             if writing() {
                 textarea { class: "note-text", rows: "14", value: "{content}", aria_label: t("notes.metin"), oninput: move |e| content.set(e.value()) }
             } else {
-                Markdown { text: content(), oncheck: move |which| { let now = toggle_item(&content(), which); content.set(now) } }
+                Markdown { text: content(), pictures: true, oncheck: move |which| { let now = toggle_item(&content(), which); content.set(now) } }
             }
             button { class: "link", r#type: "button", aria_expanded: more(), onclick: move |_| more.toggle(), {t("notes.etiketler")} " · " {t("folders.klasor")} " · " {t("notes.hatirlatma")} " · " {t("colors.renk")} }
             if more() {
@@ -472,6 +505,15 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
                 }
                 span { class: "spacer" }
                 button { class: "btn primary", r#type: "button", onclick: move |_| leave(()), {t("create.kapat")} }
+            }
+            match over() {
+                Some(Over::Template) => rsx! { SaveTemplate { note: draft.note(), onclose: move |_| over.set(None) } },
+                Some(Over::History) => rsx! { History { coll: "notes", id: id.clone(), space: space(&draft.base.read()), onclose: move |_| over.set(None), onrestore: move |was: Doc| {
+                    title.set(words(&was, "title").into());
+                    content.set(words(&was, "content").into());
+                    writing.set(false);
+                } } },
+                None => rsx! {},
             }
             if asked() {
                 Ask { text: t("notes.bu_not_silinsin_mi"), yes: t("notes.sil"), onanswer: move |yes| { asked.set(false); if yes { account.remove("notes", &gone); onclose(()) } } }

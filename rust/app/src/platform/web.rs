@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 pub use gloo_timers::future::sleep;
-use js_sys::{Array, Function, Object, Promise, Reflect};
+use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use reminote_client::{
     Config,
     store::{Row, Rows, Store},
@@ -9,8 +9,9 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    IdbDatabase, IdbObjectStoreParameters, IdbOpenDbRequest, IdbRequest, IdbTransactionMode,
-    MessageEvent, Notification, NotificationOptions, NotificationPermission, Storage,
+    Blob, BlobPropertyBag, HtmlAnchorElement, HtmlInputElement, IdbDatabase,
+    IdbObjectStoreParameters, IdbOpenDbRequest, IdbRequest, IdbTransactionMode, MessageEvent,
+    Notification, NotificationOptions, NotificationPermission, Storage, Url,
 };
 
 pub const GOOGLE: bool = true;
@@ -40,6 +41,64 @@ pub fn keep(name: &str, text: &str) {
     if let Some(s) = settings() {
         let _ = s.set_item(&format!("reminote.app.{name}"), text);
     }
+}
+pub fn forget(name: &str) {
+    if let Some(s) = settings() {
+        let _ = s.remove_item(&format!("reminote.app.{name}"));
+    }
+}
+/// Another tab or another app is in front.
+pub fn hidden() -> bool {
+    window().document().is_some_and(|d| d.hidden())
+}
+/// Files the user picks, with their names. Endings without a dot; none for any file.
+pub async fn pick(endings: &[&str], many: bool) -> Vec<(String, Vec<u8>)> {
+    let accept: Vec<String> = endings.iter().map(|e| format!(".{e}")).collect();
+    let input = window()
+        .document()
+        .and_then(|d| d.create_element("input").ok());
+    let Some(input) = input.and_then(|i| i.dyn_into::<HtmlInputElement>().ok()) else {
+        return vec![];
+    };
+    input.set_type("file");
+    input.set_accept(&accept.join(","));
+    input.set_multiple(many);
+    let answered = Promise::new(&mut |resolve: Function, _| {
+        input.set_onchange(Some(&resolve));
+        let _ = input.add_event_listener_with_callback("cancel", &resolve);
+        input.click();
+    });
+    let _ = JsFuture::from(answered).await;
+    let mut files = vec![];
+    let list = input.files();
+    for file in (0..list.as_ref().map_or(0, |l| l.length())).filter_map(|i| list.as_ref()?.get(i)) {
+        let bytes = match JsFuture::from(file.array_buffer()).await {
+            Ok(b) => Uint8Array::new(&b).to_vec(),
+            Err(_) => vec![],
+        };
+        files.push((file.name(), bytes));
+    }
+    files
+}
+/// Downloads it.
+pub async fn offer(name: &str, mime: &str, bytes: Vec<u8>) -> Result<bool, String> {
+    let made = || -> Result<(), JsValue> {
+        let options = BlobPropertyBag::new();
+        options.set_type(mime);
+        let parts = Array::of1(&Uint8Array::from(bytes.as_slice()));
+        let blob = Blob::new_with_u8_array_sequence_and_options(&parts, &options)?;
+        let url = Url::create_object_url_with_blob(&blob)?;
+        let document = window().document().ok_or("no document")?;
+        let link: HtmlAnchorElement = document.create_element("a")?.dyn_into()?;
+        link.set_href(&url);
+        link.set_download(name);
+        link.click();
+        // The browser has taken it over by then.
+        gloo_timers::callback::Timeout::new(30_000, move || drop(Url::revoke_object_url(&url)))
+            .forget();
+        Ok(())
+    };
+    made().map(|()| true).map_err(|e| format!("{e:?}"))
 }
 /// The browser may still refuse; that is not waited for.
 pub fn copy(text: &str) -> bool {

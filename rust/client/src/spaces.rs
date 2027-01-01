@@ -59,7 +59,9 @@ impl Client {
     }
     async fn ask(&self, method: Method, path: &str, body: Value) -> Result<Value> {
         let (session, run) = self.session()?;
-        let answer = self.api.call(&session, method, path, Some(&body)).await?;
+        // A browser sends no GET with a body.
+        let body = Some(&body).filter(|b| !b.is_null());
+        let answer = self.api.call(&session, method, path, body).await?;
         self.still(run)?;
         Ok(answer)
     }

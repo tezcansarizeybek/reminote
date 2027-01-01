@@ -1,11 +1,13 @@
 //! What the window shows, and the work behind it: opening the account and keeping its records in step.
 use crate::{
     language::{self, t},
+    lock, pictures,
     plan::{
         calendar::moved,
         items::{Item, complete, plan_done},
     },
     platform::{self, sleep, within},
+    sharing::{is_household, places},
 };
 use chrono::NaiveDate;
 use dioxus::{core::spawn_forever, prelude::*};
@@ -148,7 +150,10 @@ impl Account {
     pub async fn sync(mut self, spaces: bool) {
         let client = self.client();
         let looked = if spaces {
-            client.refresh_spaces().await
+            let looked = client.refresh_spaces().await;
+            // Whoever holds a space's key hands it to those who came without.
+            let _ = client.hand_out_keys().await;
+            looked
         } else {
             Ok(())
         };
@@ -165,6 +170,8 @@ impl Account {
             (_, Ok(lost)) if lost > 0 => *self.refused.write() += lost,
             _ => {}
         }
+        // Tried again with the next change when the connection fails.
+        let _ = client.share_attachments().await;
     }
     // Changes made here
 
@@ -195,17 +202,20 @@ impl Account {
             });
         }
     }
-    /// Where a new record goes: what a household has goes to the first space that shares it, the rest stays mine.
+    /// Where a new record goes unless this device was told otherwise: what a household has goes to the first space
+    /// that shares it, the rest stays mine.
     pub fn place(self, coll: &str) -> Option<String> {
-        let household = matches!(
-            coll,
-            "shopping" | "fridge" | "expenses" | "recipes" | "budgets"
-        );
-        let spaces = self.client().spaces();
-        spaces
+        let mut open = self
+            .client()
+            .spaces()
             .into_iter()
-            .find(|s| household && s.takes(coll))
-            .map(|s| s.id)
+            .filter(|s| s.takes(coll))
+            .map(|s| s.id);
+        match places().get(coll).and_then(Value::as_str) {
+            Some("personal") => None,
+            Some(chosen) if open.clone().any(|s| s == chosen) => Some(chosen.into()),
+            _ => open.next().filter(|_| is_household(coll)),
+        }
     }
     /// Saves a record where it was read.
     pub fn put(self, coll: &str, record: Doc) -> bool {
@@ -267,6 +277,14 @@ impl Account {
             self.say(language::with("calendar.tasindi", language::short_day(day)));
         }
     }
+    /// Something the server has to do now. Says so when it could not.
+    pub fn attempt(self, work: impl Future<Output = Result<(), Error>> + 'static) {
+        spawn_forever(async move {
+            if work.await.is_err() {
+                self.say(t("ui.kaydedilemedi_baglantinizi_kontrol_edin"));
+            }
+        });
+    }
     pub fn say(mut self, text: String) {
         self.note.set(Some(text.clone()));
         spawn_forever(async move {
@@ -279,6 +297,9 @@ impl Account {
     pub fn sign_out(mut self) {
         *self.turn.write() += 1;
         platform::forget_aimece();
+        platform::forget("places");
+        lock::forget();
+        pictures::forget();
         // Records that cannot be deleted are sealed, but the key lies beside them: that has to be said.
         match self.client().sign_out() {
             Ok(()) => self.show(Screen::SignIn),

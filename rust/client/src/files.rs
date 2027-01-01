@@ -31,6 +31,16 @@ pub struct Meta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     parts: Option<String>,
 }
+impl Meta {
+    /// What a backup holds: the key and the names of the pieces only count on the server.
+    pub fn open(&self) -> Self {
+        Self {
+            key: None,
+            parts: None,
+            ..self.clone()
+        }
+    }
+}
 #[derive(Clone, Debug)]
 pub struct File {
     pub meta: Meta,
@@ -40,6 +50,8 @@ pub struct File {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Version {
     pub number: i64,
+    /// Milliseconds since 1970.
+    pub at: i64,
     pub by: String,
     pub space: Option<String>,
     pub doc: Doc,
@@ -313,6 +325,7 @@ impl Client {
         let found = list.iter().filter_map(|v| {
             Some(Version {
                 number: v["ver"].as_i64()?,
+                at: v["at"].as_i64()?,
                 by: v["uid"].as_str().unwrap_or_default().into(),
                 space: space.map(str::to_owned),
                 doc: self.open(&place, coll, id, &v["sealed"])?,

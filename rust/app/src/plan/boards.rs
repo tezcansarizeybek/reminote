@@ -14,7 +14,7 @@ use crate::{
     home::Screen,
     language::{t, with, with_two},
     session::Account,
-    ui::{Ask, DayField, Held, Icon, Line, Sheet, icon},
+    ui::{Ask, DayField, Held, Icon, Line, Sheet, Who, icon},
 };
 use chrono::NaiveTime;
 use dioxus::prelude::*;
@@ -121,6 +121,14 @@ fn BoardEditor(board: Option<Doc>, onclose: EventHandler<()>) -> Element {
     let mut tint = use_signal(|| color(&old));
     let mut asked = use_signal(|| false);
     let (is_new, key) = (board.is_none(), id(&old));
+    let here = words(&old, "_space").to_owned();
+    let who = use_signal(|| {
+        if is_new {
+            account.place("plans")
+        } else {
+            Some(here.clone()).filter(|s| !s.is_empty())
+        }
+    });
     let question = with("planning.pano_silinsin_mi", words(&old, "title"));
     let save = move |_| {
         if title().trim().is_empty() {
@@ -141,7 +149,19 @@ fn BoardEditor(board: Option<Doc>, onclose: EventHandler<()>) -> Element {
         ] {
             doc.insert(key.into(), value.into());
         }
-        let kept = account.save_as("plans", doc.clone(), &place(&doc));
+        let to = Place::from(who());
+        // Everything on it goes along.
+        if !is_new && to != place(&doc) {
+            for p in account
+                .client()
+                .records("plans")
+                .into_iter()
+                .filter(|p| words(p, "board_id") == id(&doc))
+            {
+                account.save("plans", p, &to);
+            }
+        }
+        let kept = account.save_as("plans", doc, &to);
         if is_new && let Some(id) = kept {
             screen.board.set(Some(id));
         }
@@ -170,6 +190,7 @@ fn BoardEditor(board: Option<Doc>, onclose: EventHandler<()>) -> Element {
             div { class: "colors", role: "group", aria_label: t("planning.renk"),
                 for c in COLORS { button { key: "{c}", r#type: "button", class: if tint() == c { "on" }, aria_label: c, aria_pressed: tint() == c, style: "background:{c}", onclick: move |_| tint.set(c.into()) } }
             }
+            Who { coll: "plans", value: who }
             div { class: "row foot",
                 if !is_new { button { class: "btn danger", onclick: move |_| asked.set(true), {t("notes.sil")} } }
                 span { class: "spacer" }

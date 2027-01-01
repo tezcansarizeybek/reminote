@@ -171,3 +171,14 @@ button.focus-pill { border: 0; }
   .folder-row { display: grid; }
 }
 .md li.ticked { list-style: none; }
+
+.locked { display: none; }
+.column-page { max-width: 760px; margin: 0 auto; }
+.space-head svg, .module-heading svg, .invitations svg { width: 20px; height: 20px; }
+.place-row .choice > span { display: none; }
+.place-row { position: relative; }
+.set-row { text-align: start; }
+.set-row .language-picker { justify-content: flex-start; }
+.set-row .btn.wide { width: auto; }
+.backup-dialog > * { margin-bottom: 12px; }
+.backup-dialog .btn { width: auto; }

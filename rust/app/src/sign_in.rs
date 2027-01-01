@@ -17,7 +17,7 @@ pub fn Logo() -> Element {
     rsx! { img { class: "logo", src, alt: "" } }
 }
 #[component]
-fn LanguagePicker() -> Element {
+pub fn LanguagePicker() -> Element {
     let options: Vec<_> = language::all()
         .map(|(code, name)| (code.to_owned(), name.to_owned()))
         .collect();

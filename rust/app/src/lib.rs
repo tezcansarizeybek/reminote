@@ -1,29 +1,37 @@
 //! Reminote's client in Rust: the web client's look and texts, drawn by Blitz on desktops and by the browser on
 //! the web.
 mod amounts;
+mod backup;
 mod comments;
 mod focus;
+mod history;
 mod home;
 mod house;
 mod language;
+mod lock;
 mod markdown;
 mod notes;
+mod pictures;
 mod plan;
 mod platform;
 mod reminders;
 mod session;
+mod settings;
+mod sharing;
 mod sign_in;
+mod templates;
 mod tools;
 mod trash;
 mod ui;
 
 use dioxus::prelude::*;
 use language::t;
+use lock::{Lock, Locked};
 use reminote_client::Client;
 use session::{Account, Screen};
 use std::rc::Rc;
 
-const STYLES: [&str; 15] = [
+const STYLES: [&str; 16] = [
     include_str!("../../../web/src/style.css"),
     include_str!("../../../web/src/components.css"),
     include_str!("../../../web/src/pages.css"),
@@ -38,6 +46,7 @@ const STYLES: [&str; 15] = [
     include_str!("../../../web/src/focus.css"),
     include_str!("../../../web/src/trash.css"),
     include_str!("../../../web/src/tools.css"),
+    include_str!("../../../web/src/templates.css"),
     include_str!("app.css"),
 ];
 
@@ -69,6 +78,9 @@ fn App() -> Element {
 fn Signed(account: Account) -> Element {
     let account = use_context_provider(|| account);
     use_future(move || account.run());
+    let lock = use_context_provider(Lock::new);
+    use_future(move || lock.watch());
+    let locked = (lock.closed)() && (account.screen)() != Screen::SignIn;
     match (account.screen)() {
         Screen::Opening => {
             rsx! { sign_in::Message { title: t("main.aciliyor"), text: t("main.sifreli_kayitlariniz_hazirlaniyor") } }
@@ -81,6 +93,10 @@ fn Signed(account: Account) -> Element {
         }
         Screen::SignIn => rsx! { sign_in::SignInForm {} },
         Screen::Key => rsx! { sign_in::KeyForm {} },
-        Screen::Home => rsx! { home::Home {} },
+        // What is open stays as it was behind the lock.
+        Screen::Home => rsx! {
+            div { class: if locked { "locked" } else { "window" }, onpointerdown: move |_| lock.touch(), onkeydown: move |_| lock.touch(), home::Home {} }
+            if locked { Locked {} }
+        },
     }
 }

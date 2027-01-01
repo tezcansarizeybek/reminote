@@ -68,6 +68,54 @@ pub fn keep(name: &str, text: &str) {
     // Done again next time when it cannot be kept.
     let _ = fs::write(data_dir().join(name), text);
 }
+pub fn forget(name: &str) {
+    let _ = fs::remove_file(data_dir().join(name));
+}
+/// The window's own system says nothing of being covered.
+pub fn hidden() -> bool {
+    false
+}
+/// Files the user picks, with their names. Endings without a dot; none for any file.
+#[cfg(not(target_os = "android"))]
+pub async fn pick(endings: &[&str], many: bool) -> Vec<(String, Vec<u8>)> {
+    let mut asked = rfd::AsyncFileDialog::new();
+    if !endings.is_empty() {
+        asked = asked.add_filter(endings.join(", "), endings);
+    }
+    let chosen = if many {
+        asked.pick_files().await.unwrap_or_default()
+    } else {
+        asked.pick_file().await.into_iter().collect()
+    };
+    let mut files = vec![];
+    for f in chosen {
+        // One that cannot be read comes without contents, and is refused like any empty file.
+        files.push((f.file_name(), fs::read(f.path()).unwrap_or_default()));
+    }
+    files
+}
+/// Asks where to, and writes the file. Ok(false) when the user thought better of it.
+#[cfg(not(target_os = "android"))]
+pub async fn offer(name: &str, _mime: &str, bytes: Vec<u8>) -> Result<bool, String> {
+    let Some(to) = rfd::AsyncFileDialog::new()
+        .set_file_name(name)
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    fs::write(to.path(), bytes)
+        .map(|()| true)
+        .map_err(|e| e.to_string())
+}
+#[cfg(target_os = "android")]
+pub async fn pick(_endings: &[&str], _many: bool) -> Vec<(String, Vec<u8>)> {
+    vec![]
+}
+#[cfg(target_os = "android")]
+pub async fn offer(_name: &str, _mime: &str, _bytes: Vec<u8>) -> Result<bool, String> {
+    Err("Not on a phone yet".into())
+}
 #[cfg(target_os = "android")]
 pub fn copy(_text: &str) -> bool {
     false
