@@ -6,6 +6,10 @@ adb install -r target/android/reminote.apk
 adb logcat -c
 adb shell am start -W -n dev.reminote.trial/android.app.NativeActivity
 sleep 20; see start
+# Where it stands when it does not answer
+adb root >/dev/null; sleep 3
+adb shell debuggerd -b "$(adb shell pidof dev.reminote.trial)" | grep -vE "^ *(at|native:) .*art" | grep -A28 -E "sysTid.*|^\"" | cut -c1-170 | head -150
+sleep 60; see minute
 adb logcat -d | grep -iE "reminote|RustStd|panick|FATAL|DEBUG  " | tail -40
 adb shell pidof dev.reminote.trial || { echo "It is not running"; exit 1; }
 adb shell input tap 540 1210; sleep 3; adb shell input text "deneme"; sleep 2; see typed
