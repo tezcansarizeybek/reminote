@@ -40,6 +40,7 @@ webbrowser = "1"
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 arboard = { version = "3", default-features = false }
 notify-rust = "4"
+reminote-ffmpeg = { path = "../ffmpeg" }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 
 # The simplest way in, without Java of our own.

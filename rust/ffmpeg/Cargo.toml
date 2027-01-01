@@ -1,0 +1,11 @@
+[package]
+name = "reminote-ffmpeg"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Fetches and checks the FFmpeg that Reminote's desktop apps work with"
+
+[dependencies]
+tempfile = "3"
+reqwest = {version="0.12", default-features=false, features= ["rustls-tls-native-roots", "charset", "http2", "system-proxy"] }
+sha2 = "0.11"

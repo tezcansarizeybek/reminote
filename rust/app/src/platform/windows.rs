@@ -1,13 +1,15 @@
 //! The programs that come with the desktop app: windows that need no web view (rust/native) and AImece.
-use super::{data_dir, notify};
+use super::data_dir;
 use crate::language::either;
 use reminote_client::Client;
 use serde_json::json;
 use std::{
+    cell::{Cell, RefCell},
     env, fs,
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::atomic::AtomicBool,
 };
 
 pub const HAS_WINDOWS: bool = true;
@@ -27,6 +29,39 @@ fn ffmpeg() -> PathBuf {
         .join("dev.reminote.desktop")
         .join("ffmpeg-9.0")
 }
+/// Asked for by the user in the window, which shows how far it is.
+fn fetch_ffmpeg(to: &mut impl Write) {
+    let said = if reminote_ffmpeg::download_size().is_none() {
+        Err(either(
+            "FFmpeg bulunamadı. Onu sisteminizin paket yöneticisiyle kurun.",
+            "FFmpeg was not found. Install it with your system’s package manager.",
+        ))
+    } else {
+        let shown = Cell::new(-1.);
+        let to = RefCell::new(&mut *to);
+        let progress = |share: f64| {
+            if share - shown.get() >= 0.01 {
+                shown.set(share);
+                let _ = writeln!(to.borrow_mut(), "ffmpeg {share:.3}");
+            }
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|run| {
+                run.block_on(reminote_ffmpeg::install(
+                    &ffmpeg(),
+                    &AtomicBool::new(false),
+                    progress,
+                ))
+            })
+    };
+    let _ = match said {
+        Ok(()) => writeln!(to, "ffmpeg ready"),
+        Err(e) => writeln!(to, "ffmpeg error {}", e.replace('\n', " ")),
+    };
+}
 pub fn open_window(kind: &str) -> Result<(), String> {
     let program = find(&["reminote-native"]).ok_or_else(|| {
         either(
@@ -34,10 +69,6 @@ pub fn open_window(kind: &str) -> Result<(), String> {
             "This window is not part of this installation.",
         )
     })?;
-    let missing = either(
-        "FFmpeg bulunamadı. Reminote’un şimdiki masaüstü uygulaması onu indirebilir.",
-        "FFmpeg was not found. Reminote’s current desktop app can download it.",
-    );
     let mut child = Command::new(program)
         .arg(kind)
         .env("REMINOTE_ORDERS", "1")
@@ -57,11 +88,10 @@ pub fn open_window(kind: &str) -> Result<(), String> {
             .map_while(Result::ok)
         {
             // The other orders are for the shelf and the quick window, which this app does not have.
-            if line.trim() == "ffmpeg install" {
-                if let Some(to) = &mut to {
-                    let _ = writeln!(to, "ffmpeg error {missing}");
-                }
-                notify("Reminote", &missing);
+            if line.trim() == "ffmpeg install"
+                && let Some(to) = &mut to
+            {
+                fetch_ffmpeg(to);
             }
         }
         // Waited for, so that it does not stay behind.

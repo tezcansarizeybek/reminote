@@ -7772,6 +7772,7 @@ dependencies = [
  "pulldown-cmark",
  "reminote-client",
  "reminote-core",
+ "reminote-ffmpeg",
  "rfd 0.15.4",
  "serde",
  "serde_json",
@@ -7827,6 +7828,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "percent-encoding",
  "png 0.18.1",
+ "reminote-ffmpeg",
  "reqwest 0.12.28",
  "rfd 0.15.4",
  "serde",
@@ -7851,6 +7853,15 @@ dependencies = [
  "windows-sys 0.61.2",
  "x11rb 0.13.2",
  "xcap",
+]
+
+[[package]]
+name = "reminote-ffmpeg"
+version = "0.1.0"
+dependencies = [
+ "reqwest 0.12.28",
+ "sha2 0.11.3",
+ "tempfile",
 ]
 
 [[package]]

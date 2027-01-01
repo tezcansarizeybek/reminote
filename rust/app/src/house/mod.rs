@@ -3,6 +3,7 @@ pub mod counters;
 pub mod elapsed;
 pub mod expenses;
 pub mod food;
+pub mod found;
 pub mod habit;
 pub mod habits;
 pub mod meals;

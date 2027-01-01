@@ -1,4 +1,5 @@
 //! Recipes, and which of their ingredients are at home (web/src/recipes.ts, ingredient-name.ts).
+use super::found::FromWeb;
 use super::{
     food,
     stock::{Search, add_to_shopping, finds, quantity, sort_key, space},
@@ -51,7 +52,7 @@ const KIND_WORDS: [(&str, &str); 11] = [
     ("vegetable", "zeytinyağlı|sebze|dolma|sarma|fasulye|ıspanak"),
     ("drinks", "limonata|smoothie|şerbet|ayran|kokteyl"),
 ];
-fn guess_kind(title: &str) -> &'static str {
+pub fn guess_kind(title: &str) -> &'static str {
     let title = format!(" {} ", food::key(title));
     KIND_WORDS
         .iter()
@@ -76,7 +77,7 @@ pub struct Ingredient {
     pub quantity: Option<f64>,
     pub unit: Option<String>,
 }
-fn ingredient(line: &str) -> Ingredient {
+pub fn ingredient(line: &str) -> Ingredient {
     let p = food::read(line);
     Ingredient {
         raw: line.trim().into(),
@@ -255,6 +256,7 @@ pub fn Recipes() -> Element {
     let query = use_signal(String::new);
     let mut chosen = use_signal(|| None::<String>);
     let mut adding = use_signal(|| false);
+    let mut searching = use_signal(|| false);
     let client = account.records();
     let mut all = client.records("recipes");
     if let Some(r) =
@@ -290,6 +292,7 @@ pub fn Recipes() -> Element {
     rsx! {
         div { class: "page-head",
             if !all.is_empty() { Search { value: query, hint: t("recipes.tariflerde_veya_malzemelerde_ara") } }
+            button { class: "btn", onclick: move |_| searching.set(true), Icon { d: icon::GLOBE } {t("recipes.web_de_tarif_ara")} }
             button { class: "btn primary", onclick: move |_| adding.set(true), Icon { d: icon::PLUS } {t("recipes.yeni_tarif")} }
         }
         if present.len() > 1 {
@@ -309,6 +312,7 @@ pub fn Recipes() -> Element {
                 }
             }
         }
+        if searching() { FromWeb { onclose: move |_| searching.set(false) } }
         if adding() { RecipeEditor { id: None, onclose: move |_| adding.set(false) } }
     }
 }
