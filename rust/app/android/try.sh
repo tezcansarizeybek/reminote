@@ -9,6 +9,12 @@ adb install -r target/android/reminote.apk
 adb logcat -c
 adb shell am start -W -n $app/android.app.NativeActivity
 sleep 45; see start
+# The first start hangs now and then: where its own threads stand, and then again from the beginning
+if adb shell dumpsys window | grep -q "Application Not Responding"; then
+  adb root >/dev/null; sleep 3
+  adb shell debuggerd -b "$(adb shell pidof $app)" | awk -v RS= '/libreminote_app/' | sed 's/(BuildId.*//; s#/data/app[^ ]*/##' | cut -c1-260 | head -160
+  adb shell am force-stop $app; adb shell am start -W -n $app/android.app.NativeActivity; sleep 20; see second
+fi
 adb shell pidof $app || { adb logcat -d | grep -iE "RustStd|panick|FATAL" | tail -40; echo "It is not running"; exit 1; }
 tap 540 1205; type deneme@example.test
 tap 540 1415; type gizli-123; see password
