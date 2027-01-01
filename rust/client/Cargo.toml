@@ -1,0 +1,26 @@
+[package]
+name = "reminote-client"
+version = "0.1.0"
+edition = "2024"
+description = "Account, sync and offline records of Reminote's clients in Rust, without any user interface"
+publish = false
+
+[features]
+default = ["sqlite"]
+# The records on disk; a browser has no files and needs a store of its own.
+sqlite = ["dep:rusqlite"]
+
+[dependencies]
+reminote-vault = { path = "../vault" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "wasmbind"] }
+getrandom = "0.3"
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-gencat", "unicode-perl"] }
+reqwest = { version = "0.12", default-features = false, features = ["charset", "http2", "json", "rustls-tls-native-roots", "system-proxy"] }
+rusqlite = { version = "0.37", features = ["bundled"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "time"] }
