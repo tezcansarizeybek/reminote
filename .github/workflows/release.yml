@@ -94,7 +94,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: rustup update stable && rustup default stable && rustup target add ${{ matrix.target }}
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yqq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libssl-dev pkg-config libxkbcommon-dev
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libasound2-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libssl-dev pkg-config libxkbcommon-dev
       - name: Site
         env:
           WEB_ENV: ${{ secrets.WEB_ENV }}

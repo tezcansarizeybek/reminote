@@ -412,7 +412,7 @@ struct Swim {
 }
 impl Swim {
     fn new(i: usize) -> Self {
-        let dir = if i % 2 == 0 { 1. } else { -1. };
+        let dir = if i.is_multiple_of(2) { 1. } else { -1. };
         Self {
             p: vec2([0.31, 0.76, 0.47][i % 3], 0.35 + (i % 3) as f32 * 0.15),
             v: vec2(dir * 0.04, 0.),
@@ -463,7 +463,7 @@ fn fish_mesh(m: &mut Mesh, f: &Fish, b: Swim, p: Pos2, len: f32, haze: C) {
             } else {
                 base
             };
-            let ray = if (u * 24.).round() as usize % 2 == 0 {
+            let ray = if ((u * 24.).round() as usize).is_multiple_of(2) {
                 0.42
             } else {
                 0.06

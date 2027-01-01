@@ -1,5 +1,5 @@
 import './tools.css';
-import { desktop } from './desktop';
+import { desktop, type NativeWindow } from './desktop';
 import { icons } from './icons';
 import { locale, t } from './i18n';
 import { openNoteEditor, noteTitle } from './notes';
@@ -24,10 +24,17 @@ const tools = [
   ...(desktop?.openNative ? [
     ['launcher', icons.search, 'Ara ve çalıştır', 'Search and run'],
     ['color', icons.palette, 'Renk seçici', 'Colour picker'],
+    ['record', icons.monitor, 'Ekran kaydı', 'Screen recorder'],
+    ['player', icons.play, 'Oynatıcı', 'Player'],
+    ['cut', icons.film, 'Video düzenleyici', 'Video editor'],
+    ['picture', icons.image, 'Görsel düzenleyici', 'Picture editor'],
     ['aquarium', icons.fish, 'Akvaryum', 'Aquarium'],
     ['baby', icons.baby, 'Sanal bebek', 'Virtual baby'],
   ] : []),
 ];
+
+const nativeWindows: NativeWindow[] = ['aquarium', 'baby', 'color', 'cut', 'launcher', 'picture', 'player', 'record'];
+const isNativeWindow = (id: string): id is NativeWindow => (nativeWindows as string[]).includes(id);
 
 const saveNote = (title: string, content: string) => openNoteEditor(null, 'note', { title, content });
 const download = (blob: Blob, name: string) => {
@@ -88,7 +95,7 @@ routes.tools = (host, { args }) => {
     'Use the current desktop build for this tool.',
   );
 
-  const howTo = (key: 'assistant' | 'meeting' | 'shelf' | 'snip' | 'launcher' | 'color' | null, steps: string[], label: string, open: () => unknown) => {
+  const howTo = (key: 'assistant' | 'meeting' | 'shelf' | 'snip' | 'launcher' | 'color' | 'record' | null, steps: string[], label: string, open: () => unknown) => {
     body.innerHTML = `${key ? '<p><kbd></kbd></p>' : ''}<ol>${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div>${btn('open', label, true)}</div>`;
     if (key) void desktop!.keys().then((keys) => { if (!signal.aborted) get('kbd').textContent = (keys[key] ?? '').replaceAll('Control', 'Ctrl').replaceAll('+', ' + '); });
     bind('open', open);
@@ -112,7 +119,7 @@ routes.tools = (host, { args }) => {
           L('Bitince karar ve görev cümlelerini bul. Dökümle birlikte nota kaydet, görevleri listene ekle.', 'At the end find the sentences with decisions and tasks. Save them with the transcript as a note and add the tasks to your list.')],
         L('Pencereyi aç', 'Open the window'), () => desktop!.openAssistant!(id));
     } else cleanup.push((id === 'assistant' ? mountAssistant : mountMeeting)(body).stop);
-  } else if (desktop?.openNative && (id === 'launcher' || id === 'color' || id === 'aquarium' || id === 'baby')) {
+  } else if (desktop?.openNative && isNativeWindow(id)) {
     const open = () => desktop!.openNative!(id);
     const label = L('Pencereyi aç', 'Open the window');
     if (id === 'launcher') howTo(id, [
@@ -122,6 +129,23 @@ routes.tools = (host, { args }) => {
     else if (id === 'color') howTo(id, [
       L('Alandan bir renk seç ya da kodunu yaz.', 'Choose a colour in the field or type its code.'),
       L('Ekrandan seç ile büyütecin altındaki pikselin rengi alınır ve kopyalanır.', 'Pick from screen takes and copies the colour of the pixel under the magnifier.')], label, open);
+    else if (id === 'record') howTo(id, [
+      L('Kısayol pencereyi açar; pencere açıkken kaydı başlatır ve bitirir.', 'The keys open the window; while it is open they start and stop the recording.'),
+      L('Tüm ekranı seç ya da önizlemede bir bölge çiz. Mikrofonu, bilgisayarın sesini ve kamerayı ekleyebilirsin.', 'Record the whole screen or draw an area in the preview. Add the microphone, the computer’s sound and the camera.'),
+      L('Duraklatıp sürdürebilirsin. Kayıt Videolar klasörüne MP4 ya da MKV olarak kaydedilir ve bilgisayardan çıkmaz.', 'Pause and go on as you like. The recording goes to your Videos folder as MP4 or MKV and never leaves the computer.')], label, open);
+    else if (id === 'player') howTo(null, [
+      L('Video ya da müzik dosyasını pencereye bırak. FFmpeg’in okuduğu her biçim açılır.', 'Drop a film or music on the window. It plays every format FFmpeg reads.'),
+      L('Boşluk: oynat, ← →: 5 saniye, ↑ ↓: ses, F: tam ekran, N / P: sonraki ve önceki, S: kareyi kaydet, V: altyazı, [ ]: hız.', 'Space: play, ← →: 5 seconds, ↑ ↓: volume, F: full screen, N / P: next and previous, S: save the picture, V: subtitles, [ ]: speed.'),
+      L('Aynı addaki altyazı kendiliğinden açılır, uzun filmler kaldığın yerden sürer.', 'Subtitles with the film’s name open by themselves, and long films go on where you left them.')], label, open);
+    else if (id === 'cut') howTo(null, [
+      L('Video, resim ve müzik ekle; klipleri sürükleyerek sırala, kenarlarından kısalt, S ile böl.', 'Add films, pictures and music; drag clips to order them, pull their edges to shorten them, split with S.'),
+      L('Yazı, geçiş, hız, renk ve üst üste görüntü ekle. Önizlemede gördüğün, dışa aktardığınla aynıdır.', 'Add texts, transitions, speed, colours and overlays. What the preview shows is what you export.'),
+      L('MP4, GIF ya da yalnız ses olarak dışa aktar. Her şey bu bilgisayarda yapılır.', 'Export as MP4, GIF or sound only. Everything happens on this computer.')], label, open);
+    else if (id === 'picture') howTo(null, [
+      L('Resim aç ya da boş sayfada başla. Resim, şekil, yazı ve çizimler ayrı katmanlarda durur.', 'Open a picture or begin with an empty sheet. Images, shapes, texts and drawings are layers.'),
+      L('Kalemle eğri çiz, düğümleri sonradan düzenle; ışığı, rengi ve keskinliği ayarla.', 'Draw curves with the pen and edit their points later; adjust light, colour and sharpness.'),
+      L('Arka planı sil ya da bulanıklaştır: yapay zekâ modeli bu bilgisayarda çalışır, resim dışarı gitmez.', 'Remove or blur the background: the AI model runs on this computer and the picture stays there.'),
+      L('PNG, JPG, WebP ya da SVG olarak kaydet.', 'Save as PNG, JPG, WebP or SVG.')], label, open);
     else if (id === 'aquarium') howTo(null, [
       L('Balıklarını her gün besle. Pencere kapalıyken de zaman geçer; günlerce aç kalan balık ölür.', 'Feed your fish every day. Time goes on while the window is closed; fish left without food for days die.'),
       L('Suyu değiştir, filtreyi ve camı temizle. Fazla yem suyu kirletir.', 'Change the water, clean the filter and the glass. Too much food spoils the water.'),
@@ -243,7 +267,7 @@ routes.tools = (host, { args }) => {
     const cut = id === 'screen', steps = cut
       ? [L('Hangi programda olursan ol kısayola bas. İmlecin bulunduğu ekran donar.', 'Press the keys in any program. The screen under the pointer freezes.'),
         L('Fareyle bir alan çiz ya da tüm ekran için Enter’a bas.', 'Draw an area, or press Enter for the whole screen.'),
-        L('Ok, şekil, kalem, yazı, numara ve bulanıklaştırma ekle; sonra Kopyala, Kaydet, Sabitle veya Metni oku’yu seç. Kopyaladığın alıntı Askı’ya da eklenir, kaydettiğin Resimler klasörüne gider.', 'Add arrows, shapes, pen, text, numbers and blur, then choose Copy, Save, Pin or Read text. A copied snip goes on the shelf too, a saved one into your Pictures folder.'),
+        L('Ok, şekil, kalem, yazı, numara ve bulanıklaştırma ekle; sonra Kopyala, Kaydet, Sabitle, Düzenle veya Metni oku’yu seç. Kopyaladığın alıntı Askı’ya da eklenir, kaydettiğin Resimler klasörüne gider.', 'Add arrows, shapes, pen, text, numbers and blur, then choose Copy, Save, Pin, Edit or Read text. A copied snip goes on the shelf too, a saved one into your Pictures folder.'),
         L('Metin bu bilgisayarda okunur. Dil dosyası ilk kullanımda indirilir.', 'Text is read on this computer. The language file is downloaded the first time.')]
       : [L('Kısayola bas, Askı imlecin yanında açılır. İlk açılışta kopyalananları izlemesine izin ver.', 'Press the keys and the shelf opens by the pointer. The first time, let it follow what you copy.'),
         L('Kopyaladığın son 10 metin ve görsel burada durur. Birine tıkla ya da 1–9 ve 0 tuşuna bas, panoya döner.', 'The last 10 texts and pictures you copied stay there. Click one, or press 1–9 or 0, to copy it again.'),

@@ -2,30 +2,48 @@
 name = "reminote-native"
 version = "0.1.0"
 edition = "2024"
-description = "Reminote's windows drawn without a web view: aquarium, baby, colour picker, launcher, shelf notice and screen snip"
+description = "Reminote's windows drawn without a web view: aquarium, baby, colour picker, launcher, shelf notice, screen snip, screen recorder, player, video editor and picture editor"
 publish = false
 
 [features]
-default = ["aquarium", "baby", "desk", "snip"]
+default = ["aquarium", "baby", "desk", "snip", "media", "picture"]
 aquarium = []
 baby = []
 # Colour picker, launcher and shelf notice.
 desk = []
 snip = []
+# Screen recorder, player and video editor.
+media = ["dep:cpal", "dep:encoding_rs", "ink"]
+# Picture and vector editor with its background remover.
+picture = ["dep:tract-onnx", "dep:base64", "ink"]
+ink = ["dep:fontdb", "dep:rfd", "dep:tiny-skia", "dep:tokio", "dep:ttf-parser"]
 
 [dependencies]
 # The version AImece uses, so that its windows can take these in.
 eframe = { version = "0.32.3", default-features = false, features = ["default_fonts", "glow", "x11"] }
+base64 = { version = "0.22", optional = true }
+cpal = { version = "0.18", optional = true }
+encoding_rs = { version = "0.8", optional = true }
+fontdb = { version = "0.23", optional = true }
+# With the features AImece asks for: the two are built together and share them.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"], optional = true }
+tiny-skia = { version = "0.11", optional = true }
+tract-onnx = { version = "0.23", optional = true }
+ttf-parser = { version = "0.25", optional = true }
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "6"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sys-locale = "0.3"
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 xcap = "0.11"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", features = ["randr"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread"], optional = true }
+
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Power", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

@@ -159,7 +159,7 @@ impl Editor {
  });
  ui.horizontal_wrapped(|ui|{
  if editing{
- for (action,title) in [(Action::Undo,tr("Geri al","Undo")),(Action::Redo,tr("Yinele","Redo")),(Action::Delete,tr("Sil","Delete")),(Action::Pin,tr("Sabitle","Pin")),(Action::Ocr,tr("Metni oku","Read text"))]{
+ for (action,title) in [(Action::Undo,tr("Geri al","Undo")),(Action::Redo,tr("Yinele","Redo")),(Action::Delete,tr("Sil","Delete")),(Action::Pin,tr("Sabitle","Pin")),(Action::Edit,tr("Düzenle","Edit")),(Action::Ocr,tr("Metni oku","Read text"))]{
  if ui.button(title).clicked(){act=Some(action);}
  }
  ui.separator();

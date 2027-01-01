@@ -3,3 +3,4 @@
 *.png binary
 *.jar binary
 *.wasm binary
+*.onnx binary

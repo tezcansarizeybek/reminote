@@ -140,6 +140,7 @@ enum Action {
     Copy,
     Save,
     Pin,
+    Edit,
     Ocr,
     Delay(u8),
     Back,
@@ -364,7 +365,9 @@ impl Editor {
                     self.cache = None;
                 }
             }
-            Action::Copy | Action::Save | Action::Pin if self.doc.crop.is_positive() => {
+            Action::Copy | Action::Save | Action::Pin | Action::Edit
+                if self.doc.crop.is_positive() =>
+            {
                 self.finish();
                 self.render(ctx);
                 let img = &self.cache.as_ref().unwrap().0;
@@ -379,6 +382,21 @@ impl Editor {
                         ctx.send_viewport_cmd(Cmd::OuterPosition(
                             r.min + self.screen(self.doc.crop).min.to_vec2(),
                         ));
+                    }
+                    return;
+                }
+                if matches!(a, Action::Edit) {
+                    let open = || -> Result<()> {
+                        let path = common::data_dir()?.join("snip.png");
+                        img.save(&path)?;
+                        common::open_with("picture", &path)
+                    };
+                    match open() {
+                        Ok(()) => close(),
+                        Err(e) => {
+                            eprintln!("{e}");
+                            self.error = true;
+                        }
                     }
                     return;
                 }

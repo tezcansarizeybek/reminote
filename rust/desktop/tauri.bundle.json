@@ -15,6 +15,7 @@
         "depends": [
           "libssl3 | libssl3t64",
           "libgl1",
+          "libasound2 | libasound2t64",
           "libxkbcommon-x11-0"
         ]
       }

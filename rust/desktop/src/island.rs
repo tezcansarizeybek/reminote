@@ -404,7 +404,7 @@ pub async fn island_save(
     .map_err(err)?
 }
 /// FFmpeg for the page: whether it is there, or how many megabytes it would take to fetch.
-fn tools_dir(app: &AppHandle) -> Result<PathBuf> {
+pub(crate) fn tools_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app
         .path()
         .app_local_data_dir()

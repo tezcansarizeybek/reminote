@@ -17,6 +17,9 @@ export type Arrangement = {
 /** A file or folder on the computer's own desktop. */
 export type DesktopItem = { name: string; dir: boolean; path: string };
 
+/** The windows that need no web view and are opened from the tools page (rust/native). */
+export type NativeWindow = 'aquarium' | 'baby' | 'color' | 'cut' | 'launcher' | 'picture' | 'player' | 'record';
+
 export type Desktop = {
   kind: 'main' | 'quick' | 'today' | 'island' | 'widget' | 'shelf' | 'snip' | 'assistant' | 'meeting';
   /** Which widget this window shows, in a widget's own window. */
@@ -42,7 +45,7 @@ export type Desktop = {
   /** Opens the shelf, or lets the user cut a part of the screen (missing in older desktop builds). */
   openShelf?(): Promise<void>;
   /** Opens one of the windows that need no web view (rust/native). */
-  openNative?(kind: 'aquarium' | 'baby' | 'color' | 'launcher'): Promise<void>;
+  openNative?(kind: NativeWindow): Promise<void>;
   startSnip?(): Promise<void>;
   /** Opens an assistant in its own window (missing in older desktop builds). */
   openAssistant?(which: 'assistant' | 'meeting'): Promise<void>;
@@ -62,7 +65,7 @@ export type Desktop = {
   /** Keeps the window above the others; a widget's window in its place instead. */
   pin(pinned: boolean): Promise<void>;
   pinned(): Promise<boolean>;
-  keys(): Promise<{ quick: string; today: string; shelf?: string; snip?: string; assistant?: string; meeting?: string; launcher?: string; color?: string }>;
+  keys(): Promise<{ quick: string; today: string; shelf?: string; snip?: string; assistant?: string; meeting?: string; launcher?: string; color?: string; record?: string }>;
   version(): Promise<string>;
   /** Node's process.platform: win32, darwin or linux (missing before 2.1). */
   platform?: string;

@@ -37,7 +37,7 @@ const SITE: Option<&str> = option_env!("REMINOTE_SITE");
 fn turkish() -> bool {
     sys_locale::get_locale().is_some_and(|l| l.to_lowercase().starts_with("tr"))
 }
-const KEYS: [(&str, &str); 9] = [
+const KEYS: [(&str, &str); 10] = [
     ("Control+Alt+N", "quick"),
     ("Control+Alt+T", "today"),
     ("Control+Alt+B", "board"),
@@ -47,6 +47,7 @@ const KEYS: [(&str, &str); 9] = [
     ("Control+Alt+M", "meeting"),
     ("Control+Alt+Space", "launcher"),
     ("Control+Alt+C", "color"),
+    ("Control+Alt+R", "record-key"),
 ];
 
 fn local(url: &tauri::Url) -> bool {
@@ -259,7 +260,10 @@ fn show(app: &AppHandle, kind: &str, arg: &Value) -> tauri::Result<()> {
             shelf::snip(app, arg.as_str().unwrap_or_default());
             return Ok(());
         }
-        "aquarium" | "baby" | "color" | "launcher" => {
+        "record-key" => {
+            return native::record(app).map_err(|e| std::io::Error::other(e).into());
+        }
+        "aquarium" | "baby" | "color" | "cut" | "launcher" | "picture" | "player" | "record" => {
             return native::open(app, kind).map_err(|e| std::io::Error::other(e).into());
         }
         _ => {}
@@ -363,7 +367,7 @@ async fn desktop(window: WebviewWindow, op: String, arg: Value) -> Result<Value>
         "pinned" => return window.is_always_on_top().map(Value::Bool).map_err(err),
         "keys" => {
             return Ok(
-                json!({"quick":KEYS[0].0,"today":KEYS[1].0,"shelf":KEYS[3].0,"snip":KEYS[4].0,"assistant":KEYS[5].0,"meeting":KEYS[6].0,"launcher":KEYS[7].0,"color":KEYS[8].0}),
+                json!({"quick":KEYS[0].0,"today":KEYS[1].0,"shelf":KEYS[3].0,"snip":KEYS[4].0,"assistant":KEYS[5].0,"meeting":KEYS[6].0,"launcher":KEYS[7].0,"color":KEYS[8].0,"record":KEYS[9].0}),
             );
         }
         "clipboard" if window.label() == "assistant" => {
@@ -543,6 +547,18 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
         .text("aquarium", own("Akvaryum", "Aquarium"))
         .text("baby", own("Sanal bebek", "Virtual baby"))
         .build()?;
+    let studio = SubmenuBuilder::new(app, own("Stüdyo", "Studio"))
+        .item(&MenuItem::with_id(
+            app,
+            "record",
+            own("Ekran kaydı", "Screen recorder"),
+            true,
+            Some(KEYS[9].0),
+        )?)
+        .text("player", own("Oynatıcı", "Player"))
+        .text("cut", own("Video düzenleyici", "Video editor"))
+        .text("picture", own("Görsel düzenleyici", "Picture editor"))
+        .build()?;
     let widgets_item = CheckMenuItem::with_id(
         app,
         "widgets",
@@ -598,6 +614,7 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
             true,
             Some(KEYS[8].0),
         )?)
+        .item(&studio)
         .item(&play)
         .item(&MenuItem::with_id(
             app,
@@ -679,7 +696,8 @@ fn setup(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Er
                 let _ = widgets::toggle(app);
             }
             op @ ("show" | "board" | "convert" | "quick" | "today" | "shelf" | "snip"
-            | "assistant" | "meeting" | "launcher" | "color" | "aquarium" | "baby") => {
+            | "assistant" | "meeting" | "launcher" | "color" | "aquarium" | "baby"
+            | "record" | "player" | "cut" | "picture") => {
                 if let Err(e) = show(app, op, &Value::Null) {
                     eprintln!("{op}: {e}");
                 }

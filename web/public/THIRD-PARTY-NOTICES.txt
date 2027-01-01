@@ -243,3 +243,13 @@ The full Office editor is ONLYOFFICE Docs (https://github.com/ONLYOFFICE), Copyr
 builds of CryptPad (https://github.com/cryptpad/onlyoffice-editor and https://github.com/cryptpad/onlyoffice-x2t-wasm),
 under the GNU AGPL 3.0. It runs in a frame of its own. How it is put together, every change made to it and the source of
 the files that join it to Reminote: https://github.com/tezcansarizeybek/reminote/tree/main/office
+
+------------------------------------------------------------------------
+
+Background removal in the desktop app's picture editor: U2-Net (u2netp)
+https://github.com/xuebinqin/U-2-Net
+ONNX file from https://github.com/danielgatis/rembg/releases/tag/v0.0.0
+
+Copyright 2020 Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane and Martin Jagersand
+
+Licensed under the Apache License, Version 2.0, whose text is above.

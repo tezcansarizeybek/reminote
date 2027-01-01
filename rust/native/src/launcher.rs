@@ -99,6 +99,10 @@ fn own() -> Vec<Entry> {
         ("Akvaryum", "Aquarium", "run aquarium"),
         ("Sanal bebek", "Virtual baby", "run baby"),
         ("Renk seçici", "Colour picker", "run color"),
+        ("Ekran kaydı", "Screen recorder", "run record"),
+        ("Oynatıcı", "Player", "run player"),
+        ("Video düzenleyici", "Video editor", "run cut"),
+        ("Görsel düzenleyici", "Picture editor", "run picture"),
         ("Ekran görüntüsü", "Screen snip", "run snip"),
         (
             "Askı (panoya kopyalananlar)",

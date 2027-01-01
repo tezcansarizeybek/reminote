@@ -1,20 +1,25 @@
 //! The windows that need no web view (rust/native). Each is a process of its own, next to this program, and
 //! takes memory only while it is open.
-use crate::{Result, err, settings, shelf, turkish};
+use crate::{Result, err, island, media, settings, shelf, turkish};
 use serde_json::json;
 use std::{
     collections::{HashMap, HashSet},
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, Command, Stdio},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 use tauri::{AppHandle, Manager};
 
-pub const KINDS: [&str; 5] = ["aquarium", "baby", "color", "launcher", "snip"];
+pub const KINDS: [&str; 9] = [
+    "aquarium", "baby", "color", "cut", "launcher", "picture", "player", "record", "snip",
+];
+/// These listen while they are open.
+const LISTENING: [&str; 4] = ["cut", "picture", "player", "record"];
+type Ear = Arc<Mutex<ChildStdin>>;
 
 #[derive(Default)]
 pub struct Windows {
-    open: Mutex<HashMap<&'static str, Child>>,
+    open: Mutex<HashMap<&'static str, (Child, Option<Ear>)>>,
     notice: Mutex<Option<Notice>>,
 }
 /// The shelf's notice while it hangs on the screen, and the pictures it already has.
@@ -32,8 +37,13 @@ fn start(app: &AppHandle, kind: &str, stdin: Stdio) -> Result<Child> {
         }
         .into());
     }
-    let child = Command::new(program)
+    let mut command = Command::new(program);
+    if LISTENING.contains(&kind) {
+        command.env("REMINOTE_ORDERS", "1");
+    }
+    let child = command
         .arg(kind)
+        .env("REMINOTE_FFMPEG_DIR", island::tools_dir(app)?)
         .env("REMINOTE_DATA_DIR", app.path().app_data_dir().map_err(err)?)
         .env("REMINOTE_LANG", if turkish() { "tr" } else { "en" })
         .stdin(stdin)
@@ -57,7 +67,7 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<()> {
         .ok_or("Unknown window")?;
     let windows = app.state::<Windows>();
     let mut open = windows.open.lock().map_err(err)?;
-    if let Some(child) = open.get_mut(kind)
+    if let Some((child, _)) = open.get_mut(kind)
         && matches!(child.try_wait(), Ok(None))
         && kind == "launcher"
     {
@@ -66,12 +76,24 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<()> {
         open.remove(kind);
         return Ok(());
     }
-    let mut child = start(app, kind, Stdio::null())?;
+    // The player may be open more than once; the others that listen come to the front themselves.
+    if LISTENING.contains(&kind) && kind != "player" && tell(&mut open, kind, "front") {
+        return Ok(());
+    }
+    let listens = LISTENING.contains(&kind);
+    let stdin = if listens {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
+    let mut child = start(app, kind, stdin)?;
     let orders = child.stdout.take();
+    let ear = child.stdin.take().map(|e| Arc::new(Mutex::new(e)));
+    let own = ear.clone();
     // Another one of the same kind brings the first to the front and ends; the first stays known.
-    match open.get_mut(kind).map(|c| c.try_wait()) {
+    match open.get_mut(kind).map(|(c, _)| c.try_wait()) {
         Some(Ok(None)) => drop(std::thread::spawn(move || child.wait())),
-        _ => drop(open.insert(kind, child)),
+        _ => drop(open.insert(kind, (child, ear))),
     }
     drop(open);
     let app = app.clone();
@@ -80,11 +102,14 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<()> {
             .lines()
             .map_while(std::result::Result::ok)
         {
-            obey(&app, &line);
+            match (&own, line.trim()) {
+                (Some(ear), "ffmpeg install") => fetch_ffmpeg(&app, ear.clone()),
+                _ => obey(&app, &line),
+            }
         }
         // Waited for, so that it does not stay behind as a zombie.
         if let Ok(mut open) = app.state::<Windows>().open.lock()
-            && let Some(child) = open.get_mut(kind)
+            && let Some((child, _)) = open.get_mut(kind)
         {
             let _ = child.try_wait();
         }
@@ -92,14 +117,68 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<()> {
     });
     Ok(())
 }
+/// Sends a line to an open window; false when there is none.
+fn tell(open: &mut HashMap<&'static str, (Child, Option<Ear>)>, kind: &str, line: &str) -> bool {
+    open.get_mut(kind).is_some_and(|(child, ear)| {
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id())
+        };
+        matches!(child.try_wait(), Ok(None))
+            && ear
+                .as_ref()
+                .and_then(|e| writeln!(e.lock().ok()?, "{line}").ok())
+                .is_some()
+    })
+}
+/// The recorder's keys: open it, then start and stop.
+pub fn record(app: &AppHandle) -> Result<()> {
+    let windows = app.state::<Windows>();
+    let told = tell(&mut *windows.open.lock().map_err(err)?, "record", "toggle");
+    if told { Ok(()) } else { open(app, "record") }
+}
+/// Fetches FFmpeg for a window that needs it and tells it how far that is.
+fn fetch_ffmpeg(app: &AppHandle, ear: Ear) {
+    let app = app.clone();
+    let say = move |line: String| {
+        if let Ok(mut e) = ear.lock() {
+            let _ = writeln!(e, "ffmpeg {line}");
+        }
+    };
+    tauri::async_runtime::spawn(async move {
+        let last = Mutex::new(-1);
+        let work = media::Work::default();
+        let done = match island::tools_dir(&app) {
+            Ok(dir) => {
+                media::install(&dir, &work, |part| {
+                    let step = (part * 100.) as i32;
+                    if let Ok(mut last) = last.lock()
+                        && *last != step
+                    {
+                        *last = step;
+                        say(part.to_string());
+                    }
+                })
+                .await
+            }
+            Err(e) => Err(e),
+        };
+        say(match done {
+            Ok(()) => "ready".into(),
+            Err(e) => format!("error {}", e.replace('\n', " ")),
+        });
+    });
+}
 /// What the search and the snip ask of this program.
 fn obey(app: &AppHandle, line: &str) {
     let (order, what) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     let done = match (order, what) {
         ("show", hash) if hash.starts_with("#/") => crate::show(app, "show", &json!(hash)),
-        ("run", "aquarium" | "baby" | "color" | "snip" | "shelf" | "quick") => {
-            crate::show(app, what, &json!(null))
-        }
+        (
+            "run",
+            "aquarium" | "baby" | "color" | "cut" | "picture" | "player" | "record" | "snip"
+            | "shelf" | "quick",
+        ) => crate::show(app, what, &json!(null)),
         ("ocr", _) => crate::show(app, "snip", &json!("ocr")),
         _ => return,
     };

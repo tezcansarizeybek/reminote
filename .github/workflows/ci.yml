@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yqq libssl-dev pkg-config libxkbcommon-dev
+        run: sudo apt-get update -qq && sudo apt-get install -yqq libasound2-dev libssl-dev pkg-config libxkbcommon-dev
       - run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
       - run: cargo fmt -p aimece -p reminote-native --check
       - run: cargo clippy --locked -p aimece -p reminote-native --all-targets -- -D warnings

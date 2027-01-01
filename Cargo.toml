@@ -13,3 +13,13 @@ strip = true
 
 [profile.release.package.reminote-core]
 opt-level = "s"
+
+# Too slow to try out otherwise: the network of the picture editor, and the drawing.
+[profile.dev.package.tract-linalg]
+opt-level = 2
+[profile.dev.package.tract-core]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
+[profile.dev.package.image]
+opt-level = 2

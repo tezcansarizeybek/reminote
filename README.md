@@ -31,6 +31,7 @@
 - Kişisel kota dolduğunda uygulama kayıtları, çöp kutusunu ve geçmişi tarar. Kullanılmayan ekler için hesap başına en fazla 32 MiB kota geri kazanılabilir. Çevrimdışı kopyaları korumak için ekler sunucudan silinmez.
 - **Araçlar:** JSON, Base64, ekran görüntüsünden metin okuma. Masaüstünde görsel ve PDF işlemleri, dosya düzenleyici.
 - **Yerel pencereler** (masaüstü, webview’suz): arama ve çalıştırma, renk seçici, üzerine çizilebilen ekran görüntüsü, kopyalama bildirimi, gerçek zamanlı akvaryum ve sanal bebek.
+- **Stüdyo** (masaüstü, webview’suz): ekran kaydı, oynatıcı, video düzenleyici ve arka planı cihazda silen görsel/vektör düzenleyici.
 - **AImece:** Claude, Codex, Antigravity, OpenCode ve Ollama’yı tek pencerede kullanan kodlama aracı. Masaüstü uygulamasıyla birlikte kurulur; masaüstünde üst gezinme çubuğundan, web ve telefonda Daha fazla menüsünden, ayrıca komut paletinden ya da simge menüsünden açılır. Windows’ta Reminote penceresinin içinde, macOS ve Linux’ta kendi penceresinde çalışır. Reminote hesabını ortak kullanır; ayrıntısı [`rust/aimece/README.md`](rust/aimece/README.md) içinde.
 - **Arama:** ana sayfadaki arama ve `F1` bütün kayıtların başlıklarında ve metinlerinde arar.
 - **Çevrimdışı:** site de uygulamalar gibi bağlantı olmadan açılır, tarayıcıdan uygulama olarak yüklenebilir.
@@ -141,7 +142,7 @@ cd web && REMINOTE_NO_GZIP=1 npx vite build
 cd ../rust/desktop && npx @tauri-apps/cli@2 build --config tauri.bundle.json    # AImece’yi de derler; kurulum dosyası: target/release/bundle/
 ```
 
-Geliştirirken AImece’yi Reminote’tan açabilmek için önce `cargo build -p aimece`, yerel pencereler için `cargo build -p reminote-native` çalıştırın. Bir pencere tek başına da açılır: `cargo run -p reminote-native -- aquarium` (`baby`, `color`, `launcher`, `snip`).
+Geliştirirken AImece’yi Reminote’tan açabilmek için önce `cargo build -p aimece`, yerel pencereler için `cargo build -p reminote-native` çalıştırın. Bir pencere tek başına da açılır: `cargo run -p reminote-native -- aquarium` (`baby`, `color`, `launcher`, `snip`, `record`, `player`, `cut`, `picture`; son üçüne dosya yolu da verilebilir).
 
 Emülatörle uçtan uca deneme `rust/desktop/smoke.mjs` içinde anlatılır.
 
@@ -154,6 +155,7 @@ Kısayollar:
 | `Ctrl+Alt+T` | Bugün penceresi |
 | `Ctrl+Alt+Space` | Ara ve çalıştır |
 | `Ctrl+Alt+C` | Renk seçici |
+| `Ctrl+Alt+R` | Ekran kaydı: pencereyi açar, açıkken başlatır ve bitirir |
 | `Ctrl+Shift+P` | Komut paleti |
 | `Ctrl+\` | Yan yana görünüm |
 | `Ctrl+P` | Dosyaya git |
@@ -176,6 +178,13 @@ Simge menüsünden kapatılabilir. Linux'ta yalnızca X11 oturumlarında çalı�
 tutulur, parola yöneticilerinin işaretlediği kopyalar alınmaz (Linux'ta böyle bir işaret yok). Askı açıkken her kopyadan sonra ekranın üstünden kısa bir bildirim sarkar; tam ekran film, oyun
 ve sunumlarda çıkmaz, simge menüsünden kapatılır. `Ctrl+Alt+S` imlecin olduğu ekranı dondurur; alanın üzerine ok, şekil, yazı, numara
 ve bulanıklaştırma eklenir, sonra kopyalanır, kaydedilir, ekrana sabitlenir ya da metni bilgisayarda okunur (Linux'ta çizim araçları yok). Linux'ta ekran alıntısı yalnızca X11 oturumlarında çalışır.
+
+**Stüdyo:** Simge menüsünden ya da Araçlar’dan açılır, her pencere ayrı ve kapanınca biten bir süreçtir. Ses ve video yukarıdaki FFmpeg ile işlenir.
+
+- **Ekran kaydı:** tüm ekran ya da bölge, mikrofon, bilgisayarın sesi (Windows ve Linux), köşede kamera, duraklatma; MP4 ya da MKV. Windows’ta varsa ekran kartının kodlayıcısı kullanılır ve kayıt penceresi görüntüye girmez. Linux’ta yalnızca X11 oturumlarında çalışır.
+- **Oynatıcı:** FFmpeg’in okuduğu bütün biçimler, ses parçaları, altyazı (SRT, VTT, ASS ve dosyanın içindekiler; resim olarak saklanan altyazılar hariç), hız, bölüm yineleme, yayın adresi.
+- **Video düzenleyici:** ana çizgide klipler, üstünde yazı, resim, video ve müzik; geçiş, hız, renk, sığdırma. Önizleme ve dışa aktarma aynı FFmpeg süzgeçlerinden geçer. Proje dosyası `.rmvideo`.
+- **Görsel düzenleyici:** katmanlar, şekiller, kalem ve düğümler, yazı, ışık ve renk ayarları, silgi, kırpma; PNG, JPG, WebP, SVG. Arka plan [U²-Net](https://github.com/xuebinqin/U-2-Net)’in programa gömülü küçük sürümüyle bu bilgisayarda bulunur. Çizim dosyası `.rmpicture`.
 
 **Asistanlar:** `Ctrl+Alt+A` kişisel asistanı, `Ctrl+Alt+M` toplantı asistanını kendi penceresinde açar; ana pencere kapalı olabilir.
 Kişisel asistan metin, not ya da pano içeriği özetler, soru yanıtlar ve günün kayıtlarını getirir. Toplantı asistanı mikrofonu
