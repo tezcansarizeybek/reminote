@@ -173,7 +173,7 @@ mod tests {
                 json!(
                     found
                         .iter()
-                        .map(|a| a.0.timestamp_millis())
+                        .map(|a| a.0.format("%Y-%m-%d %H:%M").to_string())
                         .collect::<Vec<_>>()
                 ),
                 c["at"],

@@ -39,7 +39,7 @@ const past = (n: number) => new Date(2027, 0, 20 - n);
 const habit = () => {
   const target = pick([1, 1, 1, 3, 8]), done: Record<string, number> = {}, keep = random(10);
   for (let i = 0; i < 90; i++) if (random(10) < keep) done[day(past(i))] = pick([target, target, target, 1, target + 1]);
-  return { schedule: pick(['daily', 'weekdays', 'weekly']), days: pick([[1, 2, 3, 4, 5], [0, 6], [3], []]), times: 1 + random(7), target, done, created_at: past(random(120)).toISOString() };
+  return { schedule: pick(['daily', 'weekdays', 'weekly']), days: pick([[1, 2, 3, 4, 5], [0, 6], [3], []]), times: 1 + random(7), target, done, created_at: `${day(past(random(120)))}T12:00:00.000Z` };
 };
 writeFileSync(new URL('./house.json', import.meta.url), JSON.stringify({
   food: texts.map((text) => ({ text, read: parseFood(text), aisle: guessFoodCategory(text), key: foodKey(text) })),
@@ -59,7 +59,7 @@ writeFileSync(new URL('./house.json', import.meta.url), JSON.stringify({
   }),
   alerts: many(120, () => {
     const now = pick(['2026-12-30T12:00', '2027-01-01T08:00']), date = pick([moment(), '2026-12-31', '2027-01-02', '2026-09-24', '2026-01-01']), remind = pick([null, 0, 1, 3, 7, 'daily'] as const);
-    return { now, date, remind, at: counterAlerts(date, remind, '08:30', parseMoment(now)!).map((a) => a.at.getTime()) };
+    return { now, date, remind, at: counterAlerts(date, remind, '08:30', parseMoment(now)!).map((a) => `${day(a.at)} ${a.at.toTimeString().slice(0, 5)}`) };
   }),
   rings: many(60, () => { const t = () => `${String(random(24)).padStart(2, '0')}:${String(random(60)).padStart(2, '0')}`, c = { from: t(), until: pick([t(), t(), '', 'x']), count: random(30) }; return { ...c, times: spreadTimes(c.from, c.until, c.count) }; }),
 }));
