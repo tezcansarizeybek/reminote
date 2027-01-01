@@ -2,7 +2,7 @@
 html, body { height: 100%; }
 input[type="text"], input[type="email"], input[type="password"] { min-height: 42px; }
 /* The renderer's version shows passwords as they are typed; a browser does not know this font and needs none. */
-input[type="password"] { font-family: 'Reminote Dots', inherit; }
+input[type="password"] { font-family: 'Reminote Dots', sans-serif; }
 /* The renderer puts everything into a <main> of its own. */
 html > main, body > main { max-width: none; margin: 0; padding: 0; }
 /* The renderer leaves the padding of a background that is not repeated empty. */
