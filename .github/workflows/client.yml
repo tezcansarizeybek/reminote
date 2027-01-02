@@ -54,8 +54,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      REMINOTE_SITE: http://10.0.2.2:8787
-      REMINOTE_AUTH_EMULATOR: http://10.0.2.2:9099
+      # As safe as https to a browser, which lends its locks to nothing less; try.sh leads it out of the emulator.
+      REMINOTE_SITE: http://localhost:8787
+      REMINOTE_AUTH_EMULATOR: http://localhost:9099
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -13,7 +13,9 @@ tap() {
   adb shell input tap $at; sleep 1
 }
 adb install -r target/android/reminote.apk
+adb reverse tcp:8787 tcp:8787; adb reverse tcp:9099 tcp:9099
 adb push web/public/icon.png /sdcard/Download/resim.png >/dev/null
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null # the picker knows it only then
 adb logcat -c
 for n in 1 2 3 4 5; do
   adb shell pm clear $app >/dev/null
@@ -33,5 +35,5 @@ tap 'text="(Dosyalar|Files)"'; tap 'text="(Dosya yükle|Upload files)"'; sleep 4
 tap 'text="resim.png"'; sleep 5; see files
 [ -n "$(where 'text="resim.png.*"')" ] && echo "the file came in" || { echo "no file"; exit 1; }
 adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity; sleep 8; see again
-tap 'text="(Planlama|Planning)"'; tap 'text="(Görevler|Tasks)"'; [ -n "$(where "text=\"$long\"")" ] && echo "still there after a restart"
-died
+tap 'text="(Planlama|Planning)"'; tap 'text="(Görevler|Tasks)"'; sleep 2
+[ -n "$(where "text=\"$long\"")" ] && echo "still there after a restart" || { echo "gone after a restart"; see gone; died; exit 1; }
