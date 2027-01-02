@@ -519,13 +519,14 @@ fn write_lines(all: &Lines, edges: (bool, bool)) -> String {
         let text = inline(&line.text, &all.links);
         let numbered = |l: &Line| matches!(l.kind, Kind::Number(_));
         // Lists of another kind stand apart, and only a first item may follow text directly.
-        let same = before.is_some_and(|b| {
-            b.kind.is_list()
-                && line.kind.is_list()
-                && (numbered(b) == numbered(line)
-                    || (b.depth != line.depth
-                        && matches!(line.kind, Kind::Number(1) | Kind::Bullet | Kind::Check(_))))
-        });
+        let same = line.kind.is_list() && {
+            let list = lines[..i].iter().rev().take_while(|l| l.kind.is_list());
+            match list.into_iter().find(|l| l.depth <= line.depth) {
+                Some(l) if l.depth == line.depth => numbered(l) == numbered(line),
+                Some(_) => matches!(line.kind, Kind::Number(1) | Kind::Bullet | Kind::Check(_)),
+                None => false,
+            }
+        };
         let code = |l: Option<&Line>| l.is_some_and(|l| l.kind == Kind::Code);
         let code_goes_on = code(before) && line.kind == Kind::Code && line.joined;
         let joined = line.joined
