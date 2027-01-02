@@ -52,10 +52,10 @@ pub fn configure(fb: Firebase) {
 
 /// The account bundle the Reminote shell writes for this process (`REMINOTE_SESSION_FILE`).
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SharedSession {
     uid: String,
     email: Option<String>,
-    #[serde(rename = "refreshToken")]
     refresh_token: String,
     api_key: String,
     project_id: String,
@@ -913,6 +913,23 @@ mod tests {
     use super::*;
     use crate::{chat::Who, model::Fact};
     use std::path::Path;
+
+    /// The names are those of web/src/aimece-session.ts, which writes the file.
+    #[test]
+    fn reads_the_account_reminote_hands_over() {
+        let text =
+            r#"{"v":1,"uid":"u","email":null,"refreshToken":"r","apiKey":"k","projectId":"p"}"#;
+        let session: SharedSession = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            [
+                session.uid,
+                session.refresh_token,
+                session.api_key,
+                session.project_id
+            ],
+            ["u", "r", "k", "p"]
+        );
+    }
 
     /// Bulutun yerine geçen liste. Aynı anahtarın son hâli kalır.
     #[derive(Default)]
