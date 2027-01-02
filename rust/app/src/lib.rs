@@ -14,6 +14,7 @@ mod layouts;
 mod lock;
 mod markdown;
 mod meeting;
+mod menu;
 mod notes;
 mod office;
 mod opened;

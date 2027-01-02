@@ -168,14 +168,14 @@ impl Tool {
 }
 #[component]
 pub fn Tools() -> Element {
-    let mut open = use_signal(|| Tool::Aimece);
+    let mut open = use_signal(|| Tool::Assistant);
     let small = [
-        Tool::Aimece,
         Tool::Assistant,
         Tool::Meeting,
         Tool::Kitchen,
         Tool::Flows,
         Tool::Code,
+        Tool::Aimece,
         Tool::Shelf,
     ];
     let windows = (0..WINDOWS.len())

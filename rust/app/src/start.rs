@@ -1,7 +1,7 @@
 //! The home screen: parts of the other screens, in the order and width the user gives them. Kept per device, since a
 //! phone and a wide screen want different things (web/src/home.ts).
 use crate::{
-    amounts::{days_away, number, percent},
+    amounts::{days_away, percent},
     home::{Screen, Tab},
     house::{
         counters,
@@ -29,7 +29,7 @@ use crate::{
     platform,
     search::Goal,
     session::Account,
-    ui::{Ask, Icon, Line, Sheet, icon},
+    ui::{Ask, Icon, Line, Sheet, color_class, icon},
     weather::{Now, Weather},
     widgets,
 };
@@ -403,15 +403,15 @@ pub fn Start() -> Element {
     rsx! {
         div { class: if editing() { "start home-editing" } else { "start" },
             div { class: "home-bar",
-                h1 { {t(greeting(now().hour()))} small { {language::long_day(now().date_naive())} } }
+                h1 { {t(greeting(now().hour()))} if !layout().iter().any(|p| p.id == "clock") { small { {language::long_day(now().date_naive())} } } }
                 div { class: "home-tools",
                     if editing() {
                         button { class: "btn", onclick: move |_| picking.set(true), Icon { d: icon::PLUS } {t("home.widget_ekle")} }
                         button { class: "btn", onclick: move |_| asked.set(true), Icon { d: icon::UNDO } span { class: "hide-narrow", {t("home.varsayilana_don")} } }
                         button { class: "btn primary", onclick: move |_| editing.set(false), Icon { d: icon::CHECK } {t("home.bitti")} }
                     } else {
-                        button { class: "btn", onclick: move |_| arranging.set(true), title: t("layouts.duzenler"), aria_label: t("layouts.duzenler"), Icon { d: icon::LAYOUT } }
-                        button { class: "btn", onclick: move |_| editing.set(true), title: t("home.duzenle"), aria_label: t("home.duzenle"), Icon { d: icon::GEAR } span { class: "hide-narrow", {t("home.duzenle")} } }
+                        button { class: "btn quiet", onclick: move |_| arranging.set(true), title: t("layouts.duzenler"), aria_label: t("layouts.duzenler"), Icon { d: icon::LAYOUT } span { class: "hide-narrow", {t("layouts.duzenler")} } }
+                        button { class: "btn quiet", onclick: move |_| editing.set(true), title: t("home.duzenle"), aria_label: t("home.duzenle"), Icon { d: icon::GEAR } span { class: "hide-narrow", {t("home.duzenle")} } }
                     }
                 }
             }
@@ -420,6 +420,9 @@ pub fn Start() -> Element {
                     section { key: "{id}", class: if matches!(*id, "clock" | "modules") && !editing() { "widget bare" } else { "widget" }, "data-size": "{p.size}", aria_label: t(label),
                         header { class: "widget-head",
                             h2 { if let (Some(tab), false) = (tab, editing()) { a { role: "button", tabindex: "0", onclick: move |_| screen.tab.set(*tab), Icon { d: *d } span { {t(label)} } } } else { Icon { d: *d } span { {t(label)} } } }
+                            if let (Some(add), false) = (adds(id), editing()) {
+                                button { class: "icon-btn", r#type: "button", title: t("admin.ekle"), aria_label: format!("{}: {}", t(label), t("admin.ekle")), onclick: move |_| add.go(screen), Icon { d: icon::PLUS } }
+                            }
                             if editing() {
                                 span { class: "widget-tools",
                                     button { class: "icon-btn", disabled: i == 0, title: t("home.one_al"), aria_label: t("home.one_al"), onclick: move |_| shift(id, -1), Icon { d: icon::BACK } }
@@ -449,6 +452,34 @@ pub fn Start() -> Element {
         }
         if asked() { Ask { text: t("home.varsayilana_don_soru"), yes: t("home.varsayilana_don"), onanswer: move |yes| { asked.set(false); if yes { keep(read_layout(None)) } } } }
     }
+}
+/// What the plus of a widget opens.
+enum Add {
+    Editor(Open),
+    /// The form of its screen
+    On(Tab),
+}
+impl Add {
+    fn go(&self, mut screen: Screen) {
+        match self {
+            Self::Editor(open) => screen.editor.set(Some(open.clone())),
+            Self::On(tab) => {
+                screen.tab.set(*tab);
+                screen.add.set(true);
+            }
+        }
+    }
+}
+fn adds(widget: &str) -> Option<Add> {
+    Some(match widget {
+        "notes" => Add::Editor(Open::empty()),
+        "todo" => Add::Editor(Open::New(None)),
+        "occasions" => Add::Editor(Open::Occasion),
+        "habits" => Add::On(Tab::Habits),
+        "counters" => Add::On(Tab::Counters),
+        "spend" | "spent" => Add::On(Tab::Expenses),
+        _ => return None,
+    })
 }
 #[component]
 fn Body(id: &'static str) -> Element {
@@ -531,47 +562,88 @@ fn Glance() -> Element {
     let account = use_context::<Account>();
     let mut screen = use_context::<Screen>();
     let client = account.records();
+    let notes = client.records("notes");
     let soon = client
         .records("fridge")
         .iter()
         .filter(|f| days_left(words(f, "expires_at")).is_some_and(|d| d <= 3))
         .count();
+    let now = Local::now();
+    let kept = notes
+        .iter()
+        .filter(|n| !is_todo(n) && !is_special(n))
+        .count();
+    let open = todos(notes);
+    let late = open
+        .iter()
+        .filter(|n| due(n).is_some_and(|d| d < now))
+        .count();
+    let shopping = client.records("shopping");
+    let buy = shopping.iter().filter(|i| !on(i, "checked")).count();
+    let day = period_day(account);
+    let from = period(today(), day);
+    let (start, end) = (boundary(from, day, 0), boundary(from, day, 1));
+    let rows = entries(&client.records("expenses"));
+    let rows: Vec<_> = rows.into_iter().filter(|e| within(e, start, end)).collect();
+    let main = main_currency(&rows);
+    let paid = rows
+        .iter()
+        .filter(|e| e.currency == main && !is_income(&e.category));
+    let paid = crate::amounts::money(paid.map(|e| e.amount).sum(), &main);
+    let month = t(if day == 1 {
+        "home.bu_ay"
+    } else {
+        "home.bu_donem"
+    });
+    let house = if buy > 0 {
+        with("home.shoppingCount", buy)
+    } else {
+        t("home.liste_bos")
+    };
     let tiles = [
         (
             Tab::Notes,
             icon::NOTE,
             "recipes.notlar",
-            client
-                .records("notes")
-                .iter()
-                .filter(|n| !is_todo(n) && !is_special(n))
-                .count(),
+            "#0D9488",
+            with("notes.kayit", kept),
+            None,
         ),
         (
             Tab::Tasks,
             icon::TODO,
             "notes.gorevler",
-            todos(client.records("notes")).len(),
+            "#2563EB",
+            with("tasks.openCount", open.len()),
+            (late > 0).then(|| with("tasks.geciken_sayi", late)),
         ),
         (
             Tab::Shopping,
-            icon::CART,
-            "home.alinacak",
-            client
-                .records("shopping")
-                .iter()
-                .filter(|i| !on(i, "checked"))
-                .count(),
+            icon::HOUSE,
+            "nav.household",
+            "#EA580C",
+            house,
+            (soon > 0).then(|| with("home.tarihi_yakin", soon)),
         ),
-        (Tab::Fridge, icon::FRIDGE, "fridge.tarihi_yakin", soon),
         (
-            Tab::Recipes,
-            icon::BOOK,
-            "home.tarifler",
-            client.records("recipes").len(),
+            Tab::Expenses,
+            icon::WALLET,
+            "home.harcamalar",
+            "#7C3AED",
+            format!("{month} {paid}"),
+            None,
         ),
     ];
-    rsx! { div { class: "glance", for (tab, d, label, n) in tiles { button { key: "{label}", class: "glance-tile", onclick: move |_| screen.tab.set(tab), span { class: "set-icon", Icon { d } } span { b { {number(n as f64, 0, 0)} } small { {t(label)} } } } } } }
+    rsx! {
+        div { class: "modules highlights",
+            for (tab, d, label, color, sum, warn) in tiles {
+                button { key: "{label}", class: "module", r#type: "button", style: "--c:{color}", onclick: move |_| screen.tab.set(tab),
+                    span { class: "m-icon", Icon { d } }
+                    span { class: "m-text", span { class: "m-label", {t(label)} } span { class: "m-sum", "{sum}" } if let Some(warn) = warn { span { class: "m-sum warn", "{warn}" } } }
+                }
+            }
+        }
+    }
 }
 #[component]
 fn Habits() -> Element {
@@ -592,17 +664,37 @@ fn Habits() -> Element {
         order(a).total_cmp(&order(b))
     });
     if list.is_empty() {
-        return rsx! { Nothing { key_of: "widgets.yaklasan_bir_sey_yok" } };
+        let any = account
+            .client()
+            .records("habits")
+            .into_iter()
+            .any(|h| !Habit(h).archived());
+        let text = if any {
+            "habits.bugun_serbest"
+        } else {
+            "habits.henuz_aliskanlik_yok"
+        };
+        return rsx! { Nothing { key_of: text } };
     }
+    let done = list.iter().filter(|h| h.is_done(today())).count();
+    let all = list.len();
     rsx! {
-        ul { class: "w-list",
-            for h in list {
-                {
-                    let (id, n, goal, done) = (words(&h.0, "id").to_owned(), h.count(today()), h.target(), h.is_done(today()));
-                    rsx! { li { key: "{id}", class: if done { "done" }, label {
-                        input { r#type: "checkbox", checked: done, oninput: { let id = id.clone(); move |_| set_count(account, &id, today(), |h| if h.is_done(today()) { 0 } else { h.count(today()) + 1 }) } }
-                        span { {words(&h.0, "emoji")} " " {words(&h.0, "name")} }
-                    } if goal > 1 { small { "{n}/{goal}" } } } }
+        div { class: "habit-strip",
+            div { class: "habit-strip-head", div { class: "habit-bar", span { style: "width:{done * 100 / all}%" } } b { "{done}/{all}" } }
+            div { class: "habit-chips",
+                for h in list {
+                    {
+                        let (id, n, goal, done) = (words(&h.0, "id").to_owned(), h.count(today()), h.target(), h.is_done(today()));
+                        let (sign, color) = (words(&h.0, "emoji").to_owned(), color_class(words(&h.0, "color")));
+                        rsx! {
+                            button { key: "{id}", class: if done { "habit-chip {color} done" } else { "habit-chip {color}" }, r#type: "button", aria_pressed: done,
+                                onclick: { let id = id.clone(); move |_| set_count(account, &id, today(), |h| if h.is_done(today()) { 0 } else { h.count(today()) + 1 }) },
+                                span { class: "habit-chip-icon", if done { Icon { d: icon::CHECK } } else if sign.is_empty() { Icon { d: icon::HABIT } } else { "{sign}" } }
+                                span { class: "habit-chip-name", {words(&h.0, "name")} }
+                                if goal > 1 { span { class: "habit-chip-count", "{n}/{goal}" } }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -631,7 +723,25 @@ fn Notes(pinned: bool) -> Element {
         };
         return rsx! { Nothing { key_of: empty } };
     }
-    rsx! { ul { class: "w-list", for n in list { li { key: "{words(&n, \"id\")}", button { onclick: { let id = words(&n, "id").to_owned(); move |_| screen.editor.set(Some(Open::Note(id.clone()))) }, span { {title_of(&n)} } } if on(&n, "is_pinned") { Icon { d: icon::PIN } } } } } }
+    rsx! {
+        div { class: "w-notes",
+            for n in list {
+                {
+                    let (id, title) = (words(&n, "id").to_owned(), title_of(&n));
+                    let text = crate::plan::tasks::beginning(words(&n, "content"), 110);
+                    let day = crate::plan::dates::parse(words(&n, "updated_at")).map(|d| language::short_day(d.date_naive()));
+                    let text = if words(&n, "title").trim().is_empty() && text.trim_end_matches('…') == title.trim_end_matches('…') { String::new() } else { text };
+                    rsx! {
+                        button { key: "{id}", class: format!("w-note {}", color_class(words(&n, "color"))), r#type: "button", onclick: { let id = id.clone(); move |_| screen.editor.set(Some(Open::Note(id.clone()))) },
+                            b { if on(&n, "is_pinned") { Icon { d: icon::PIN } } span { "{title}" } }
+                            if !text.is_empty() { span { class: "w-note-text", "{text}" } }
+                            if let Some(day) = day { small { "{day}" } }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 /// A line that adds something to the list above it.
 #[component]

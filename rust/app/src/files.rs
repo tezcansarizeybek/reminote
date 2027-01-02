@@ -3,8 +3,8 @@
 use crate::{
     comments::Comments,
     history::History,
-    home::Screen,
-    house::stock::{Search, finds, sort_key, space},
+    home::{Screen, use_add},
+    house::stock::{finds, sort_key, space},
     language::{self, either, t, with, with_two},
     opened::OpenedFile,
     pictures::{ending, mime, upload_failed},
@@ -324,6 +324,40 @@ enum Over {
     History(Thing),
     Share(Thing),
 }
+/// A line of the tree: a folder, and whether it is open, or a file.
+enum Row {
+    Folder(String, bool),
+    File(Doc),
+}
+/// What is in a folder and in the open ones below it, folders first.
+fn branch(
+    docs: &[Doc],
+    all: &BTreeSet<String>,
+    open: &BTreeSet<String>,
+    at: &str,
+    depth: usize,
+    rows: &mut Vec<(usize, Row)>,
+) {
+    let mut dirs: Vec<&String> = all
+        .iter()
+        .filter(|f| !f.is_empty() && parent(f) == at)
+        .collect();
+    dirs.sort_by_cached_key(|f| sort_key(base(f)));
+    for f in dirs {
+        let is_open = open.contains(f);
+        rows.push((depth, Row::Folder(f.clone(), is_open)));
+        if is_open {
+            branch(docs, all, open, f, depth + 1, rows);
+        }
+    }
+    let here = |d: &&Doc| {
+        let path = words(d, "path");
+        !path.ends_with('/') && parent(&tidy(path)) == at
+    };
+    let mut files: Vec<&Doc> = docs.iter().filter(here).collect();
+    files.sort_by_cached_key(|d| sort_key(base(words(d, "path"))));
+    rows.extend(files.into_iter().map(|d| (depth, Row::File(d.clone()))));
+}
 #[component]
 pub fn Files() -> Element {
     let account = use_context::<Account>();
@@ -331,7 +365,8 @@ pub fn Files() -> Element {
     let client = account.records();
     let mut scope = use_signal(|| account.place("docs"));
     let mut folder = use_signal(String::new);
-    let query = use_signal(String::new);
+    let mut unfolded = use_signal(BTreeSet::<String>::new);
+    let query = use_context::<Screen>().query;
     let mut over = use_signal(|| None::<Over>);
     let mut busy = use_signal(|| false);
     let spaces: Vec<_> = client
@@ -341,6 +376,7 @@ pub fn Files() -> Element {
         .collect();
     let here = scope().filter(|s| spaces.iter().any(|x| x.id == *s));
     let editable = writes(account, &here);
+    use_add(move || over.set(Some(Over::NewFile)));
     let docs = inside(account, &here);
     let all = folders(&docs);
     let at = if all.contains(&folder()) {
@@ -349,42 +385,19 @@ pub fn Files() -> Element {
         String::new()
     };
     let searching = !query().trim().is_empty();
-    let mut dirs: Vec<String> = all
-        .iter()
-        .filter(|f| !f.is_empty() && !searching && parent(f) == at)
-        .cloned()
-        .collect();
-    dirs.sort_by_cached_key(|f| sort_key(base(f)));
-    let mut files: Vec<Doc> = docs
-        .iter()
-        .filter(|d| !words(d, "path").ends_with('/'))
-        .filter(|d| {
-            if searching {
-                finds(&query(), words(d, "path"))
-            } else {
-                parent(&tidy(words(d, "path"))) == at
-            }
-        })
-        .cloned()
-        .collect();
-    files.sort_by_cached_key(|d| sort_key(base(words(d, "path"))));
-    let crumbs: Vec<(String, String)> = std::iter::successors(Some(at.clone()), |p| {
-        (!p.is_empty()).then(|| parent(p).to_owned())
-    })
-    .map(|p| {
-        (
-            p.clone(),
-            if p.is_empty() {
-                t("nav.dosyalar")
-            } else {
-                base(&p).to_owned()
-            },
-        )
-    })
-    .collect::<Vec<_>>()
-    .into_iter()
-    .rev()
-    .collect();
+    // Everything as a tree, or what was found in one list.
+    let mut rows: Vec<(usize, Row)> = Vec::new();
+    if searching {
+        let mut files: Vec<Doc> = docs
+            .iter()
+            .filter(|d| !words(d, "path").ends_with('/') && finds(&query(), words(d, "path")))
+            .cloned()
+            .collect();
+        files.sort_by_cached_key(|d| sort_key(base(words(d, "path"))));
+        rows.extend(files.into_iter().map(|d| (0, Row::File(d))));
+    } else {
+        branch(&docs, &all, &unfolded.read(), "", 0, &mut rows);
+    }
     let upload = {
         let (here, at) = (here.clone(), at.clone());
         move |_| {
@@ -440,6 +453,11 @@ pub fn Files() -> Element {
         id,
     };
     let opened = (screen.file)().filter(|id| account.client().record("docs", id).is_some());
+    // A text is written in beside the tree; everything else opens over the page.
+    let text = opened
+        .as_ref()
+        .and_then(|id| account.client().record("docs", id))
+        .is_some_and(|d| attachment(&d).is_none());
     rsx! {
         if !spaces.is_empty() {
             div { class: "chips",
@@ -448,38 +466,56 @@ pub fn Files() -> Element {
             }
         }
         div { class: "page-head",
-            if !docs.is_empty() { Search { value: query, hint: t("main.ara") } }
             if editable {
-                button { class: "btn", onclick: move |_| over.set(Some(Over::NewFolder)), Icon { d: icon::FOLDER_PLUS } {t("files.yeni_klasor")} }
-                button { class: "btn", disabled: busy(), onclick: upload, Icon { d: icon::UPLOAD } {if busy() { t("files.yukleniyor") } else { t("files.dosya_yukle") }} }
-                button { class: "btn primary", onclick: move |_| over.set(Some(Over::NewFile)), Icon { d: icon::FILE_PLUS } {t("files.yeni_dosya")} }
+                button { class: "btn small", onclick: move |_| over.set(Some(Over::NewFolder)), Icon { d: icon::FOLDER_PLUS } {t("files.yeni_klasor")} }
+                button { class: "btn small", disabled: busy(), onclick: upload, Icon { d: icon::UPLOAD } {if busy() { t("files.yukleniyor") } else { t("files.dosya_yukle") }} }
+                button { class: "btn small", onclick: move |_| over.set(Some(Over::NewFile)), Icon { d: icon::FILE_PLUS } {t("files.yeni_dosya")} }
             }
         }
-        if !at.is_empty() && !searching { nav { class: "crumbs", for (i, (path, name)) in crumbs.into_iter().enumerate() { span { key: "{path}", if i > 0 { "/ " } button { class: "link", onclick: move |_| folder.set(path.clone()), "{name}" } } } } }
-        if dirs.is_empty() && files.is_empty() { Empty { d: icon::FOLDER, text: t(if searching { "notes.eslesen_not_yok" } else { "files.bulut_bos" }) } }
-        else {
-            div { class: "list file-list",
-                for f in dirs {
-                    div { key: "{f}", class: "item",
-                        button { class: "link grow file-row", onclick: { let f = f.clone(); move |_| folder.set(f.clone()) }, Icon { d: icon::FOLDER } span { class: "name", {base(&f)} } small { class: "muted", {with("notes.kayit", count(&f))} } }
-                        button { class: "icon-btn", aria_label: format!("{}: {}", t("budgets.duzenle"), base(&f)), onclick: { let thing = thing(f.clone(), None); move |_| over.set(Some(Over::Menu(thing.clone()))) }, Icon { d: icon::MORE } }
-                    }
-                }
-                for d in files {
+        div { class: "explorer",
+            div { class: "list file-tree",
+                if !at.is_empty() && !searching { button { class: "link crumb", title: t("files.yeni_dosya"), onclick: move |_| folder.set(String::new()), Icon { d: icon::BACK } {t("nav.dosyalar")} " / " {at.replace('/', " / ")} } }
+                if rows.is_empty() { Empty { d: icon::FOLDER, text: t(if searching { "notes.eslesen_not_yok" } else { "files.bulut_bos" }) } }
+                for (depth, row) in rows {
                     {
-                        let (id, path) = (words(&d, "id").to_owned(), tidy(words(&d, "path")));
+                        let (path, id, is_open) = match &row {
+                            Row::Folder(f, is_open) => (f.clone(), None, *is_open),
+                            Row::File(d) => (tidy(words(d, "path")), Some(words(d, "id").to_owned()), false),
+                        };
                         let name = if searching { path.clone() } else { base(&path).to_owned() };
-                        let (d_icon, menu) = (if attachment(&d).is_some() { icon::CLIP } else { icon::FILE }, thing(path, Some(id.clone())));
-                        let day = parse(words(&d, "updated_at")).map(|at| language::short_day(at.date_naive())).unwrap_or_default();
-                        rsx! { div { key: "{id}", class: "item",
-                            button { class: "link grow file-row", onclick: { let id = id.clone(); move |_| screen.file.set(Some(id.clone())) }, Icon { d: d_icon } span { class: "name", "{name}" } small { class: "muted", "{day}" } }
-                            button { class: "icon-btn", aria_label: format!("{}: {name}", t("budgets.duzenle")), onclick: move |_| over.set(Some(Over::Menu(menu.clone()))), Icon { d: icon::MORE } }
-                        } }
+                        let (sign, small) = match &row {
+                            Row::Folder(f, _) => (icon::FOLDER, count(f).to_string()),
+                            Row::File(d) => (if attachment(d).is_some() { icon::CLIP } else { icon::FILE }, parse(words(d, "updated_at")).map(|at| language::short_day(at.date_naive())).unwrap_or_default()),
+                        };
+                        let on = if id.is_some() { id == opened } else { path == at };
+                        let item = thing(path.clone(), id.clone());
+                        let menu = { let item = item.clone(); move |e: MouseEvent| { e.prevent_default(); over.set(Some(Over::Menu(item.clone()))) } };
+                        let key = id.clone().unwrap_or_else(|| format!("/{path}"));
+                        rsx! {
+                            div { key: "{key}", class: if on { "item on" } else { "item" }, style: "padding-left:{8 + depth * 18}px", oncontextmenu: menu,
+                                button { class: "link grow file-row", aria_expanded: id.is_none().then_some(is_open), onclick: move |_| match id.clone() {
+                                        Some(id) => screen.file.set(Some(id)),
+                                        // What is made next goes into the folder that was pressed last.
+                                        None => {
+                                            folder.set(if is_open { parent(&path).to_owned() } else { path.clone() });
+                                            let mut all = unfolded.write();
+                                            if !all.remove(&path) { all.insert(path.clone()); }
+                                        }
+                                    },
+                                    span { class: if is_open { "twist open" } else { "twist" }, if matches!(row, Row::Folder(..)) { Icon { d: icon::CHEVRON } } }
+                                    Icon { d: sign } span { class: "name", "{name}" } small { class: "muted", "{small}" }
+                                }
+                                button { class: "icon-btn", aria_label: format!("{}: {name}", t("budgets.duzenle")), onclick: move |_| over.set(Some(Over::Menu(item.clone()))), Icon { d: icon::MORE } }
+                            }
+                        }
                     }
                 }
             }
+            div { class: if text { "file-pane text" } else { "file-pane" },
+                if let Some(id) = opened { OpenFile { key: "{id}", id, onclose: move |_| screen.file.set(None) } }
+                if !text { div { class: "file-none", Icon { d: icon::FILE } p { {either("Açmak için bir dosya seçin.", "Choose a file to open.")} } if editable { button { class: "btn primary", onclick: move |_| over.set(Some(Over::NewFile)), Icon { d: icon::FILE_PLUS } {t("files.yeni_dosya")} } } } }
+            }
         }
-        if let Some(id) = opened { OpenFile { key: "{id}", id, onclose: move |_| screen.file.set(None) } }
         match over() {
             Some(Over::NewFile | Over::NewFolder) => rsx! { Naming { title: t(if over() == Some(Over::NewFile) { "files.yeni_dosya" } else { "files.yeni_klasor" }), start: String::new(), taken: names_in(&docs, &at), onclose: move |_| over.set(None), onname: {
                 let (is_file, at, here) = (over() == Some(Over::NewFile), at.clone(), here.clone());
@@ -778,6 +814,10 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
             platform::sleep(Duration::from_millis(1500)).await;
             save();
         }
+    });
+    // Another file or another page took its place.
+    use_drop(move || {
+        save();
     });
     let mut asked = use_signal(|| false);
     let mut leave = move |()| if save() { onclose(()) } else { asked.set(true) };

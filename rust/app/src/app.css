@@ -9,8 +9,7 @@ html > main, body > main { max-width: none; margin: 0; padding: 0; }
 .center { background: none; }
 
 .top .logo { width: 30px; height: 30px; border-radius: 8px; }
-.top .state { flex: 1; text-align: end; color: var(--muted); font-size: .9rem; }
-.top .menu > .account { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .state { color: var(--muted); font-size: .9rem; white-space: nowrap; }
 .plan-tabs a { cursor: pointer; }
 .plan-tabs svg { width: 18px; height: 18px; }
 .plan .hint { color: var(--muted); }
@@ -77,16 +76,13 @@ html > main, body > main { max-width: none; margin: 0; padding: 0; }
 .reminder-card .link b { display: block; }
 
 @media (max-width: 760px) {
-  .top .menu > .account { max-width: 150px; }
   .plan { padding-bottom: 96px; }
   .said { bottom: 96px; }
   .sheet-back { align-items: flex-end; padding: 0; }
   .sheet { border-radius: 20px 20px 0 0; }
 }
 
-.subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.subtabs .chip, .line-add .btn, .page-head > .btn, .habit-days .chip { display: inline-flex; align-items: center; gap: 7px; }
-.subtabs svg { width: 16px; height: 16px; }
+.line-add .btn, .page-head > .btn, .habit-days .chip { display: inline-flex; align-items: center; gap: 7px; }
 .search { flex: 1; min-width: 200px; margin-bottom: 12px; }
 .page-head .search { margin-bottom: 0; }
 .day-search { margin-top: 14px; }
@@ -126,9 +122,7 @@ button.habit-stat { cursor: pointer; }
 .mention-items { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .search input { padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
 @media (max-width: 760px) {
-  .plan-tabs a { flex: 1; }
-  .subtabs { flex-wrap: nowrap; overflow-x: auto; }
-  .subtabs .chip { flex: none; }
+  .plan-tabs a, .plan-tabs .nav-more { flex: 1; }
 }
 
 .note-tags { margin-bottom: 14px; }
@@ -184,7 +178,7 @@ button.focus-pill { border: 0; }
 
 /* Widths that follow the window: the renderer knows no containers. */
 .start-grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
-.start .w-clock strong { font-size: 3.4rem; }
+.start .w-clock strong { font-size: 4.3rem; }
 .widget-head h2 a { cursor: pointer; }
 .widget-body .w-list { margin-bottom: 8px; }
 .widget .grow { flex: 1; min-width: 0; }
@@ -198,10 +192,6 @@ button.focus-pill { border: 0; }
 .w-days.plain li { display: flex; align-items: center; gap: 9px; }
 .w-days.plain li > span:first-child { flex: 1; }
 .w-clock-sky .sky svg { color: #fff; }
-.glance { display: grid; gap: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.glance-tile { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text); text-align: start; }
-.glance-tile b { display: block; font-size: 1.25rem; }
-.glance-tile small { color: var(--muted); }
 .found { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
 .found-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 0; border-radius: 12px; background: none; color: var(--text); text-align: start; }
 .found-row:hover { background: var(--brand-soft); }
@@ -209,9 +199,8 @@ button.focus-pill { border: 0; }
 .found-row .grow { flex: 1; min-width: 0; }
 .found-row b, .found-row small { display: block; }
 .found-row small, .found-row .muted { color: var(--muted); font-size: .85rem; }
-@media (max-width: 1000px) { .start-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .glance { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 680px) { .start-grid { grid-template-columns: minmax(0, 1fr); } .start-grid > .widget { grid-column: auto; } .glance { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
+@media (max-width: 1000px) { .start-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .start-grid { grid-template-columns: minmax(0, 1fr); } .start-grid > .widget { grid-column: auto; } }
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; color: var(--muted); }
 .file-row { display: flex; align-items: center; gap: 12px; }
 .file-row svg { flex: none; width: 20px; height: 20px; color: var(--brand); }
@@ -325,3 +314,88 @@ button.focus-pill { border: 0; }
 .opts-wide { flex: 1 1 100%; }
 .note-opts .colors { align-items: center; margin: 0; }
 .save-state { align-self: center; color: var(--muted); font-size: .85rem; }
+
+/* The frame: the search at the top, the menus and what is chosen. */
+.top .brand { cursor: pointer; }
+.top .nav-more { cursor: pointer; }
+.top .icon-btn.search-toggle { padding: 0; }
+.top-search .line input { min-height: 40px; padding: 6px 0; border: 0; background: none; }
+.top-search .line .ghost { inset: 0 auto 0 0; }
+.top-search .line { overflow: hidden; }
+.search-all { min-height: 42px; text-align: start; cursor: pointer; }
+.search-all span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-clear { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.menu-catch { position: fixed; inset: 0; z-index: 40; }
+.top .menu-list { z-index: 41; }
+.top .menu > button { position: relative; }
+.badge-dot { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+.record-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.record-menu button { width: 100%; color: var(--text); }
+.record-menu button span { flex: 1; }
+.section-nav a { cursor: pointer; }
+.app-fab svg { width: 20px; height: 20px; }
+.page-head .scope-tabs { margin: 0; }
+.page-head .status { color: var(--muted); font-size: .9rem; }
+.more-link { background: var(--surface); cursor: pointer; }
+.task-text { margin: 4px 0 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.task-list .section-title:first-child { margin-top: 4px; }
+.card .meta .grow { flex: 1; }
+.recipe-card .img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.recipe-card .img { overflow: hidden; }
+.module { text-align: start; color: var(--text); font: inherit; }
+.habit-strip { margin: 0; }
+.habit-strip-head { display: flex; width: 100%; }
+.habit-strip-head .habit-bar { flex: 1; }
+.w-note { color: var(--text); font: inherit; }
+.folder-choices + .field { margin-top: 12px; }
+article.counter { cursor: pointer; }
+.module .m-text { align-items: flex-start; }
+.task-list .card .task-text { padding-inline-start: 32px; }
+.top-search.search-all > span { flex: 1 1 0; }
+.cal-head > span, .slot-label { text-transform: none; letter-spacing: 0; }
+.meal-day, .meal-day.today > header, .meal-day > header { background: var(--surface); border-bottom: 0; }
+.habit .habit-stat:not(.hot) { border-color: transparent; background: color-mix(in srgb, var(--muted) 11%, transparent); }
+.counter-grid .counter { border-color: transparent; background: color-mix(in srgb, var(--tint) 9%, var(--surface)); box-shadow: none; }
+.counter-grid .counter:hover { background: color-mix(in srgb, var(--tint) 14%, var(--surface)); }
+.column-bar { max-width: 44px; height: 120px; }
+.meal .record-menu-button { width: 26px; height: 26px; border: 0; background: none; }
+/* Files: the tree, and the text that is open beside it. */
+.explorer { display: grid; gap: 16px; }
+.file-tree { margin: 0; align-self: start; }
+.file-tree .item { padding: 2px 8px; gap: 4px; min-height: 42px; }
+.file-tree .item.on { background: var(--brand-soft); }
+.file-tree .crumb { display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 14px; font-size: .88rem; }
+.file-tree .crumb svg { width: 15px; height: 15px; }
+.file-tree .file-row { min-height: 38px; gap: 8px; }
+.twist { display: grid; place-items: center; flex: none; width: 16px; height: 16px; }
+.twist svg, .file-tree .twist svg { width: 14px; height: 14px; color: var(--muted); }
+.twist.open { transform: rotate(90deg); }
+.file-none { display: none; }
+@media (min-width: 900px) {
+  .explorer { grid-template-columns: 300px minmax(0, 1fr); }
+  .file-none { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 420px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
+  .file-none > svg { width: 40px; height: 40px; }
+  .file-none p { margin: 0; }
+  .file-none .btn { display: inline-flex; align-items: center; gap: 7px; }
+  .file-pane.text .note-text.code { min-height: 56vh; }
+  .file-pane.text > .sheet-back { position: static; display: block; padding: 0; background: none; }
+  .file-pane.text > .sheet-back > .sheet { width: 100%; max-height: none; box-shadow: none; border: 1px solid var(--line); }
+}
+.small-rich .rich-page { min-height: 130px; }
+.small-rich .tiptap { min-height: 110px; }
+.small-rich .rich-end { min-height: 30px; }
+@media (max-width: 760px) {
+  .list-tools .btn.small { padding-inline: 10px; }
+}
+/* The renderer draws nothing in a mixed colour that an icon takes over. */
+.module .m-icon svg { color: var(--c); }
+/* A window of the usual size has room for the names, with a shorter search. */
+@media (min-width: 960px) and (max-width: 1200px) {
+  .top nav.nav { max-width: none; }
+  .top .nav .label { display: inline; }
+  .top .top-search { max-width: 330px; }
+}
+.page-head .spacer { flex: 1; }
+.bulk-bar .choice { gap: 0; }
+.bulk-bar .choice .menu-list { top: auto; bottom: 110%; }
+.bulk-bar .choice > .btn { min-height: 34px; padding: 5px 12px; font-size: .88rem; }

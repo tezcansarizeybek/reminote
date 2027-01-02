@@ -5,7 +5,9 @@ use super::food::{
     self, AISLES, UNITS, aisle, aisle_order, amount, days_left, guess_aisle, unit_label,
 };
 use crate::{
+    home::{Screen, use_add},
     language::{self, t, with},
+    menu::{More, use_menu},
     plan::{
         dates::{iso, local, parse},
         items::{on, words},
@@ -97,7 +99,7 @@ pub fn sort_key(name: &str) -> Vec<(u32, bool)> {
     food::key(name).chars().map(letter).collect()
 }
 #[component]
-fn Adding(hint: String, onadd: EventHandler<String>) -> Element {
+fn Adding(hint: String, onadd: EventHandler<String>, children: Element) -> Element {
     let mut line = use_signal(String::new);
     let mut add = move || {
         let text = line().trim().to_owned();
@@ -109,6 +111,7 @@ fn Adding(hint: String, onadd: EventHandler<String>) -> Element {
     rsx! {
         div { class: "line-add",
             Line { value: line(), hint, oninput: move |v| line.set(v), onenter: move |_| add() }
+            {children}
             button { class: "btn primary", onclick: move |_| add(), Icon { d: icon::PLUS } span { class: "hide-narrow", {t("admin.ekle")} } }
         }
     }
@@ -124,8 +127,9 @@ pub fn finds(query: &str, text: &str) -> bool {
 #[component]
 pub fn Shopping() -> Element {
     let account = use_context::<Account>();
-    let query = use_signal(String::new);
+    let query = use_context::<Screen>().query;
     let mut editing = use_signal(|| None::<String>);
+    use_add(move || editing.set(Some(String::new())));
     let mut asked = use_signal(|| false);
     let mut scanning = use_signal(|| false);
     let mut items = account.records().records("shopping");
@@ -148,8 +152,9 @@ pub fn Shopping() -> Element {
     };
     let gone: Vec<String> = bought.iter().map(|i| words(i, "id").to_owned()).collect();
     rsx! {
-        Adding { hint: t("shopping.orn_sut_1_kg_domates"), onadd: move |text: String| for product in split(&text) { add_to_shopping(account, &product, None, None); } }
-        div { class: "page-head", if !nothing { Search { value: query, hint: t("shopping.listede_ara") } } button { class: "btn", onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } {t("barcode.okut")} } }
+        Adding { hint: t("shopping.orn_sut_1_kg_domates"), onadd: move |text: String| for product in split(&text) { add_to_shopping(account, &product, None, None); },
+            button { class: "icon-btn", r#type: "button", title: t("barcode.okut"), aria_label: t("barcode.okut"), onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } }
+        }
         if scanning() { Barcode { onclose: move |_| scanning.set(false), onfound: move |(name, aisle): (String, String)| { add_to_shopping(account, &name, Some(&aisle), None); } } }
         if nothing { Empty { d: icon::CART, text: t("shopping.liste_bos_ekle_ile_urun_ekleyin") } }
         else if open.is_empty() && bought.is_empty() { Empty { d: icon::CART, text: t("fridge.eslesen_urun_yok") } }
@@ -186,8 +191,14 @@ fn ToBuy(item: Doc, onopen: EventHandler<String>) -> Element {
     let (id, bought) = (words(&item, "id").to_owned(), on(&item, "checked"));
     let much = amount(quantity(&item), words(&item, "unit"));
     let (name, shared) = (words(&item, "name").to_owned(), space(&item));
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onopen(id.clone()))
+    };
+    let menu = use_menu("shopping", id.clone(), edit, None);
+    let more = id.clone();
     rsx! {
-        div { class: if bought { "item checked" } else { "item" },
+        div { class: if bought { "item checked" } else { "item" }, oncontextmenu: menu,
             input { r#type: "checkbox", checked: bought, aria_label: format!("{}: {name}", t("shopping.alindi")), onclick: move |e| e.stop_propagation(),
                 oninput: move |_| { let mut item = item.clone(); item.insert("checked".into(), (!bought).into()); account.put("shopping", item); } }
             button { class: "link grow", onclick: move |_| onopen(id.clone()),
@@ -195,16 +206,18 @@ fn ToBuy(item: Doc, onopen: EventHandler<String>) -> Element {
                 if !much.is_empty() { div { class: "sub", "{much}" } }
                 Shared { space: shared }
             }
+            More { coll: "shopping", id: more, onedit: edit }
         }
     }
 }
 #[component]
 pub fn Fridge() -> Element {
     let account = use_context::<Account>();
-    let query = use_signal(String::new);
+    let query = use_context::<Screen>().query;
     let mut soon = use_signal(|| false);
     let mut scanning = use_signal(|| false);
     let mut editing = use_signal(|| None::<String>);
+    use_add(move || editing.set(Some(String::new())));
     let left = |i: &Doc| days_left(words(i, "expires_at")).unwrap_or(i64::MAX);
     let mut items = account.records().records("fridge");
     let nothing = items.is_empty();
@@ -222,20 +235,20 @@ pub fn Fridge() -> Element {
         account.put("fridge", record(item));
     };
     rsx! {
-        Adding { hint: t("fridge.or_1_kg_domates"), onadd: add }
-        div { class: "page-head", span { class: "spacer" } button { class: "btn", onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } {t("barcode.okut")} } }
+        Adding { hint: t("fridge.or_1_kg_domates"), onadd: add, if nothing { button { class: "btn", r#type: "button", title: t("barcode.okut"), aria_label: t("barcode.okut"), onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } } } }
         if scanning() { Barcode { onclose: move |_| scanning.set(false), onfound: move |(name, aisle): (String, String)| {
             let item = json!({"quantity": 1., "unit": "pcs", "category": aisle, "name": name, "expires_at": null, "_space": account.place("fridge")});
             account.put("fridge", record(item));
         } } }
         if !nothing {
             div { class: "page-head",
-                Search { value: query, hint: t("fridge.buzdolabinda_ara") }
                 div { class: "seg",
                     for (only, label) in [(false, "fridge.tumu"), (true, "fridge.tarihi_yakin")] {
                         button { class: if soon() == only { "on" }, aria_pressed: soon() == only, onclick: move |_| soon.set(only), {t(label)} }
                     }
                 }
+                span { class: "spacer" }
+                button { class: "btn small", onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } {t("barcode.okut")} }
             }
         }
         if items.is_empty() { Empty { d: icon::FRIDGE, text: t(if nothing { "fridge.buzdolabi_bos_ekle_ile_urun_ekleyin" } else { "fridge.eslesen_urun_yok" }) } }
@@ -303,8 +316,14 @@ fn AtHome(item: Doc, onopen: EventHandler<String>) -> Element {
             account.say(with("fridge.bitti", &product));
         }
     };
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onopen(id.clone()))
+    };
+    let menu = use_menu("fridge", id.clone(), edit, None);
+    let more = id.clone();
     rsx! {
-        div { class: "item",
+        div { class: "item", oncontextmenu: menu,
             button { class: "link grow", onclick: move |_| onopen(id.clone()),
                 div { class: "name", "{name}" }
                 div { class: "sub", "{much}" }
@@ -313,6 +332,7 @@ fn AtHome(item: Doc, onopen: EventHandler<String>) -> Element {
             if let Some((class, text)) = pill { span { class, title: "{day}", "{text}" } }
             button { class: "icon-btn", title: "{use_label}", aria_label: "{use_label}", onclick: consume, Icon { d: icon::MINUS } }
             button { class: "icon-btn", title: t("fridge.alisveris_listesine_ekle"), aria_label: t("fridge.alisveris_listesine_ekle"), onclick: to_list, Icon { d: icon::CART } }
+            More { coll: "fridge", id: more, onedit: edit }
         }
     }
 }
@@ -326,7 +346,13 @@ fn ProductEditor(coll: &'static str, id: String, onclose: EventHandler<()>) -> E
     let much = use_signal(|| quantity(&start).map(|q| q.to_string()).unwrap_or_default());
     let mut unit = use_signal(|| words(&start, "unit").to_owned());
     let mut category = use_signal(|| words(&start, "category").to_owned());
-    let who = use_signal(|| space(&start));
+    let who = use_signal(|| {
+        if id.is_empty() {
+            account.place(coll)
+        } else {
+            space(&start)
+        }
+    });
     let before = parse(words(&start, "expires_at")).map(|d| d.date_naive());
     let mut day = use_signal(|| before);
     let bad = name().trim().is_empty() || read_number(&much()).is_none();
@@ -346,6 +372,7 @@ fn ProductEditor(coll: &'static str, id: String, onclose: EventHandler<()>) -> E
     let mut aisles: Vec<_> = AISLES.iter().map(|a| (a.0.to_owned(), t(a.1))).collect();
     own(&mut aisles, category(), category());
     let gone = id.clone();
+    let new = id.is_empty();
     let save = move |_| {
         let Some(number) = read_number(&much()).filter(|_| !name().trim().is_empty()) else {
             return;
@@ -377,7 +404,7 @@ fn ProductEditor(coll: &'static str, id: String, onclose: EventHandler<()>) -> E
         onclose(());
     };
     rsx! {
-        Sheet { title: t("fridge.urunu_duzenle"), onclose,
+        Sheet { title: t(if !new { "fridge.urunu_duzenle" } else if fridge { "create.buzdolabina_urun_ekle" } else { "create.alisverise_urun_ekle" }), onclose,
             Field { label: t("fridge.urun"), value: name }
             Field { label: t("fridge.miktar"), value: much, bad: read_number(&much()).is_none() }
             div { class: "fields",
@@ -386,7 +413,7 @@ fn ProductEditor(coll: &'static str, id: String, onclose: EventHandler<()>) -> E
                 if fridge { DayField { label: t("fridge.son_kullanma"), value: day(), onchoose: move |d| day.set(d) } }
                 Who { coll, value: who }
             }
-            FormFoot { bad, onsave: save, onclose, onremove: move |_| account.remove(coll, &gone) }
+            FormFoot { bad, onsave: save, onclose, onremove: (!new).then(|| EventHandler::new(move |_| account.remove(coll, &gone))) }
         }
     }
 }

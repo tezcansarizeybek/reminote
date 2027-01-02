@@ -6,7 +6,8 @@ use super::{
     items::{Item, Sort, items},
 };
 use crate::{
-    home::{Look, Screen},
+    home::{Look, Screen, use_add},
+    house::stock::finds,
     language::{self, t, with},
     session::Account,
     ui::{Held, Icon, icon},
@@ -62,10 +63,12 @@ fn time(i: &Item) -> String {
 #[component]
 pub fn Calendar() -> Element {
     let account = use_context::<Account>();
-    let screen = use_context::<Screen>();
+    let mut screen = use_context::<Screen>();
     let mut cursor = use_signal(today);
     let mut open = use_signal(|| None::<NaiveDate>);
     let held = use_context_provider(Held::new);
+    // On the day that is open
+    use_add(move || screen.editor.set(Some(Open::New(*open.peek()))));
     let (look, first) = ((screen.look)(), language::week_start());
     let days = match look {
         Look::Month => month_grid(cursor(), first),
@@ -74,20 +77,17 @@ pub fn Calendar() -> Element {
             .collect(),
     };
     let client = account.records();
-    let all = items(
+    let mut all = items(
         &client.records("notes"),
         &client.records("plans"),
         &client.uid().unwrap_or_default(),
         true,
     );
+    all.retain(|i| finds(&(screen.query)(), &i.title));
     let mut entries = by_day(all.clone(), &days);
     let title = match look {
         Look::Month => language::month(cursor()),
-        Look::Week => format!(
-            "{} – {}",
-            language::short_day(days[0]),
-            language::plain_day(days[6])
-        ),
+        Look::Week => language::span(days[0], days[6]),
     };
     let mut step = move |by: i64| {
         let to = match look {
@@ -112,7 +112,7 @@ pub fn Calendar() -> Element {
     rsx! {
         section { class: if open().is_some() { "view calendar {looks} has-panel" } else { "view calendar {looks}" },
             div { class: "page-head",
-                h2 { class: "module-heading", "{title}" }
+                h2 { class: "module-heading", Icon { d: icon::CALENDAR } "{title}" }
                 div { class: "cal-nav",
                     button { class: "icon-btn", aria_label: t("calendar.onceki"), onclick: move |_| step(-1), "‹" }
                     button { class: "btn small", "data-today": "true", onclick: move |_| cursor.set(today()), {t("tasks.bugun")} }

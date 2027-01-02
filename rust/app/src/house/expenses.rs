@@ -6,11 +6,13 @@ use super::{
         budget_progress, entries, guess_category, is_income, label, main_currency, period, within,
     },
     recurring::{Coming, Recurring, repeat_entry},
-    stock::{Search, finds},
+    stock::finds,
 };
 use crate::{
     amounts::{self, money},
+    home::{Screen, use_add},
     language::{self, t, with, with_two},
+    menu::{More, use_menu},
     plan::{
         dates::{Repeat, add, add_months, iso, local, today},
         editor::repeat_label,
@@ -63,7 +65,8 @@ pub fn Expenses() -> Element {
     let mut day = use_signal(|| period_day(account));
     let mut month = use_signal(|| period(today(), day()));
     let mut over = use_signal(|| None::<Over>);
-    let query = use_signal(String::new);
+    use_add(move || over.set(Some(Over::Entry(None, false))));
+    let query = use_context::<Screen>().query;
     let client = account.records();
     let docs = client.records("expenses");
     let all = entries(&docs);
@@ -122,7 +125,7 @@ pub fn Expenses() -> Element {
     let currency = main.clone();
     rsx! {
         div { class: "page-head",
-            button { class: "btn primary", onclick: move |_| over.set(Some(Over::Entry(None, false))), Icon { d: icon::PLUS } {t("create.harcama_ekle")} }
+            h2 { class: "module-heading", Icon { d: icon::WALLET } {t("home.harcamalar")} }
             button { class: "btn", onclick: move |_| over.set(Some(Over::Entry(None, true))), Icon { d: icon::COINS } {t("expenses.gelir_ekle")} }
             button { class: "btn", onclick: move |_| over.set(Some(Over::Budgets)), Icon { d: icon::CHART } {t("budgets.butceler")} }
             button { class: "btn", onclick: move |_| over.set(Some(Over::Recurring(None))), Icon { d: icon::REPEAT } {t("recurring.tekrarlayanlar")} }
@@ -131,7 +134,7 @@ pub fn Expenses() -> Element {
         div { class: "period-panel",
             div { class: "period-nav", role: "group", aria_label: t("expenses.harcama_donemi"),
                 button { class: "icon-btn", aria_label: t("expenses.onceki_donem"), onclick: move |_| month.set(add_months(month(), -1, 1)), "‹" }
-                b { {language::plain_day(start)} " – " {language::plain_day(add(end, -1))} }
+                b { {language::span(start, add(end, -1))} }
                 button { class: "icon-btn", aria_label: t("expenses.sonraki_donem"), disabled: latest, onclick: move |_| month.set(add_months(month(), 1, 1)), "›" }
             }
             button { class: "btn", onclick: move |_| over.set(Some(Over::Day)), {t("expenses.donem_gunu")} }
@@ -161,7 +164,6 @@ pub fn Expenses() -> Element {
                 }
             }
         }
-        if !all.is_empty() { div { class: "day-search", Search { value: query, hint: t("expenses.harcamalarda_ara") } } }
         if days.is_empty() { Empty { d: icon::WALLET, text: t("expenses.bu_donemde_kayit_yok") } }
         for (day, list) in days {
             div { key: "{day}", class: "list",
@@ -197,10 +199,17 @@ fn Row(entry: Entry, onopen: EventHandler<String>) -> Element {
     } else {
         entry.note.clone()
     };
+    let id = entry.id.clone();
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onopen(id.clone()))
+    };
+    let menu = use_menu("expenses", id.clone(), edit, None);
     rsx! {
-        button { class: "item link", onclick: { let id = entry.id.clone(); move |_| onopen(id.clone()) },
-            div { class: "grow", div { class: "name", "{name}" } div { class: "sub", {label(&entry.category)} Shared { space: entry.space.clone() } } }
+        div { class: "item", oncontextmenu: menu,
+            button { class: "link grow", onclick: move |_| edit(()), div { class: "name", "{name}" } div { class: "sub", {label(&entry.category)} Shared { space: entry.space.clone() } } }
             b { class: if is_income(&entry.category) { "plus" }, {signed(entry.amount, &entry.currency, &entry.category)} }
+            More { coll: "expenses", id, onedit: edit }
         }
     }
 }

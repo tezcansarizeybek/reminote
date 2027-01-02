@@ -4,7 +4,8 @@ use super::{
     items::{Group, Item, Sort, items},
 };
 use crate::{
-    home::{Look, Screen, Tab},
+    home::{Look, Screen, Tab, use_add},
+    house::stock::finds,
     language::{self, t, with},
     reminders::AskToNotify,
     session::Account,
@@ -61,7 +62,7 @@ pub fn Looks() -> Element {
 #[component]
 pub fn AddOccasion() -> Element {
     let mut screen = use_context::<Screen>();
-    rsx! { button { class: "btn", onclick: move |_| screen.editor.set(Some(Open::Occasion)), Icon { d: icon::GIFT } {t("occasions.ozel_gun_ekle")} } }
+    rsx! { button { class: "btn small", onclick: move |_| screen.editor.set(Some(Open::Occasion)), Icon { d: icon::GIFT } {t("occasions.ozel_gun_ekle")} } }
 }
 /// What stands before an item: a box to tick, or for a special day, which nobody finishes, its sign.
 #[component]
@@ -109,13 +110,16 @@ pub fn Agenda() -> Element {
     let mut show = use_signal(|| None::<Sort>);
     let mut done = use_signal(|| false);
     let mut unfolded = use_signal(HashSet::<&str>::new);
+    let mut screen = use_context::<Screen>();
+    use_add(move || screen.editor.set(Some(Open::New(None))));
     let client = account.records();
-    let all = items(
+    let mut all = items(
         &client.records("notes"),
         &client.records("plans"),
         &client.uid().unwrap_or_default(),
         done(),
     );
+    all.retain(|i| finds(&(screen.query)(), &i.title));
     let count = |s: Sort| all.iter().filter(|i| i.sort == s).count();
     let sorts: Vec<_> = SORTS
         .iter()

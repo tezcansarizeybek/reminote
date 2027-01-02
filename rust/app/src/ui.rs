@@ -290,6 +290,12 @@ pub fn Sheet(
         }
     }
 }
+/// A browser gives the keyboard only to what is shown already, and hears of a new part before its surroundings change.
+async fn appeared() {
+    if cfg!(target_arch = "wasm32") {
+        crate::platform::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
 /// One line to write in. The renderer draws no `placeholder` of its own yet, so it is drawn over the empty line.
 #[component]
 pub fn Line(
@@ -305,7 +311,7 @@ pub fn Line(
     rsx! {
         div { class: "line",
             input {
-                r#type: "text", onmounted: move |e| async move { if first { let _ = e.set_focus(true).await; } }, value: "{value}", placeholder: "{hint}", aria_label: "{hint}", oninput: move |e| oninput(e.value()),
+                r#type: "text", onmounted: move |e| async move { if first { appeared().await; let _ = e.set_focus(true).await; } }, value: "{value}", placeholder: "{hint}", aria_label: "{hint}", oninput: move |e| oninput(e.value()),
                 onkeydown: move |e| if e.key() == Key::Named(NamedKey::Enter) { e.prevent_default(); onenter(()) },
             }
             if empty { span { class: "ghost", "aria-hidden": "true", "{hint}" } }

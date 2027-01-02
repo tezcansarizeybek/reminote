@@ -11,8 +11,10 @@ use super::{
 };
 use crate::{
     comments::Count,
-    home::Screen,
+    home::{Screen, use_add},
+    house::stock::finds,
     language::{t, with, with_two},
+    menu::{More, use_menu},
     session::Account,
     ui::{Ask, DayField, Held, Icon, Line, Sheet, Who, icon},
 };
@@ -71,6 +73,7 @@ fn Boards(plans: Vec<Doc>) -> Element {
     let mut mine: Vec<Doc> = plans.iter().filter(given).cloned().collect();
     mine.sort_by_key(|c| (due(c).is_none(), due(c), rank(words(c, "priority"))));
     let count = mine.len();
+    use_add(move || editing.set(true));
     rsx! {
         div { class: "page-head",
             h2 { class: "module-heading", {t("planning.panolar")} }
@@ -89,7 +92,7 @@ fn Boards(plans: Vec<Doc>) -> Element {
             }
         }
         div { class: "board-grid",
-            for b in boards(&plans) {
+            for b in boards(&plans).into_iter().filter(|b| finds(&(screen.query)(), &format!("{} {}", words(b, "title"), words(b, "description")))) {
                 {
                     let done = progress(&board_cards(&plans, words(&b, "id")));
                     let columns = milestones(&plans, words(&b, "id"));
@@ -315,11 +318,16 @@ fn Board(board: Doc, plans: Vec<Doc>) -> Element {
     let all = board_cards(&plans, words(&board, "id"));
     let (done, columns) = (progress(&all), milestones(&plans, words(&board, "id")));
     let given = |c: &Doc| assignees(c).iter().any(|a| a.0 == me);
-    let wanted = |c: &Doc| match filter() {
-        Filter::All => true,
-        Filter::Open => !on(c, "done"),
-        Filter::Mine => given(c),
-        Filter::Late => late(c),
+    let wanted = |c: &Doc| {
+        finds(
+            &(screen.query)(),
+            &format!("{} {}", words(c, "title"), words(c, "content")),
+        ) && match filter() {
+            Filter::All => true,
+            Filter::Open => !on(c, "done"),
+            Filter::Mine => given(c),
+            Filter::Late => late(c),
+        }
     };
     // Open cards and hours per person
     let mut load: BTreeMap<String, (String, usize, f64)> = BTreeMap::new();
@@ -476,6 +484,7 @@ fn Card(card: Doc, me: String, onput: EventHandler<String>) -> Element {
     let here = format!("{}/{key}", words(&card, "milestone_id"));
     let (over, into, hold, open) = (here.clone(), here.clone(), key.clone(), key.clone());
     let text = words(&card, "content").to_owned();
+    let shown = crate::plan::tasks::beginning(&text, 180);
     let items = checklist(&text);
     let ticked = items.iter().filter(|i| i.1).count();
     let marks = [
@@ -490,8 +499,13 @@ fn Card(card: Doc, me: String, onput: EventHandler<String>) -> Element {
         .fold(format!("plan-card prio-{}", priority(&card)), |all, m| {
             all + " " + m.0
         });
+    let edit = {
+        let id = key.clone();
+        use_callback(move |()| screen.editor.set(Some(Open::Card(id.clone()))))
+    };
+    let menu = use_menu("plans", key.clone(), edit, None);
     rsx! {
-        article { class, tabindex: "0",
+        article { class, tabindex: "0", oncontextmenu: menu,
             onmousedown: move |e| held.take_up(&e, &hold),
             onmousemove: move |e| { e.stop_propagation(); held.pass(&over) },
             onmouseup: move |e| { e.stop_propagation(); onput(into.clone()) },
@@ -500,8 +514,9 @@ fn Card(card: Doc, me: String, onput: EventHandler<String>) -> Element {
                 input { r#type: "checkbox", checked: done, aria_label: t("planning.tamamlandi"), onclick: move |e| e.stop_propagation(),
                     oninput: { let card = card.clone(); move |_| account.tick("plans", &card, !done) } }
                 span { class: "title", {words(&card, "title")} }
+                More { coll: "plans", id: key.clone(), onedit: edit }
             }
-            if items.is_empty() && !text.trim().is_empty() { div { class: "md", {text.trim().lines().take(4).collect::<Vec<_>>().join("\n")} } }
+            if items.is_empty() && !shown.is_empty() { div { class: "md", "{shown}" } }
             div { class: "meta",
                 Due { plan: card.clone() } Priority { card: card.clone() } Hard { card: card.clone() } Time { card: card.clone() }
                 if !items.is_empty() { span { class: "tree-count", "☑ {ticked}/{items.len()}" } }

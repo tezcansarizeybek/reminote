@@ -7,6 +7,7 @@ use super::{
 use crate::{
     comments::Comments,
     language::{self, t, with, with_two},
+    rich::{Bar, RichText, use_hand},
     session::Account,
     ui::{Ask, Choice, Icon, Sheet, icon, read_time},
 };
@@ -165,7 +166,8 @@ pub fn CardEditor(id: String, onclose: EventHandler<()>) -> Element {
 
     let at = due(&card);
     let mut title = use_signal(|| words(&card, "title").to_owned());
-    let mut content = use_signal(|| words(&card, "content").to_owned());
+    let content = use_signal(|| words(&card, "content").to_owned());
+    let hand = use_hand(use_signal(|| crate::house::stock::space(&card)));
     let mut done = use_signal(|| on(&card, "done"));
     let mut column = use_signal(|| words(&card, "milestone_id").to_owned());
     let day = use_signal(|| at.map(|d| d.date_naive()));
@@ -281,7 +283,8 @@ pub fn CardEditor(id: String, onclose: EventHandler<()>) -> Element {
         Sheet { title: t("notes.gorev"), onclose,
             label { class: "check-row", input { r#type: "checkbox", checked: done(), oninput: move |_| done.toggle() } {t("planning.tamamlandi")} }
             label { class: "field", {t("planning.baslik")} input { r#type: "text", value: "{title}", oninput: move |e| title.set(e.value()) } }
-            label { class: "field", {t("planning.aciklama")} textarea { rows: "5", value: "{content}", oninput: move |e| content.set(e.value()) } }
+            p { class: "opts-label", {t("planning.aciklama")} }
+            div { class: "rich small-rich", Bar { hand } RichText { text: content, label: t("planning.aciklama"), hand, oninput: |_| () } }
             When { day, time }
             div { class: "fields",
                 Choice { label: t("planning.kilometre_tasi"), value: column(), options: columns, onchoose: move |c| column.set(c) }

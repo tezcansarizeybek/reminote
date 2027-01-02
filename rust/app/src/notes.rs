@@ -3,10 +3,11 @@
 use crate::{
     comments::{Comments, Count},
     history::History,
-    home::Screen,
-    house::stock::{Search, finds, space},
+    home::{Screen, use_add},
+    house::stock::{finds, space},
     language::{self, either, t, with},
     markdown::{Markdown, plain},
+    menu::{Bulk, More, Picked, Scopes, pick, shows, use_menu, use_scope},
     pictures,
     plan::{
         board::toggle_item,
@@ -27,7 +28,10 @@ use dioxus::{
 };
 use reminote_client::{Doc, merge::merge_record};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 /// Its title, or the beginning of its text.
 pub fn title_of(n: &Doc) -> String {
@@ -70,15 +74,25 @@ pub fn tags(n: &Doc) -> Vec<String> {
 pub fn Notes() -> Element {
     let account = use_context::<Account>();
     let mut screen = use_context::<Screen>();
-    let query = use_signal(String::new);
+    let query = use_context::<Screen>().query;
     let mut templates = use_signal(|| false);
     let mut tag = use_signal(|| None::<String>);
     let mut inside = use_signal(|| None::<String>);
-    let client = account.records();
-    let all: Vec<Doc> = client
+    let mut picked: Picked = use_signal(|| None);
+    use_add(move || {
+        let folder = inside.peek().clone().unwrap_or_default();
+        screen.editor.set(Some(Open::note_in(folder)));
+    });
+    let (client, scope) = (account.records(), use_scope()());
+    let everywhere: Vec<Doc> = client
         .records("notes")
         .into_iter()
         .filter(|n| !is_todo(n) && !is_special(n))
+        .collect();
+    let all: Vec<Doc> = everywhere
+        .iter()
+        .filter(|n| shows(&scope, space(n).as_deref()))
+        .cloned()
         .collect();
     let here = inside().filter(|f| all.iter().any(|n| folder(n).as_ref() == Some(f)));
     let chosen = tag().filter(|t| all.iter().any(|n| tags(n).contains(t)));
@@ -112,17 +126,21 @@ pub fn Notes() -> Element {
         .cloned()
         .collect();
     list.sort_by(order);
+    let shown = list.clone();
     let (pinned, rest): (Vec<Doc>, Vec<Doc>) = list.into_iter().partition(|n| on(n, "is_pinned"));
     let (both, none) = (
         !pinned.is_empty() && !rest.is_empty(),
         pinned.is_empty() && rest.is_empty(),
     );
-    let folder_now = here.clone();
     rsx! {
         div { class: "page-head",
-            if !all.is_empty() { Search { value: query, hint: t("home.notlarda_ara") } }
-            button { class: "btn", onclick: move |_| templates.set(true), Icon { d: icon::LAYOUT } {t("templates.sablondan")} }
-            button { class: "btn primary", onclick: move |_| screen.editor.set(Some(Open::NewNote { title: String::new(), content: String::new(), folder: folder_now.clone().unwrap_or_default(), tags: vec![] })), Icon { d: icon::PLUS } {t("shortcuts.yeni_not")} }
+            Scopes { scope, records: everywhere }
+        }
+        div { class: "toolbar list-tools",
+            span { class: "status", {with("notes.kayit", all.len())} }
+            span { class: "spacer" }
+            button { class: "btn small", onclick: move |_| templates.set(true), Icon { d: icon::LAYOUT } {t("templates.sablondan")} }
+            button { class: if picked().is_some() { "btn small on" } else { "btn small" }, "data-select-mode": "true", aria_pressed: picked().is_some(), onclick: move |_| { let on = picked.peek().is_some(); picked.set((!on).then(BTreeSet::new)) }, Icon { d: icon::LIST_CHECKS } {t("bulk.sec")} }
         }
         if templates() { Templates { onclose: move |_| templates.set(false), onopen: move |open| { templates.set(false); screen.editor.set(Some(open)) } } }
         if used.len() > 1 || chosen.is_some() {
@@ -147,13 +165,14 @@ pub fn Notes() -> Element {
         for (label, list) in [("notes.sabitlenenler", pinned), ("notes.digerleri", rest)] {
             if !list.is_empty() {
                 if both { h3 { class: "section-title", {t(label)} } }
-                div { class: "note-grid", for n in list { Card { key: "{words(&n, \"id\")}", note: n } } }
+                div { class: if picked().is_some() { "note-grid selecting" } else { "note-grid" }, for n in list { Card { key: "{words(&n, \"id\")}", note: n, picked } } }
             }
         }
+        Bulk { picked, shown }
     }
 }
 #[component]
-fn Card(note: Doc) -> Element {
+fn Card(note: Doc, picked: Picked) -> Element {
     let account = use_context::<Account>();
     let mut screen = use_context::<Screen>();
     let n = note;
@@ -194,12 +213,25 @@ fn Card(note: Doc) -> Element {
             }
         }
     };
-    let (open, key_open) = (id.clone(), id.clone());
+    let chosen = picked().is_some_and(|ids| ids.contains(&id));
+    let open = {
+        let id = id.clone();
+        use_callback(move |()| {
+            if picked.peek().is_some() {
+                pick(picked, &id);
+            } else {
+                screen.editor.set(Some(Open::Note(id.clone())));
+            }
+        })
+    };
+    let menu = use_menu("notes", id.clone(), open, Some(picked));
+    let changed = changed_on(&n);
     rsx! {
-        article { class: format!("card note {}{color}", if pinned { "pinned " } else { "" }), tabindex: "0", onclick: move |_| screen.editor.set(Some(Open::Note(open.clone()))),
-            onkeydown: move |e| if e.key() == Key::Named(NamedKey::Enter) { screen.editor.set(Some(Open::Note(key_open.clone()))) },
+        article { class: format!("card note {}{}{color}", if pinned { "pinned " } else { "" }, if chosen { "selected " } else { "" }), tabindex: "0", oncontextmenu: menu, onclick: move |_| open(()),
+            onkeydown: move |e| if e.key() == Key::Named(NamedKey::Enter) { open(()) },
             h3 { span { class: "title", "{title}" }
                 button { class: "pin-toggle", aria_pressed: pinned, aria_label: t(if pinned { "notes.sabitlemeyi_kaldir" } else { "notes.sabitle" }), onclick: pin, Icon { d: icon::PIN } }
+                More { coll: "notes", id: id.clone(), onedit: open, picked }
             }
             if !short.trim().is_empty() { Markdown { text: short, oncheck: check } }
             div { class: "meta",
@@ -207,9 +239,16 @@ fn Card(note: Doc) -> Element {
                 for tag in tags { span { key: "{tag}", class: "tag", "#{tag}" } }
                 crate::ui::Shared { space: shared }
                 Count { id }
+                span { class: "grow" }
+                if let Some(day) = changed { span { "{day}" } }
             }
         }
     }
+}
+/// The day it was last written in.
+fn changed_on(n: &Doc) -> Option<String> {
+    let at = crate::plan::dates::parse(words(n, "updated_at"))?;
+    Some(language::short_day(at.date_naive()))
 }
 fn color_of(n: &Doc) -> String {
     Some(words(n, "color"))

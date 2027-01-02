@@ -5,8 +5,9 @@ use super::{
     stock::{Search, finds, quantity, sort_key, space},
 };
 use crate::{
-    home::{Screen, Tab},
+    home::{Screen, Tab, use_add},
     language::{self, t, with},
+    menu::{More, use_menu},
     plan::{
         dates::{add, start_of_week, today},
         items::{on, words},
@@ -176,6 +177,16 @@ pub fn Meals() -> Element {
     let account = use_context::<Account>();
     let mut monday = use_signal(|| start_of_week(today(), Weekday::Mon));
     let mut over = use_signal(|| None::<Over>);
+    use_add(move || {
+        let week = *monday.peek();
+        let day = if (week..add(week, 7)).contains(&today()) {
+            today()
+        } else {
+            week
+        };
+        over.set(Some(Over::Meal(None, day, "dinner")))
+    });
+    let query = use_context::<Screen>().query;
     let client = account.records();
     let (all, recipes) = (client.records("meals"), client.records("recipes"));
     let week = |start: NaiveDate| {
@@ -211,13 +222,14 @@ pub fn Meals() -> Element {
         })
         .collect();
     let (n, lack) = (here.len(), lacking.len());
+    let days = (0..7).map(|n| add(monday(), n));
     rsx! {
         div { class: "meal-toolbar",
             div { class: "meal-nav",
                 button { class: "icon-btn", aria_label: t("meals.onceki_hafta"), onclick: move |_| monday.set(add(monday(), -7)), "‹" }
                 button { class: "btn small", onclick: move |_| monday.set(start_of_week(today(), Weekday::Mon)), {t("meals.bu_hafta")} }
                 button { class: "icon-btn", aria_label: t("meals.sonraki_hafta"), onclick: move |_| monday.set(add(monday(), 7)), "›" }
-                b { class: "meal-range", {language::short_day(monday())} " – " {language::plain_day(add(monday(), 6))} }
+                b { class: "meal-range", {language::span(monday(), add(monday(), 6))} }
             }
             span { class: "spacer" }
             if !copies.is_empty() {
@@ -229,14 +241,14 @@ pub fn Meals() -> Element {
             if any { span { class: if lack > 0 { "lacking" } else { "ok" }, {if lack > 0 { with("meals.eksik_malzeme", lack) } else { t("meals.malzemeler_tamam") }} } }
         }
         div { class: "meal-week",
-            for d in (0..7).map(|n| add(monday(), n)) {
+            for d in days {
                 section { key: "{d}", class: if d == today() { "meal-day today" } else { "meal-day" }, aria_label: language::long_day(d),
-                    header { b { {language::weekday(d)} } span { {language::short_day(d)} } }
+                    header { b { {language::weekday(d)} } span { {language::short_day(d)} } if d == today() { span { class: "pill", {t("meals.bugun")} } } }
                     for (key, label) in SLOTS {
                         div { key: "{key}", class: "meal-slot",
                             span { class: "slot-label", {t(label)} }
                             div { class: "slot-meals",
-                                for m in here.iter().filter(|m| day(m) == Some(d) && slot(m) == key) { Meal { key: "{words(m, \"id\")}", meal: m.clone(), known: recipes.iter().any(|r| words(r, "id") == words(m, "recipe_id")), onedit: move |id| over.set(Some(Over::Meal(Some(id), d, key))) } }
+                                for m in here.iter().filter(|m| finds(&query(), words(m, "title")) && day(m) == Some(d) && slot(m) == key) { Meal { key: "{words(m, \"id\")}", meal: m.clone(), known: recipes.iter().any(|r| words(r, "id") == words(m, "recipe_id")), onedit: move |id| over.set(Some(Over::Meal(Some(id), d, key))) } }
                             }
                             button { class: "slot-add", aria_label: format!("{} · {}", t(label), t("meals.ogun_ekle")), onclick: move |_| over.set(Some(Over::Meal(None, d, key))), Icon { d: icon::PLUS } }
                         }
@@ -258,16 +270,22 @@ fn Meal(meal: Doc, known: bool, onedit: EventHandler<String>) -> Element {
         words(&meal, "id").to_owned(),
         words(&meal, "recipe_id").to_owned(),
     );
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onedit(id.clone()))
+    };
+    let menu = use_menu("meals", id.clone(), edit, None);
     let people = meal
         .get("servings")
         .and_then(Value::as_f64)
         .filter(|n| *n > 0.);
     rsx! {
-        div { class: if known { "meal has-recipe" } else { "meal" }, title: words(&meal, "note"),
+        div { class: if known { "meal has-recipe" } else { "meal" }, title: words(&meal, "note"), oncontextmenu: menu,
             if known { button { class: "icon-btn", aria_label: t("meals.tarifi_ac"), title: t("meals.tarifi_ac"), onclick: move |_| { screen.recipe.set(Some(recipe.clone())); screen.tab.set(Tab::Recipes) }, Icon { d: icon::BOOK } } }
-            button { class: "link meal-title", onclick: move |_| onedit(id.clone()), {words(&meal, "title")} }
+            button { class: "link meal-title", onclick: move |_| edit(()), {words(&meal, "title")} }
             if let Some(n) = people { small { class: "meal-servings", {with("meals.kisilik", crate::amounts::number(n, 0, 1))} } }
             Shared { space: space(&meal) }
+            More { coll: "meals", id, onedit: edit }
         }
     }
 }

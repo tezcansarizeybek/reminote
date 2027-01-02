@@ -2,11 +2,13 @@
 use super::{
     elapsed::{Alert, Kind, Milestone, Remind, alerts, next_milestone, read, span},
     expenses::Clock,
-    stock::{Search, finds},
+    stock::finds,
 };
 use crate::{
     amounts::{self, days_away, length},
+    home::{Screen, use_add},
     language::{self, t, with, with_two},
+    menu::{More, use_menu},
     plan::{
         dates::{local, today},
         items::{on, words},
@@ -147,8 +149,9 @@ pub fn reading(c: &Doc, at: NaiveDateTime, now: NaiveDateTime) -> (String, Strin
 #[component]
 pub fn Counters() -> Element {
     let account = use_context::<Account>();
-    let query = use_signal(String::new);
+    let query = use_context::<Screen>().query;
     let mut editing = use_signal(|| None::<Option<String>>);
+    use_add(move || editing.set(Some(None)));
     let mut now = use_signal(|| Local::now().naive_local());
     use_future(move || async move {
         loop {
@@ -168,10 +171,6 @@ pub fn Counters() -> Element {
     });
     list.retain(|c| finds(&query(), words(c, "title")));
     rsx! {
-        div { class: "page-head",
-            if !nothing { Search { value: query, hint: t("counters.sayaclarda_ara") } }
-            button { class: "btn primary", onclick: move |_| editing.set(Some(None)), Icon { d: icon::PLUS } {t("counters.yeni_sayac")} }
-        }
         if list.is_empty() { Empty { d: icon::HOURGLASS, text: t(if nothing { "counters.henuz_sayac_yok" } else { "counters.eslesen_sayac_yok" }) } }
         div { class: "counter-grid",
             for c in list { Card { key: "{words(&c, \"id\")}", counter: c, now, onopen: move |id| editing.set(Some(Some(id))) } }
@@ -201,13 +200,19 @@ fn Card(counter: Doc, now: ReadSignal<NaiveDateTime>, onopen: EventHandler<Strin
         },
         date_text(&c, at),
     );
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onopen(id.clone()))
+    };
+    let menu = use_menu("counters", id.clone(), edit, None);
     rsx! {
-        button { class: format!("counter {}", color_class(words(&c, "color"))), onclick: move |_| onopen(id.clone()),
+        article { class: format!("counter {}", color_class(words(&c, "color"))), tabindex: "0", oncontextmenu: menu, onclick: move |_| edit(()),
             div { class: "counter-head",
                 if !words(&c, "emoji").is_empty() { span { class: "counter-emoji", {words(&c, "emoji")} } }
                 h3 { class: "counter-title", {words(&c, "title")} }
                 if remind(&c) != Remind::Never { span { class: "counter-bell", title: remind_label(remind(&c)), Icon { d: icon::BELL } } }
                 if on(&c, "pinned") { span { class: "counter-pin", title: t("counters.sabitlendi"), Icon { d: icon::PIN } } }
+                More { coll: "counters", id, onedit: edit }
             }
             div { class: "counter-live",
                 div { class: "counter-big", span { class: "counter-number", "{big}" } " " span { class: "counter-dir", "{way}" } }

@@ -129,6 +129,20 @@ pub fn long_day(d: NaiveDate) -> String {
 pub fn plain_day(d: NaiveDate) -> String {
     write(d, "%b %-d, %Y", "%Y年%-m月%-d日", "%-d %b %Y")
 }
+/// 1–31 Oca 2027, 28 Ara 2026 – 3 Oca 2027
+pub fn span(from: NaiveDate, to: NaiveDate) -> String {
+    use chrono::Datelike;
+    let same = (from.year(), from.month()) == (to.year(), to.month());
+    if same && !matches!(current(), "en" | "zh-CN" | "ja") {
+        return format!("{}–{}", from.day(), plain_day(to));
+    }
+    let start = if from.year() == to.year() {
+        short_day(from)
+    } else {
+        plain_day(from)
+    };
+    format!("{start} – {}", plain_day(to))
+}
 pub fn month_name(d: NaiveDate) -> String {
     d.format_localized("%B", names()).to_string()
 }
@@ -145,6 +159,11 @@ pub fn weekday_name(d: NaiveDate) -> String {
 }
 /// Cum
 pub fn weekday(d: NaiveDate) -> String {
+    if current() == "tr" {
+        // The locale data has "Prş" and "Cts", which nobody writes that way.
+        let names = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+        return names[chrono::Datelike::weekday(&d).num_days_from_monday() as usize].into();
+    }
     d.format_localized("%a", names()).to_string()
 }
 pub fn time(at: NaiveTime) -> String {

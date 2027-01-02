@@ -2,12 +2,13 @@
 use super::found::FromWeb;
 use super::{
     food,
-    stock::{Search, add_to_shopping, finds, quantity, sort_key, space},
+    stock::{add_to_shopping, finds, quantity, sort_key, space},
 };
 use crate::{
     amounts,
-    home::Screen,
+    home::{Screen, use_add},
     language::{t, with},
+    menu::{More, use_menu},
     plan::{dates::parse, items::words},
     session::Account,
     ui::{Choice, Empty, Field, FormFoot, Icon, Shared, Sheet, Who, icon},
@@ -252,10 +253,12 @@ pub fn line_of(i: &Ingredient) -> String {
 #[component]
 pub fn Recipes() -> Element {
     let account = use_context::<Account>();
-    let mut screen = use_context::<Screen>();
-    let query = use_signal(String::new);
+    let screen = use_context::<Screen>();
+    let query = use_context::<Screen>().query;
+    let mut editing = use_signal(|| None::<String>);
     let mut chosen = use_signal(|| None::<String>);
     let mut adding = use_signal(|| false);
+    use_add(move || adding.set(true));
     let mut searching = use_signal(|| false);
     let client = account.records();
     let mut all = client.records("recipes");
@@ -291,11 +294,9 @@ pub fn Recipes() -> Element {
         .collect();
     rsx! {
         div { class: "page-head",
-            if !all.is_empty() { Search { value: query, hint: t("recipes.tariflerde_veya_malzemelerde_ara") } }
             button { class: "btn", onclick: move |_| searching.set(true), Icon { d: icon::GLOBE } {t("recipes.web_de_tarif_ara")} }
-            button { class: "btn primary", onclick: move |_| adding.set(true), Icon { d: icon::PLUS } {t("recipes.yeni_tarif")} }
         }
-        if present.len() > 1 {
+        if !present.is_empty() {
             div { class: "chips note-tags",
                 button { class: if chosen().is_none() { "chip on" } else { "chip" }, onclick: move |_| chosen.set(None), {t("fridge.tumu")} }
                 for (key, label) in present { button { key: "{key}", class: if chosen().as_deref() == Some(key) { "chip on" } else { "chip" }, onclick: move |_| chosen.set(Some(key.into())), {t(label)} } }
@@ -304,16 +305,37 @@ pub fn Recipes() -> Element {
         if shown.is_empty() { Empty { d: icon::BOOK, text: t(if all.is_empty() { "recipes.henuz_tarif_yok_baglantidan_ekleyin_ya" } else { "recipes.eslesen_tarif_yok" }) } }
         div { class: "recipe-grid",
             for r in shown {
-                button { key: "{words(&r, \"id\")}", class: "recipe-card", onclick: { let id = words(&r, "id").to_owned(); move |_| screen.recipe.set(Some(id.clone())) },
-                    div { class: "body", b { {words(&r, "title")} }
-                        div { class: "sub", {kind_label(kind(&r))} if let Some(m) = minutes(&r) { " · " {with("recipes.time", m)} } " · " {t("recipes.malzeme").replace("{{p4}}", &ingredients(&r).len().to_string()).replace("{{p5}}", "")} }
-                        Shared { space: space(&r) }
-                    }
-                }
+                Tile { key: "{words(&r, \"id\")}", recipe: r, onedit: move |id| editing.set(Some(id)) }
             }
         }
+        if let Some(id) = editing() { RecipeEditor { id: Some(id), onclose: move |_| editing.set(None) } }
         if searching() { FromWeb { onclose: move |_| searching.set(false) } }
         if adding() { RecipeEditor { id: None, onclose: move |_| adding.set(false) } }
+    }
+}
+#[component]
+fn Tile(recipe: Doc, onedit: EventHandler<String>) -> Element {
+    let mut screen = use_context::<Screen>();
+    let (id, r) = (words(&recipe, "id").to_owned(), recipe);
+    let (more, open) = (id.clone(), id.clone());
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onedit(id.clone()))
+    };
+    let menu = use_menu("recipes", id.clone(), edit, None);
+    // The renderer draws no picture of an address in a style.
+    let picture = Some(words(&r, "image_url")).filter(|p| p.starts_with("https://"));
+    let time = minutes(&r).map_or_else(String::new, |m| format!(" · {}", with("recipes.time", m)));
+    let has = t("recipes.malzeme").replace("{{p4}}", &ingredients(&r).len().to_string());
+    rsx! {
+        article { class: "recipe-card", tabindex: "0", oncontextmenu: menu, onclick: move |_| screen.recipe.set(Some(open.clone())),
+            div { class: "img", if let Some(picture) = picture { img { src: "{picture}", alt: "", loading: "lazy" } } else { Icon { d: icon::UTENSILS } } }
+            div { class: "body", b { {words(&r, "title")} }
+                div { class: "sub", {has.replace("{{p5}}", &time)} }
+                Shared { space: space(&r) }
+            }
+            More { coll: "recipes", id: more, onedit: edit, floating: true }
+        }
     }
 }
 fn minutes(r: &Doc) -> Option<i64> {

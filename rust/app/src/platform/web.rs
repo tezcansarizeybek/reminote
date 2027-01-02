@@ -50,6 +50,41 @@ pub fn forget(name: &str) {
         let _ = s.remove_item(&format!("reminote.app.{name}"));
     }
 }
+/// "/" goes to the search at the top, unless one is writing.
+pub fn search_by_key() {
+    let hear = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|e: web_sys::KeyboardEvent| {
+        let Some(page) = window().document() else {
+            return;
+        };
+        let writing = page.active_element().is_some_and(|a| {
+            a.matches("input, textarea, [contenteditable]")
+                .unwrap_or(false)
+        });
+        if e.key() != "/" || writing || e.ctrl_key() || e.meta_key() || e.alt_key() {
+            return;
+        }
+        // Not under a dialog
+        if page.query_selector(".sheet-back").ok().flatten().is_some() {
+            return;
+        }
+        let find = page.query_selector(".top-search input, button.top-search");
+        let Some(found) = find
+            .ok()
+            .flatten()
+            .and_then(|f| f.dyn_into::<web_sys::HtmlElement>().ok())
+        else {
+            return;
+        };
+        e.prevent_default();
+        if found.tag_name() == "BUTTON" {
+            found.click();
+        } else {
+            let _ = found.focus();
+        }
+    });
+    let _ = window().add_event_listener_with_callback("keydown", hear.as_ref().unchecked_ref());
+    hear.forget();
+}
 /// Another tab or another app is in front.
 pub fn hidden() -> bool {
     window().document().is_some_and(|d| d.hidden())

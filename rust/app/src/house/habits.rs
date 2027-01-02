@@ -3,11 +3,13 @@
 use super::{
     expenses::Clock,
     habit::{Habit, Schedule, clock, spread},
-    stock::{Search, finds},
+    stock::finds,
 };
 use crate::{
     amounts,
+    home::{Screen, use_add},
     language::{self, t, with, with_two},
+    menu::{More, use_menu},
     plan::{
         dates::{add, start_of_week, today},
         items::words,
@@ -97,8 +99,9 @@ pub fn set_count(account: Account, id: &str, day: NaiveDate, change: impl FnOnce
 #[component]
 pub fn Habits() -> Element {
     let account = use_context::<Account>();
-    let query = use_signal(String::new);
+    let query = use_context::<Screen>().query;
     let mut editing = use_signal(|| None::<Option<String>>);
+    use_add(move || editing.set(Some(None)));
     let mut archive = use_signal(|| false);
     let list = all(account.records().records("habits"));
     let day = today();
@@ -116,10 +119,6 @@ pub fn Habits() -> Element {
         shown.iter().cloned().partition(Habit::archived);
     let (now, free): (Vec<Habit>, Vec<Habit>) = active.into_iter().partition(|h| h.is_due(day));
     rsx! {
-        div { class: "page-head",
-            if !list.is_empty() { Search { value: query, hint: t("habits.aliskanliklarda_ara") } }
-            button { class: "btn primary", onclick: move |_| editing.set(Some(None)), Icon { d: icon::PLUS } {t("habits.yeni_aliskanlik")} }
-        }
         if total > 0 {
             div { class: if done == total { "habit-today complete" } else { "habit-today" }, role: "status",
                 div { class: "habit-today-text", b { {t("tasks.bugun")} } span { {if done == total { t("habits.bugunun_hepsi_tamam") } else { with_two("habits.n_tamamlandi", done, total) }} } }
@@ -223,16 +222,21 @@ fn Card(habit: Habit, onopen: EventHandler<String>) -> Element {
         let id = id.clone();
         move |_| set_count(account, &id, day, |h| h.count(day) - 1)
     };
-    let open = id.clone();
+    let edit = {
+        let id = id.clone();
+        use_callback(move |()| onopen(id.clone()))
+    };
+    let menu = use_menu("habits", id.clone(), edit, None);
+    let more = id.clone();
     rsx! {
-        article { class: format!("habit {}{}{}", color_class(words(&h.0, "color")), if done { " is-done" } else { "" }, if archived { " archived" } else { "" }),
+        article { class: format!("habit {}{}{}", color_class(words(&h.0, "color")), if done { " is-done" } else { "" }, if archived { " archived" } else { "" }), oncontextmenu: menu,
             button { class: if done { "habit-check done" } else { "habit-check" }, disabled: archived, aria_pressed: done, aria_label: format!("{name}: {}", state(&h, day)), onclick: check,
                 Ring { share: n as f64 / goal as f64 }
                 span { class: "habit-check-face", if done { Icon { d: icon::CHECK } } else if sign.is_empty() { Icon { d: icon::HABIT } } else { "{sign}" } }
                 if goal > 1 { span { class: "habit-check-count", "{n}/{goal}" } }
             }
             div { class: "habit-main",
-                button { class: "link title", onclick: move |_| onopen(open.clone()), if !sign.is_empty() { "{sign} " } "{name}" }
+                button { class: "link title", onclick: move |_| edit(()), if !sign.is_empty() { "{sign} " } "{name}" }
                 div { class: "habit-sub", {schedule_text(&h)} if goal > 1 { " · " {with("habits.gunde_n", goal)} } if !h.rings().is_empty() { " · " Icon { d: icon::BELL } {ring_text(&h)} } }
                 div { class: "habit-stats",
                     span { class: if streak > 0 { "habit-stat streak hot" } else { "habit-stat streak" }, title: t("habits.seri"), Icon { d: icon::FLAME } {amounts::length(streak, unit)} }
@@ -241,6 +245,7 @@ fn Card(habit: Habit, onopen: EventHandler<String>) -> Element {
                     if n > 0 && goal > 1 && !archived { button { class: "habit-stat", title: t("habits.bugunu_geri_al"), aria_label: t("habits.bugunu_geri_al"), onclick: less, "−1" } }
                 }
             }
+            More { coll: "habits", id: more, onedit: edit }
             div { class: "habit-heat", role: "group", aria_label: with("habits.son_haftalar", WEEKS),
                 for d in (0..WEEKS * 7).map(|i| add(first, i)) {
                     if d > day { span { key: "{d}", class: "hm-cell future" } }

@@ -66,6 +66,8 @@ pub fn forget(name: &str) {
     let _ = fs::remove_file(data_dir().join(name));
 }
 /// The window's own system says nothing of being covered.
+/// The window tells of keys only what has the keyboard, so there is no key for the search.
+pub fn search_by_key() {}
 pub fn hidden() -> bool {
     false
 }

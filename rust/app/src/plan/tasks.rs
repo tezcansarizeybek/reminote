@@ -6,15 +6,21 @@ use super::{
     when::parse_when,
 };
 use crate::{
-    home::Screen,
+    home::{Screen, use_add},
+    house::stock::{finds, space},
     language::{self, t, with, with_two},
+    menu::{Bulk, More, Picked, Scopes, pick, shows, use_menu, use_scope},
     session::Account,
-    ui::{Ask, Icon, Line, Sheet, icon},
+    templates::Templates,
+    ui::{Ask, Icon, Line, Sheet, color_class, icon},
 };
 use chrono::Local;
 use dioxus::prelude::*;
 use reminote_client::Doc;
-use std::{cmp::Ordering, collections::BTreeMap};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
+};
 
 /// Pinned ones first.
 pub fn order(a: &Doc, b: &Doc) -> Ordering {
@@ -49,11 +55,30 @@ pub fn Tasks() -> Element {
     let mut done = use_signal(|| false);
     // The open folder; the list shows what is outside of all of them otherwise.
     let mut inside = use_signal(|| None::<String>);
-    let client = account.records();
-    let all: Vec<Doc> = client
+    let mut picked: Picked = use_signal(|| None);
+    let mut templates = use_signal(|| false);
+    use_add(move || screen.editor.set(Some(Open::New(None))));
+    let (client, scope) = (account.records(), use_scope()());
+    let everywhere: Vec<Doc> = client
         .records("notes")
         .into_iter()
         .filter(|n| is_todo(n) && !is_special(n))
+        .collect();
+    let query = (screen.query)();
+    let searching = !query.trim().is_empty();
+    let all: Vec<Doc> = everywhere
+        .iter()
+        .filter(|n| shows(&scope, space(n).as_deref()))
+        .filter(|n| {
+            let tags = n.get("tags").map(ToString::to_string);
+            let text = [
+                words(n, "title"),
+                words(n, "content"),
+                tags.as_deref().unwrap_or_default(),
+            ];
+            finds(&query, &text.join(" "))
+        })
+        .cloned()
         .collect();
     // Gone once its last to-do has left it
     let here = inside().filter(|f| all.iter().any(|n| folder(n).as_ref() == Some(f)));
@@ -69,8 +94,12 @@ pub fn Tasks() -> Element {
         }
     }
     let total = shown.len();
-    let mut list: Vec<Doc> = shown.into_iter().filter(|n| folder(n) == here).collect();
+    let mut list: Vec<Doc> = shown
+        .into_iter()
+        .filter(|n| searching && here.is_none() || folder(n) == here)
+        .collect();
     list.sort_by(order);
+    let visible = list.clone();
     let count = with(
         "notes.kayit",
         if here.is_some() { list.len() } else { total },
@@ -107,7 +136,16 @@ pub fn Tasks() -> Element {
         }
     };
     let mut add_too = add.clone();
+    let nothing = list.is_empty();
+    let (pinned, rest): (Vec<Doc>, Vec<Doc>) = list
+        .into_iter()
+        .partition(|n| n.get("is_pinned") == Some(&true.into()));
+    let both = !pinned.is_empty() && !rest.is_empty();
     rsx! {
+        div { class: "page-head",
+            Scopes { scope, records: everywhere.iter().filter(|n| n["is_done"] != true).cloned().collect::<Vec<_>>() }
+        }
+        if templates() { Templates { onclose: move |_| templates.set(false), onopen: move |open| { templates.set(false); screen.editor.set(Some(open)) } } }
         div { class: "line-add task-add",
             Line { value: title(), hint: t("tasks.hizli_ekle"), oninput: move |v| title.set(v), onenter: move |_| add() }
             button { class: "btn primary", onclick: move |_| add_too(), Icon { d: icon::PLUS } span { class: "hide-narrow", {t("admin.ekle")} } }
@@ -118,10 +156,13 @@ pub fn Tasks() -> Element {
                 button { class: if done() { "on" }, aria_pressed: done(), onclick: move |_| done.set(true), {t("notes.tamamlanan")} }
             }
             span { class: "status", "{count}" }
+            span { class: "spacer" }
+            button { class: "btn small", onclick: move |_| templates.set(true), Icon { d: icon::LAYOUT } {t("templates.sablondan")} }
+            button { class: if picked().is_some() { "btn small on" } else { "btn small" }, "data-select-mode": "true", aria_pressed: picked().is_some(), onclick: move |_| { let on = picked.peek().is_some(); picked.set((!on).then(BTreeSet::new)) }, Icon { d: icon::LIST_CHECKS } {t("bulk.sec")} }
         }
         if let Some(name) = here.clone() {
             FolderHead { name: name.clone(), back: t("notes.gorevler"), notes: all.iter().filter(|n| folder(n).as_ref() == Some(&name)).cloned().collect::<Vec<_>>(), onmove: move |to| inside.set(to) }
-        } else if !folders.is_empty() {
+        } else if !folders.is_empty() && !searching {
             div { class: "folder-row",
                 for (name, notes) in folders.clone() {
                     button { key: "{name}", class: "folder-tile", onclick: { let name = name.clone(); move |_| inside.set(Some(name.clone())) },
@@ -133,14 +174,22 @@ pub fn Tasks() -> Element {
         }
         if !client.is_ready() {
             p { class: "hint", {t("main.sifreli_kayitlariniz_hazirlaniyor")} }
-        } else if list.is_empty() && (here.is_some() || folders.is_empty()) {
-            p { class: "hint", {t(if here.is_some() { "folders.klasor_bos" } else { "home.liste_bos" })} }
+        } else if nothing && (searching || here.is_some() || folders.is_empty()) {
+            p { class: "hint", {t(if searching { "notes.eslesen_not_yok" } else if here.is_some() { "folders.klasor_bos" } else { "home.liste_bos" })} }
         }
-        div { class: "task-list", div { class: "grid",
-            for n in list {
-                Task { key: "{words(&n, \"id\")}", note: n, onopen: move |id| screen.editor.set(Some(Open::Task(id))) }
+        div { class: if picked().is_some() { "task-list selecting" } else { "task-list" },
+            for (label, list) in [("notes.sabitlenenler", pinned), ("notes.digerleri", rest)] {
+                if !list.is_empty() {
+                    if both { h3 { class: "section-title", {t(label)} } }
+                    div { class: "grid",
+                        for n in list {
+                            Task { key: "{words(&n, \"id\")}", note: n, picked, onopen: move |id| screen.editor.set(Some(Open::Task(id))) }
+                        }
+                    }
+                }
             }
-        } }
+        }
+        Bulk { picked, shown: visible }
     }
 }
 /// How many, and what is due next.
@@ -204,7 +253,7 @@ pub fn FolderHead(
     }
 }
 #[component]
-fn Task(note: Doc, onopen: EventHandler<String>) -> Element {
+fn Task(note: Doc, picked: Picked, onopen: EventHandler<String>) -> Element {
     let account = use_context::<Account>();
     let (id, finished) = (words(&note, "id").to_owned(), note["is_done"] == true);
     let pinned = note.get("is_pinned") == Some(&true.into());
@@ -225,24 +274,63 @@ fn Task(note: Doc, onopen: EventHandler<String>) -> Element {
             account.put("notes", note);
         }
     };
+    let chosen = picked().is_some_and(|ids| ids.contains(&id));
+    let open = {
+        let id = id.clone();
+        use_callback(move |()| {
+            if picked.peek().is_some() {
+                pick(picked, &id);
+            } else {
+                onopen(id.clone());
+            }
+        })
+    };
+    let menu = use_menu("notes", id.clone(), open, Some(picked));
+    let text = if words(&note, "title").trim().is_empty() {
+        String::new()
+    } else {
+        beginning(words(&note, "content"), 160)
+    };
+    let shared = space(&note);
+    let class = [
+        ("card note", true),
+        ("done", finished),
+        ("pinned", pinned),
+        ("selected", chosen),
+        (&color_class(words(&note, "color")), true),
+    ];
+    let class: Vec<&str> = class.iter().filter(|c| c.1).map(|c| c.0).collect();
     rsx! {
-        article { class: if finished { "card done" } else if pinned { "card pinned" } else { "card" },
+        article { class: class.join(" "), oncontextmenu: menu, onclick: move |_| if picked.peek().is_some() { open(()) },
             h3 {
                 input {
                     r#type: "checkbox", class: "todo-box", checked: finished, aria_label: t("notes.tamamlandi"),
                     oninput: move |_| account.tick("notes", &note, !finished),
                 }
-                button { class: "link title", onclick: move |_| onopen(id.clone()), "{title}" }
+                button { class: "link title", onclick: move |e| { e.stop_propagation(); open(()) }, "{title}" }
                 button { class: "pin-toggle", aria_pressed: pinned, aria_label: t(if pinned { "notes.sabitlemeyi_kaldir" } else { "notes.sabitle" }), onclick: pin, Icon { d: icon::PIN } }
+                More { coll: "notes", id: id.clone(), onedit: open, picked }
             }
-            if at.is_some() || again != Repeat::None || !tags.is_empty() {
+            if !text.is_empty() { p { class: "task-text", "{text}" } }
+            if at.is_some() || again != Repeat::None || !tags.is_empty() || shared.is_some() {
                 div { class: "meta shown",
                     if let Some(at) = at { span { class: if late { "due late" } else { "due" }, Icon { d: icon::BELL } "{at}" } }
                     if again != Repeat::None { span { class: "pill", Icon { d: icon::REPEAT } {repeat_label(again)} } }
                     for tag in tags { span { class: "tag", "{tag}" } }
+                    crate::ui::Shared { space: shared }
                 }
             }
         }
+    }
+}
+
+/// The first words of its text, on one line.
+pub fn beginning(text: &str, most: usize) -> String {
+    let text = crate::markdown::plain(text);
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match text.char_indices().nth(most) {
+        Some((end, _)) => format!("{}…", text[..end].trim_end()),
+        None => text,
     }
 }
 

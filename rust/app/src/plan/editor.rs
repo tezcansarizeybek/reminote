@@ -7,6 +7,7 @@ use crate::{
     comments::Comments,
     house::stock::space,
     language::{t, with},
+    rich::{Bar, RichText, use_hand},
     session::Account,
     ui::{Choice, DayField, Line, Sheet, Who, read_time},
 };
@@ -33,6 +34,20 @@ pub enum Open {
     Task(String),
     /// A card of a board, by its id.
     Card(String),
+}
+impl Open {
+    /// A note with nothing in it yet.
+    pub fn empty() -> Self {
+        Self::note_in(String::new())
+    }
+    pub fn note_in(folder: String) -> Self {
+        Self::NewNote {
+            title: String::new(),
+            content: String::new(),
+            folder,
+            tags: vec![],
+        }
+    }
 }
 pub const MORNING: NaiveTime = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
 /// Minutes before the due time.
@@ -131,7 +146,7 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
     let is_new = matches!(open, Open::New(_));
     let at = due(&start);
     let mut title = use_signal(|| words(&start, "title").to_owned());
-    let mut content = use_signal(|| words(&start, "content").to_owned());
+    let content = use_signal(|| words(&start, "content").to_owned());
     let day = use_signal(|| match &open {
         Open::New(day) => *day,
         _ => at.map(|d| d.date_naive()),
@@ -154,6 +169,7 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
             space(&start)
         }
     });
+    let hand = use_hand(who);
     let save = {
         let start = start.clone();
         move |_| {
@@ -202,9 +218,8 @@ pub fn Editor(open: Open, onclose: EventHandler<()>) -> Element {
                     onmounted: move |e| async move { let _ = e.set_focus(true).await; },
                     oninput: move |e| title.set(e.value()) }
             }
-            label { class: "field", {t("planning.aciklama")}
-                textarea { rows: "5", value: "{content}", oninput: move |e| content.set(e.value()) }
-            }
+            p { class: "opts-label", {t("planning.aciklama")} }
+            div { class: "rich small-rich", Bar { hand } RichText { text: content, label: t("notes.metin"), hand, oninput: |_| () } }
             if !occasion {
                 When { day, time, whole_day }
             }

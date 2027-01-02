@@ -64,10 +64,8 @@ pub fn readable(text: &str) -> String {
             continue;
         }
         empty = 0;
-        let ticks = inner
-            .chars()
-            .take_while(|c| Some(*c) == inner.chars().next())
-            .count();
+        let sign = inner.chars().next();
+        let ticks = inner.chars().take_while(|c| Some(*c) == sign).count();
         if ticks >= 3 && (inner.starts_with('`') || inner.starts_with('~')) {
             fence = Some(inner[..ticks].into());
         }
