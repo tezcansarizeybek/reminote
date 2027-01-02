@@ -4,11 +4,12 @@
 set -uo pipefail
 app=dev.reminote.trial
 see() { echo "picture $1"; adb exec-out screencap -p | convert - -resize 30% -quality 60 jpg:- | base64 -w0; echo; }
+died() { adb logcat -d | grep -E "FATAL|AndroidRuntime|am_kill|am_crash|ActivityManager: (Killing|Process)|lowmemorykiller|chromium.*(error|panick)" | tail -60 | cut -c1-260; }
 # The middle of what the screen says: the web view tells the system what it shows.
 where() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E "$1" | head -"${2:-1}" | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF==4{print int(($1+$3)/2), int(($2+$4)/2)}'; }
 tap() {
   for _ in $(seq 20); do at=$(where "$@"); [ -n "$at" ] && break; sleep 2; done
-  [ -n "$at" ] || { echo "not there: $1"; see missing; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -oE '(text|content-desc|class)="[^"]+"' | sort -u | head -60; exit 1; }
+  [ -n "$at" ] || { echo "not there: $1"; see missing; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -oE '(text|content-desc|class)="[^"]+"' | sort -u | head -60; died; exit 1; }
   adb shell input tap $at; sleep 1
 }
 adb install -r target/android/reminote.apk
@@ -33,4 +34,4 @@ tap 'text="resim.png"'; sleep 5; see files
 [ -n "$(where 'text="resim.png.*"')" ] && echo "the file came in" || { echo "no file"; exit 1; }
 adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity; sleep 8; see again
 tap 'text="(Planlama|Planning)"'; tap 'text="(Görevler|Tasks)"'; [ -n "$(where "text=\"$long\"")" ] && echo "still there after a restart"
-adb logcat -d | grep -iE "chromium.*(error|panick)|FATAL" | tail -20
+died
