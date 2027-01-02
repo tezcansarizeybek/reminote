@@ -25,6 +25,7 @@ for n in 1 2 3 4 5; do
   tap 'class="android.widget.EditText"' && echo "start $n is there"
 done
 # Google asks in the system's browser, and the answer comes back.
+adb shell input keyevent KEYCODE_BACK; sleep 2 # the keyboard lies over it
 tap 'text="(Google ile devam et|Continue with Google)"'; sleep 5; see browser
 tap 'text="Sign in as Deniz"'; sleep 4; see answered
 adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 6; see google
