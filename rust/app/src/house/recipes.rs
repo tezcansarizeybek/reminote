@@ -295,6 +295,7 @@ pub fn Recipes() -> Element {
     rsx! {
         div { class: "page-head",
             button { class: "btn", onclick: move |_| searching.set(true), Icon { d: icon::GLOBE } {t("recipes.web_de_tarif_ara")} }
+            button { class: "btn", onclick: move |_| searching.set(true), Icon { d: icon::LINK } {t("recipes.baglantidan_ekle")} }
         }
         if !present.is_empty() {
             div { class: "chips note-tags",

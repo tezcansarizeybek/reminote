@@ -43,6 +43,8 @@ pub struct Account {
     pub failed: Signal<bool>,
     /// Said for a few seconds.
     pub note: Signal<Option<String>>,
+    /// Whose notes are on the screen, while they are; a new one goes there.
+    pub viewing: Signal<Option<Option<String>>>,
 }
 impl PartialEq for Account {
     fn eq(&self, other: &Self) -> bool {
@@ -60,6 +62,7 @@ impl Account {
             refused: Signal::new(0),
             failed: Signal::new(false),
             note: Signal::new(None),
+            viewing: Signal::new(None),
         }
     }
     pub fn client(&self) -> Rc<Client> {
@@ -205,6 +208,11 @@ impl Account {
     /// Where a new record goes unless this device was told otherwise: what a household has goes to the first space
     /// that shares it, the rest stays mine.
     pub fn place(self, coll: &str) -> Option<String> {
+        if coll == "notes"
+            && let Some(here) = self.viewing.peek().clone()
+        {
+            return here;
+        }
         let mut open = self
             .client()
             .spaces()

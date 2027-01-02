@@ -333,7 +333,7 @@ pub fn shows(scope: &str, space: Option<&str>) -> bool {
 pub fn use_scope() -> Memo<String> {
     let account = use_context::<Account>();
     let scope = use_context::<crate::home::Screen>().scope;
-    use_memo(move || {
+    let shown = use_memo(move || {
         let chosen = scope();
         let spaces = account.records().spaces();
         let mut spaces = spaces.iter().filter(|s| s.takes("notes")).peekable();
@@ -346,7 +346,17 @@ pub fn use_scope() -> Memo<String> {
         } else {
             "personal".into()
         }
-    })
+    });
+    let mut viewing = account.viewing;
+    use_effect(move || {
+        viewing.set(match shown().as_str() {
+            "all" => None,
+            "personal" => Some(None),
+            space => Some(Some(space.to_owned())),
+        });
+    });
+    use_drop(move || viewing.set(None));
+    shown
 }
 #[component]
 pub fn Scopes(scope: String, records: Vec<Doc>) -> Element {

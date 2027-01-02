@@ -151,6 +151,7 @@ pub fn Agenda() -> Element {
             h2 { class: "module-heading", {t("tasks.ajanda")} }
             Looks {}
             AddOccasion {}
+            button { class: "btn small", title: t("agenda.takvime_aktar_aciklama"), onclick: move |_| super::ics::export(account), Icon { d: icon::DOWNLOAD } {t("agenda.takvime_aktar")} }
             label { class: "check-row",
                 input { r#type: "checkbox", checked: done(), oninput: move |_| done.toggle() }
                 {t("tasks.tamamlananlari_goster")}

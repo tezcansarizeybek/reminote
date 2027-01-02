@@ -312,7 +312,7 @@ button.focus-pill { border: 0; }
 .note-opts .fields { margin: 0; }
 .note-opts > .field { flex: 1 1 180px; margin: 0; }
 .opts-wide { flex: 1 1 100%; }
-.note-opts .colors { align-items: center; margin: 0; }
+.note-opts .colors { align-items: center; flex-wrap: wrap; margin: 0; }
 .save-state { align-self: center; color: var(--muted); font-size: .85rem; }
 
 /* The frame: the search at the top, the menus and what is chosen. */

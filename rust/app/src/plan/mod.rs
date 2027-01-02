@@ -5,6 +5,7 @@ pub mod calendar;
 pub mod card;
 pub mod dates;
 pub mod editor;
+pub mod ics;
 pub mod items;
 pub mod occasion;
 pub mod tasks;
