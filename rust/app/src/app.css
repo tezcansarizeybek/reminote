@@ -399,3 +399,6 @@ article.counter { cursor: pointer; }
 .bulk-bar .choice { gap: 0; }
 .bulk-bar .choice .menu-list { top: auto; bottom: 110%; }
 .bulk-bar .choice > .btn { min-height: 34px; padding: 5px 12px; font-size: .88rem; }
+#adSlot { color: var(--muted); }
+button.offer-link { width: 100%; border: 0; font: inherit; text-align: start; cursor: pointer; }
+.offer .btn.primary { color: var(--on-brand); }

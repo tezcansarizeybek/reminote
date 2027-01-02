@@ -113,7 +113,7 @@ pub fn SignInForm() -> Element {
                         })
                         .await
                 }
-                Way::Google => match platform::google_token().await {
+                Way::Google => match platform::google_token("").await {
                     Some(id_token) => {
                         client
                             .sign_in(SignIn::Google {

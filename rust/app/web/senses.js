@@ -96,11 +96,11 @@ const shell = globalThis.ReminoteShell;
 export const inShell = () => !!shell;
 export const tellInShell = (title, body) => shell.tell(title, body);
 export const planInShell = (list) => shell.plan(list);
-/** Google's ID token, or null when nothing came of it. */
-export const signInShell = () =>
+/** Google's ID token, or with `scopes` the leave to read those; null when nothing came of it. */
+export const signInShell = (scopes) =>
   new Promise((resolve) => {
     window.reminoteSignedIn = resolve;
-    shell.signIn();
+    shell.signIn(scopes);
   });
 /** True once the user chose where to, and the file is there. */
 export async function saveInShell(name, type, bytes) {

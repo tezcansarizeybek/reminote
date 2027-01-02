@@ -1,6 +1,7 @@
 //! The home screen: parts of the other screens, in the order and width the user gives them. Kept per device, since a
 //! phone and a wide screen want different things (web/src/home.ts).
 use crate::{
+    ads::OfferLink,
     amounts::{days_away, percent},
     home::{Screen, Tab},
     house::{
@@ -415,6 +416,7 @@ pub fn Start() -> Element {
                     }
                 }
             }
+            OfferLink {}
             div { class: "start-grid",
                 for (i, p, (id, d, label, _, _, tab)) in shown {
                     section { key: "{id}", class: if matches!(*id, "clock" | "modules") && !editing() { "widget bare" } else { "widget" }, "data-size": "{p.size}", aria_label: t(label),

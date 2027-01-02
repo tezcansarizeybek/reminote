@@ -264,6 +264,16 @@ impl Api {
             s => Err(Error::Server(s.as_u16(), format!("HTTP {s}"))),
         }
     }
+    /// Google takes only what it is asked for with the user's leave.
+    pub async fn at_google(&self, url: &str, token: &str) -> Result<Value> {
+        let request = self.http.get(url).bearer_auth(token);
+        let answer = request.timeout(Duration::from_secs(30)).send();
+        let answer = answer.await.map_err(offline)?;
+        match answer.status() {
+            s if s.is_success() => answer.json().await.map_err(offline),
+            s => Err(Error::Server(s.as_u16(), format!("HTTP {s}"))),
+        }
+    }
     /// A question to a model on this computer, which may be slow.
     pub async fn post(&self, url: &str, body: &Value) -> Result<Value> {
         let request = self.http.post(url).json(body);

@@ -1,5 +1,6 @@
 //! The account, its privacy and the app itself (web/src/settings.ts).
 use crate::{
+    ads::{Offer, status},
     backup::Backup,
     language::{t, with},
     lock::LockSettings,
@@ -39,12 +40,16 @@ pub fn Settings() -> Element {
     let mut open = use_signal(|| None::<Part>);
     let mut may_ask = use_signal(platform::may_ask_to_notify);
     let close = move |()| open.set(None);
+    // What changed on another device or at the payment page
+    use_future(move || account.ask_about_me());
     rsx! {
         div { class: "column-page settings",
             h1 { class: "page-title", {t("settings.baslik")} }
+            Offer {}
             section { class: "set-group", h2 { {t("settings.hesap")} }
                 div { class: "set-rows",
                     div { class: "set-row", span { class: "set-icon", Icon { d: icon::USER } } span { class: "grow", b { {account.client().email().unwrap_or_default()} } } div { SignOutButton {} } }
+                    div { class: "set-row", span { class: "set-icon", Icon { d: icon::EYE_OFF } } span { class: "grow", b { {t("ads.durum")} } small { role: "status", {t(status((account.me)().as_ref()))} } } }
                     div { class: "set-row", span { class: "set-icon", Icon { d: icon::GLOBE } } span { class: "grow", LanguagePicker {} } }
                 }
             }

@@ -109,6 +109,7 @@ pub fn Agenda() -> Element {
     let account = use_context::<Account>();
     let mut show = use_signal(|| None::<Sort>);
     let mut done = use_signal(|| false);
+    let mut importing = use_signal(|| false);
     let mut unfolded = use_signal(HashSet::<&str>::new);
     let mut screen = use_context::<Screen>();
     use_add(move || screen.editor.set(Some(Open::New(None))));
@@ -151,12 +152,14 @@ pub fn Agenda() -> Element {
             h2 { class: "module-heading", {t("tasks.ajanda")} }
             Looks {}
             AddOccasion {}
+            button { class: "btn small", onclick: move |_| importing.set(true), Icon { d: icon::UPLOAD } {t("occasions.googledan_aktar")} }
             button { class: "btn small", title: t("agenda.takvime_aktar_aciklama"), onclick: move |_| super::ics::export(account), Icon { d: icon::DOWNLOAD } {t("agenda.takvime_aktar")} }
             label { class: "check-row",
                 input { r#type: "checkbox", checked: done(), oninput: move |_| done.toggle() }
                 {t("tasks.tamamlananlari_goster")}
             }
         }
+        if importing() { super::google::GoogleImport { onclose: move |()| importing.set(false) } }
         AskToNotify {}
         if sorts.len() > 1 {
             div { class: "chips agenda-shows",

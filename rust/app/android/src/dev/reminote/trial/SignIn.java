@@ -21,13 +21,16 @@ import java.util.function.Consumer;
 class SignIn {
     private static final int LIMIT = 32 * 1024;
     private final Uri site;
+    /** What to ask the leave to read for; empty for a sign-in. */
+    private final String scopes;
     private final Consumer<String> answer;
     private final AtomicBoolean answered = new AtomicBoolean();
     private final String state;
     private ServerSocket listener;
 
-    SignIn(Uri site, Consumer<String> answer) {
+    SignIn(Uri site, String scopes, Consumer<String> answer) {
         this.site = site;
+        this.scopes = scopes;
         this.answer = answer;
         byte[] random = new byte[24];
         new SecureRandom().nextBytes(random);
@@ -44,7 +47,7 @@ class SignIn {
             return null;
         }
         new Thread(this::listen, "sign-in").start();
-        return site + "/desktop-signin.html#port=" + listener.getLocalPort() + "&state=" + state + "&scopes=";
+        return site + "/desktop-signin.html#port=" + listener.getLocalPort() + "&state=" + state + "&scopes=" + Uri.encode(scopes);
     }
 
     /** Ends it without an answer, if there was none yet. */
@@ -70,7 +73,7 @@ class SignIn {
                 String said = fields == null ? null : fields.getQueryParameter("state");
                 boolean right = said != null && MessageDigest.isEqual(said.getBytes(StandardCharsets.UTF_8), state.getBytes(StandardCharsets.UTF_8));
                 reply(s, right);
-                if (right) done(fields.getQueryParameter("id_token"));
+                if (right) done(fields.getQueryParameter(scopes.isEmpty() ? "id_token" : "access_token"));
             } catch (IOException e) {
                 // That one was not it, or it is over.
             }

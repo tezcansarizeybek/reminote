@@ -9,6 +9,7 @@ mod api;
 pub mod events;
 pub mod files;
 mod head;
+pub mod me;
 pub mod merge;
 pub mod spaces;
 pub mod store;

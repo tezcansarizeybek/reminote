@@ -50,6 +50,12 @@ pub fn forget(name: &str) {
         let _ = s.remove_item(&format!("reminote.app.{name}"));
     }
 }
+/// The website itself, not the phone's shell around it.
+pub const ON_SITE: fn() -> bool = || !in_shell();
+/// Another page takes the place of this one.
+pub fn leave_for(address: &str) {
+    let _ = window().location().assign(address);
+}
 /// "/" goes to the search at the top, unless one is writing.
 pub fn search_by_key() {
     let hear = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(|e: web_sys::KeyboardEvent| {
@@ -199,16 +205,28 @@ pub fn notify(title: &str, body: &str) {
 }
 /// The site's sign-in page asks Google in a window of its own and hands the answer to this one; None when it was
 /// closed without one.
-pub async fn google_token() -> Option<String> {
+/// With `scopes` it is the leave to read those at Google.
+pub async fn google_token(scopes: &str) -> Option<String> {
     // Google lets nobody sign in inside a web view: the phone's own browser does it.
     if in_shell() {
-        return JsFuture::from(sign_in_shell()).await.ok()?.as_string();
+        return JsFuture::from(sign_in_shell(scopes))
+            .await
+            .ok()?
+            .as_string();
     }
     let state = reminote_client::new_id().ok()? + &reminote_client::new_id().ok()?;
-    let page = format!("/desktop-signin.html#port=opener&state={state}&scopes=");
+    let page = format!(
+        "/desktop-signin.html#port=opener&state={state}&scopes={}",
+        scopes.replace(' ', "%20")
+    );
     let popup = window()
         .open_with_url_and_target_and_features(&page, "_blank", "popup,width=480,height=680")
         .ok()??;
+    let name_of_token = if scopes.is_empty() {
+        "id_token"
+    } else {
+        "access_token"
+    };
     let answer = Rc::new(RefCell::new(None));
     let heard = answer.clone();
     let hear = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| {
@@ -216,7 +234,7 @@ pub async fn google_token() -> Option<String> {
         if e.origin() == window().location().origin().unwrap_or_default()
             && field("state").as_ref() == Some(&state)
         {
-            *heard.borrow_mut() = field("id_token");
+            *heard.borrow_mut() = field(name_of_token);
         }
     });
     let hear = hear.as_ref().unchecked_ref();

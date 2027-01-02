@@ -1,5 +1,7 @@
 //! The signed-in window: the bar at the top, the chosen screen and what lies over it.
 use crate::{
+    admin::Admin,
+    ads::AdSlot,
     comments::{Mentions, TellMentions, unseen},
     files::Files,
     focus::{Focus, Pill, Timer},
@@ -58,6 +60,7 @@ pub enum Tab {
     Tools,
     Sharing,
     Settings,
+    Admin,
 }
 type Named = (Tab, &'static str, &'static str);
 /// The screens, in groups; the first `NEAR` are in the bar, the others under "More".
@@ -207,6 +210,7 @@ pub fn Home() -> Element {
     let heading = match (group, tab) {
         (Some(group), _) => t(group.1),
         (None, Tab::Sharing) => t("sharing.ortak_alanlar"),
+        (None, Tab::Admin) => t("main.yonetim"),
         _ => t("settings.baslik"),
     };
     // One screen without others beside it has its name in the bar only, as the web client does.
@@ -241,6 +245,7 @@ pub fn Home() -> Element {
                     Tab::Files => rsx! { Files {} },
                     Tab::Sharing => rsx! { Sharing {} },
                     Tab::Settings => rsx! { Settings {} },
+                    Tab::Admin => rsx! { Admin {} },
                     Tab::Focus => rsx! { Focus {} },
                     Tab::Tools => rsx! { Tools {} },
                     Tab::Tasks => rsx! { Tasks {} },
@@ -255,7 +260,8 @@ pub fn Home() -> Element {
                 }
             }
         }
-        if !matches!(tab, Tab::Sharing | Tab::Settings | Tab::Tools | Tab::Focus) {
+        AdSlot {}
+        if !matches!(tab, Tab::Sharing | Tab::Settings | Tab::Admin | Tab::Tools | Tab::Focus) {
             button { class: "app-fab btn primary", onclick: move |_| if tab == Tab::Home { screen.editor.set(Some(Open::empty())) } else { screen.add.set(true) }, Icon { d: icon::PLUS } span { {t("admin.ekle")} } }
         }
         if let Some(note) = (account.note)() { div { class: "said", role: "status", "{note}" } }
@@ -345,6 +351,7 @@ fn Top(
                     div { class: "menu-list",
                         div { class: "who", {client.email().unwrap_or_default()} }
                         button { onclick: { let mut go = go; move |_| go(Tab::Settings) }, {t("settings.baslik")} }
+                        if (account.me)().is_some_and(|me| me.admin) { button { onclick: { let mut go = go; move |_| go(Tab::Admin) }, {t("main.yonetim")} } }
                         button { onclick: { let mut go = go; move |_| go(Tab::Sharing) }, {t("sharing.ortak_alanlar")} if invited > 0 { span { class: "badge-count", "{invited}" } } }
                         button { onclick: move |_| { menu.set(false); onmentions(()) }, {t("comments.bahsetmeler")} if fresh > 0 { span { class: "badge-count", "{fresh}" } } }
                         button { onclick: move |_| { menu.set(false); onfind(()) }, {t("main.ara")} }

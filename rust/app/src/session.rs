@@ -11,7 +11,9 @@ use crate::{
 };
 use chrono::NaiveDate;
 use dioxus::{core::spawn_forever, prelude::*};
-use reminote_client::{Client, Doc, Error, Place, Protection, account::Migration, events::Event};
+use reminote_client::{
+    Client, Doc, Error, Place, Protection, account::Migration, events::Event, me::Me,
+};
 use serde_json::Value;
 use std::{rc::Rc, time::Duration};
 
@@ -43,6 +45,8 @@ pub struct Account {
     pub failed: Signal<bool>,
     /// Said for a few seconds.
     pub note: Signal<Option<String>>,
+    /// What the server said about this account last.
+    pub me: Signal<Option<Me>>,
     /// Whose notes are on the screen, while they are; a new one goes there.
     pub viewing: Signal<Option<Option<String>>>,
 }
@@ -62,6 +66,7 @@ impl Account {
             refused: Signal::new(0),
             failed: Signal::new(false),
             note: Signal::new(None),
+            me: Signal::new(None),
             viewing: Signal::new(None),
         }
     }
@@ -113,7 +118,9 @@ impl Account {
     /// The encryption is open: shows the records and keeps them in step until the account is left.
     pub fn enter(mut self) {
         *self.turn.write() += 1;
+        self.me.set(None);
         self.show(Screen::Home);
+        spawn_forever(self.ask_about_me());
         spawn_forever(async move { self.follow().await });
     }
     async fn follow(self) {
@@ -147,6 +154,16 @@ impl Account {
             }
             sleep(Duration::from_secs(wait)).await;
             wait = (wait * 2).min(60);
+        }
+    }
+    /// Offline the last answer stays; one about an earlier account does not count.
+    pub async fn ask_about_me(mut self) {
+        let turn = *self.turn.read();
+        let client = self.client();
+        if let Ok(me) = client.me().await
+            && *self.turn.read() == turn
+        {
+            self.me.set(Some(me));
         }
     }
     /// Sends and fetches what changed.

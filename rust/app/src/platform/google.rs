@@ -10,8 +10,9 @@ use tokio::{
 
 const LIMIT: usize = 32 * 1024;
 
-/// Opens the sign-in page and waits for Google's ID token; None when nothing came in five minutes.
-pub async fn id_token(site: &str) -> Option<String> {
+/// Opens the sign-in page and waits for Google's ID token, or with `scopes` for the leave to read those; None when
+/// nothing came in five minutes.
+pub async fn token(site: &str, scopes: &str) -> Option<String> {
     let turkish = language::current() == "tr";
     let mut random = [0; 24];
     getrandom::fill(&mut random).ok()?;
@@ -20,13 +21,17 @@ pub async fn id_token(site: &str) -> Option<String> {
     let fields = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("port", &listener.local_addr().ok()?.port().to_string())
         .append_pair("state", &state)
-        .append_pair("scopes", "")
+        .append_pair("scopes", scopes)
         .finish();
     webbrowser::open(&format!("{site}/desktop-signin.html#{fields}")).ok()?;
     let mut answer = timeout(Duration::from_secs(300), wait(&listener, &state, turkish))
         .await
         .ok()?;
-    answer.remove("id_token")
+    answer.remove(if scopes.is_empty() {
+        "id_token"
+    } else {
+        "access_token"
+    })
 }
 async fn wait(listener: &TcpListener, state: &str, turkish: bool) -> HashMap<String, String> {
     loop {

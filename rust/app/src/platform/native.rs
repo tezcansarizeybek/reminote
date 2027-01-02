@@ -15,6 +15,9 @@ pub use tokio::time::sleep;
 pub fn has_google() -> bool {
     true
 }
+/// Ads are for the website only.
+pub const ON_SITE: fn() -> bool = || false;
+pub fn leave_for(_address: &str) {}
 
 /// Set while building, as for the other desktop app; a debug build can be pointed elsewhere when it starts.
 pub fn config() -> Config {
@@ -155,8 +158,8 @@ pub fn notify(title: &str, body: &str) {
         }
     });
 }
-pub async fn google_token() -> Option<String> {
-    google::id_token(&config().site).await
+pub async fn google_token(scopes: &str) -> Option<String> {
+    google::token(&config().site, scopes).await
 }
 /// The system's fonts and one of dots: the renderer shows passwords as they are typed (fixed in its next
 /// version), so app.css has them written in that font.

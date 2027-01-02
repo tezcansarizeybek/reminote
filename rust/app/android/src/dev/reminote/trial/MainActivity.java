@@ -233,10 +233,10 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void signIn() {
+        public void signIn(String scopes) {
             runOnUiThread(() -> {
                 if (signing != null) signing.close();
-                signing = new SignIn(site, token -> runOnUiThread(() -> signedIn(token)));
+                signing = new SignIn(site, scopes, token -> runOnUiThread(() -> signedIn(token)));
                 String page = signing.page();
                 if (page == null || !open(Uri.parse(page))) signing.close();
             });
