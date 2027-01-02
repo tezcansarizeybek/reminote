@@ -4,7 +4,7 @@
 set -uo pipefail
 app=dev.reminote.trial
 see() { echo "picture $1"; adb exec-out screencap -p | convert - -resize 30% -quality 60 jpg:- | base64 -w0; echo; }
-died() { adb logcat -d | grep -E "FATAL|AndroidRuntime|am_kill|am_crash|ActivityManager: (Killing|Process)|lowmemorykiller|chromium.*(error|panick)" | tail -60 | cut -c1-260; }
+died() { adb logcat -d | grep -E "FATAL|E AndroidRuntime|am_kill|am_crash|ActivityManager: (Killing|Process)|lowmemorykiller|chromium.*(error|panick)" | tail -60 | cut -c1-260; }
 # The middle of what the screen says: the web view tells the system what it shows.
 where() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E "$1" | head -"${2:-1}" | tail -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF==4{print int(($1+$3)/2), int(($2+$4)/2)}'; }
 tap() {
@@ -29,7 +29,7 @@ tap 'class="android.widget.EditText"'; adb shell input text $long; adb shell inp
 [ -n "$(where "text=\"$long\"")" ] && echo "every letter is there" || { echo "letters are missing"; exit 1; }
 # The last of the tabs lies beyond the edge.
 set -- $(where 'text="(Görevler|Tasks)"'); adb shell input swipe 950 "$2" 100 "$2" 300; sleep 1
-tap 'text="(Dosyalar|Files)"'; tap 'text="(Dosya yükle|Upload file|Upload a file)"'; sleep 4; see picker
+tap 'text="(Dosyalar|Files)"'; tap 'text="(Dosya yükle|Upload files)"'; sleep 4; see picker
 tap 'text="resim.png"'; sleep 5; see files
 [ -n "$(where 'text="resim.png.*"')" ] && echo "the file came in" || { echo "no file"; exit 1; }
 adb shell am force-stop $app; adb shell am start -W -n $app/.MainActivity; sleep 8; see again
