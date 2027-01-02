@@ -3,6 +3,8 @@
 # go into the log.
 set -uo pipefail
 app=dev.reminote.trial
+# "am start -W" now and then never comes back; whether the app is there is seen from the screen.
+adb() { timeout 60 "$(type -P adb)" "$@" || { [ $? = 124 ] && echo "no answer: adb $*" >&2; return 1; }; }
 see() { echo "picture $1"; adb exec-out screencap -p | convert - -resize 30% -quality 60 jpg:- | base64 -w0; echo; }
 died() { adb logcat -d | grep -E "FATAL|E AndroidRuntime|am_kill|am_crash|ActivityManager: (Killing|Process)|lowmemorykiller|chromium.*(error|panick)" | tail -60 | cut -c1-260; }
 # The middle of what the screen says: the web view tells the system what it shows.
