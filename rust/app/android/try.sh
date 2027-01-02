@@ -45,6 +45,7 @@ tap 'text="(Dosyalar|Files)"'; tap 'text="(Dosya yükle|Upload files)"'; sleep 4
 tap 'text="resim.png"'; sleep 5; see files
 [ -n "$(where 'text="resim.png.*"')" ] && echo "the file came in" || { echo "no file"; exit 1; }
 # Due in three minutes; by then the app is closed.
+set -- $(where 'text="(Dosyalar|Files)"'); adb shell input swipe 100 "$2" 950 "$2" 300; sleep 1
 tap 'text="(Görevler|Tasks)"'; tap 'class="android.widget.EditText"'; adb shell input text in%s3%sminutes%sSu%sic; adb shell input keyevent KEYCODE_ENTER; sleep 3; see due
 adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am kill $app; sleep 2; [ -z "$(adb shell pidof $app)" ] && echo "closed"
 adb shell dumpsys alarm | grep -A3 "$app" | head -12
