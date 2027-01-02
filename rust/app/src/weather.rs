@@ -249,7 +249,7 @@ pub fn Hourly() -> Element {
     rsx! {
         svg { class: "w-graph", view_box: "0 0 300 130", role: "img", "aria-label": said.join(", "),
             for (i, h) in hours.iter().enumerate() { rect { key: "r{i}", x: "{x(i) - 4.5:.1}", width: "9", y: "{112. - h.2 * 0.36:.1}", height: "{h.2 * 0.36:.1}", rx: "2", fill: "#5aa9e6", fill_opacity: "0.35" } }
-            path { d: "M{line}V76H14Z", fill: "#3351c5", fill_opacity: "0.1", stroke: "none" }
+            path { class: "area", d: "M{line}V76H14Z", fill: "#3351c5", fill_opacity: "0.1", stroke: "none" }
             path { d: "M{line}", fill: "none", stroke: "#3351c5", stroke_width: "2" }
             for (i, h) in hours.iter().enumerate().step_by(3) { circle { key: "c{i}", cx: "{x(i):.1}", cy: "{y(h.1):.1}", r: "3", fill: "#3351c5" } }
         }
