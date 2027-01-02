@@ -708,7 +708,16 @@ fn Notes(pinned: bool) -> Element {
         .records()
         .records("notes")
         .into_iter()
-        .filter(|n| !is_todo(n) && !is_special(n) && (!pinned || on(n, "is_pinned")))
+        // Those of the spaces are on the notes screen.
+        .filter(|n| {
+            !is_todo(n)
+                && !is_special(n)
+                && if pinned {
+                    on(n, "is_pinned")
+                } else {
+                    crate::house::stock::space(n).is_none()
+                }
+        })
         .collect();
     list.sort_by(|a, b| {
         (on(b, "is_pinned"), words(b, "updated_at"))
