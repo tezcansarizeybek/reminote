@@ -55,6 +55,7 @@ mod layout;
 mod mutator;
 mod query_selector;
 mod resolve;
+mod rich;
 /// Computation of resolved CSS property values (`getComputedStyle()`)
 mod resolved_style;
 /// Scrolling of nodes and the viewport, and scroll animations.

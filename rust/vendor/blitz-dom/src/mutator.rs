@@ -733,7 +733,9 @@ impl DocumentMutator<'_> {
                     | local_name!("src")
                     | local_name!("srcdoc")
                     | local_name!("span")
-            );
+            )
+            // Reminote: rich.rs
+            || &**attr == "data-rich";
         // A table's `cellpadding` is a presentational hint on its cells, not on the table.
         let restyles_cells = *attr == local_name!("cellpadding")
             && node.data.is_element_with_tag_name(&local_name!("table"));

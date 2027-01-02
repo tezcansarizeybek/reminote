@@ -545,6 +545,16 @@ pub(crate) fn handle_pointerdown(
 
                 drop(font_ctx);
                 crate::caret::note(el);
+                crate::caret::press();
+                if let Some(input) = el.text_input_data_mut() {
+                    crate::caret::leave_sign(
+                        input,
+                        false,
+                        &mut doc.font_ctx.lock().unwrap(),
+                        &mut doc.layout_ctx,
+                    );
+                }
+                crate::caret::note(el);
             }
 
             doc.set_focus_to(hit.node_id);

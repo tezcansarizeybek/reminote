@@ -6,15 +6,14 @@ use crate::{
     home::Screen,
     house::stock::{Search, finds, sort_key, space},
     language::{self, either, t, with, with_two},
-    markdown::Markdown,
     opened::OpenedFile,
     pictures::{ending, mime, upload_failed},
     plan::{dates::parse, items::words},
     platform,
+    rich::{Bar, RichText, use_hand},
     session::Account,
     sharing::roles,
     ui::{Ask, Choice, Empty, Field, FormFoot, Icon, Sheet, icon},
-    writing::Writing,
 };
 use dioxus::{core::spawn_forever, prelude::*};
 use reminote_client::{Doc, Error, Place, files::File, merge::merge_record, sync::Role};
@@ -735,8 +734,9 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
     let editable = writes(account, &scope);
     let name = base(words(&start, "path")).to_owned();
     let is_note = matches!(ending(&name).as_str(), "md" | "markdown");
-    let mut reading = use_signal(|| is_note && !words(&start, "content").is_empty());
-    let mut beside = use_signal(|| false);
+    // The text as it stands in the file
+    let mut source = use_signal(|| false);
+    let hand = use_hand(use_signal(|| space(&start)));
     let mut save = move || -> bool {
         let was = base_of.peek().clone();
         let mut mine = was.clone();
@@ -782,16 +782,19 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
     let mut asked = use_signal(|| false);
     let mut leave = move |()| if save() { onclose(()) } else { asked.set(true) };
     rsx! {
-        Sheet { title: name.clone(), class: if is_note && !reading() && beside() { "note-sheet both" } else { "note-sheet" }, onclose: leave,
+        Sheet { title: name.clone(), class: "note-sheet", onclose: leave,
             if is_note {
                 div { class: "row note-bar", div { class: "seg",
-                    button { r#type: "button", class: if reading() { "on" }, aria_pressed: reading(), onclick: move |_| reading.set(true), {t("files.onizleme")} }
-                    button { r#type: "button", class: if !reading() && !beside() { "on" }, aria_pressed: !reading() && !beside(), onclick: move |_| { beside.set(false); reading.set(false) }, {t("budgets.duzenle")} }
-                    button { r#type: "button", class: if !reading() && beside() { "on" }, aria_pressed: !reading() && beside(), onclick: move |_| { beside.set(true); reading.set(false) }, {either("Yan yana", "Side by side")} }
+                    button { r#type: "button", class: if !source() { "on" }, aria_pressed: !source(), onclick: move |_| source.set(false), {t("files.belge_gorunumu")} }
+                    button { r#type: "button", class: if source() { "on" }, aria_pressed: source(), onclick: move |_| source.set(true), {either("Kaynak metin", "Source")} }
                 } }
             }
-            if reading() { Markdown { text: text(), pictures: true } }
-            else if is_note { Writing { id: "file-text", text, label: name.clone(), beside: beside(), readonly: !editable, oninput: move |()| state.set(String::new()) } }
+            if is_note && !source() {
+                div { class: "rich",
+                    if editable { Bar { hand } }
+                    RichText { text, label: name.clone(), hand, readonly: !editable, oninput: move |()| state.set(String::new()) }
+                }
+            }
             else { textarea { class: "note-text code", rows: "20", spellcheck: "false", readonly: !editable, value: "{text}", aria_label: "{name}", oninput: move |e| { text.set(e.value()); state.set(String::new()) } } }
             if let Some(space) = scope.clone() { Comments { on: "docs", id: words(&start, "id").to_owned(), space } }
             div { class: "row foot",

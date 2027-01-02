@@ -1,4 +1,4 @@
-//! Not in the original: where the caret stands in the text input used last, and what Enter writes in it. Scripts have
+//! Not in the original: where the caret stands in the text input used last, and what a key writes in it. Scripts have
 //! `selectionStart` and `execCommand` for this; the handlers of an app in Rust run on the window's own thread, before
 //! the default action of their event, and use these.
 use crate::node::{ElementData, TextBrush, TextInputData};
@@ -11,8 +11,9 @@ struct State {
     seen: Option<(String, usize, usize)>,
     /// To select once the input with this id has this text
     wanted: Option<(String, String, usize, usize)>,
-    /// How many characters before the caret go, and what comes in their place
-    instead: Option<(usize, String)>,
+    /// What the text becomes instead of what the key would do, and what is selected then
+    instead: Option<(String, usize, usize)>,
+    pressed: Option<(String, usize)>,
     /// The last press was prevented: the focus stays where it is, as in a browser.
     held: bool,
 }
@@ -36,13 +37,23 @@ pub fn select(id: &str, text: &str, from: usize, to: usize) {
         s.wanted = Some((id.into(), text.into(), from, to));
     });
 }
-/// To be called while Enter is handled: it writes this in place of so many characters before the caret, instead of a
-/// new line.
-pub fn enter_writes(back: usize, text: &str) {
-    STATE.with_borrow_mut(|s| s.instead = Some((back, text.into())));
+/// To be called while a key is handled: it makes the text this, with these characters selected, and nothing else.
+/// Letters typed meanwhile go into the new text, which a text set later would undo.
+pub fn key_writes(text: &str, from: usize, to: usize) {
+    STATE.with_borrow_mut(|s| s.instead = Some((text.into(), from, to)));
 }
-pub(crate) fn take_instead() -> Option<(usize, String)> {
+pub(crate) fn has_instead() -> bool {
+    STATE.with_borrow(|s| s.instead.is_some())
+}
+pub(crate) fn take_instead() -> Option<(String, usize, usize)> {
     STATE.with_borrow_mut(|s| s.instead.take())
+}
+/// Which character of this input was pressed last.
+pub fn pressed(id: &str) -> Option<usize> {
+    STATE.with_borrow(|s| s.pressed.as_ref().filter(|p| p.0 == id).map(|p| p.1))
+}
+pub(crate) fn press() {
+    STATE.with_borrow_mut(|s| s.pressed = s.seen.as_ref().map(|s| (s.0.clone(), s.1)));
 }
 pub(crate) fn hold(held: bool) {
     STATE.with_borrow_mut(|s| s.held = held);
@@ -86,5 +97,31 @@ pub(crate) fn settle(
             .editor
             .driver(font_ctx, layout_ctx)
             .select_byte_range(byte(&text, from), byte(&text, to));
+    }
+}
+/// The caret stands behind the sign of a list item, never in it. `back`: it was on its way to the line before.
+pub(crate) fn leave_sign(
+    input: &mut TextInputData,
+    back: bool,
+    font_ctx: &mut FontContext,
+    layout_ctx: &mut LayoutContext<TextBrush>,
+) {
+    let selection = input.editor.raw_selection();
+    if !selection.is_collapsed() {
+        return;
+    }
+    let at = selection.text_range().start;
+    let inside = input
+        .editor
+        .rich_paragraphs()
+        .iter()
+        .find(|p| p.start <= at && at < p.sign_end)
+        .map(|p| (p.start, p.sign_end));
+    if let Some((start, end)) = inside {
+        let to = if back && start > 0 { start - 1 } else { end };
+        input
+            .editor
+            .driver(font_ctx, layout_ctx)
+            .select_byte_range(to, to);
     }
 }

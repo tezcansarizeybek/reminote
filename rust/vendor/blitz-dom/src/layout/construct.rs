@@ -946,6 +946,7 @@ pub(crate) fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeI
         unreachable!();
     };
 
+    let font_size = parley_style.font_size;
     let editor = &mut text_input_data.editor;
     editor.set_scale(doc.viewport.scale_f64() as f32);
     editor.set_width(None);
@@ -977,6 +978,7 @@ pub(crate) fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeI
     if !is_multiline {
         editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
     }
+    crate::rich::apply(doc, input_element_id, font_size);
 }
 
 fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {

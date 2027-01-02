@@ -64,6 +64,8 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "t
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["web"] }
+# Without it nothing is told that it is on the page, and nothing takes the keyboard by itself.
+dioxus-web = { version = "=0.8.0-alpha.4", default-features = false, features = ["mounted"] }
 gloo-timers = { version = "0.3", features = ["futures"] }
 js-sys = "0.3"
 reminote-client = { path = "../client", default-features = false }

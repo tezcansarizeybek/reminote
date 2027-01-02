@@ -244,13 +244,21 @@ impl TextInputData {
             return None;
         }
 
-        let instead = crate::caret::take_instead();
         let mods = event.modifiers;
         let shift = mods.contains(Modifiers::SHIFT);
         let action_mod = mods.contains(ACTION_MOD);
 
         let is_multiline = self.is_multiline;
         let editor = &mut self.editor;
+        // Reminote: see caret.rs
+        if let Some((text, from, to)) = crate::caret::take_instead() {
+            editor.set_text(&text);
+            editor.driver(font_ctx, layout_ctx).select_byte_range(
+                crate::caret::byte(&text, from),
+                crate::caret::byte(&text, to),
+            );
+            return Some(GeneratedTextInputEvent::Input);
+        }
         let mut driver = editor.driver(font_ctx, layout_ctx);
         match event.key {
             Key::Character(c) if action_mod && matches!(c.as_str(), "c" | "x" | "v") => {
@@ -387,22 +395,6 @@ impl TextInputData {
             }
             Key::Named(NamedKey::Enter) => {
                 if is_multiline {
-                    if let Some((back, text)) = instead {
-                        let end = driver.editor.raw_selection().text_range().start;
-                        let before = driver.editor.raw_text()[..end].chars().count();
-                        let start = crate::caret::byte(
-                            driver.editor.raw_text(),
-                            before.saturating_sub(back),
-                        );
-                        if start < end {
-                            driver.select_byte_range(
-                                start,
-                                driver.editor.raw_selection().text_range().end,
-                            );
-                        }
-                        driver.insert_or_replace_selection(&text);
-                        return Some(GeneratedTextInputEvent::Input);
-                    }
                     driver.insert_or_replace_selection("\n");
                     return Some(GeneratedTextInputEvent::Input);
                 } else {

@@ -10,7 +10,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc, time::Duratio
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    Blob, BlobPropertyBag, HtmlAnchorElement, HtmlInputElement, HtmlTextAreaElement, IdbDatabase,
+    Blob, BlobPropertyBag, HtmlAnchorElement, HtmlInputElement, IdbDatabase,
     IdbObjectStoreParameters, IdbOpenDbRequest, IdbRequest, IdbTransactionMode, MessageEvent,
     Notification, NotificationOptions, NotificationPermission, Storage, Url,
 };
@@ -97,40 +97,6 @@ pub fn forget_address(address: &str) {
 /// The browser draws it itself.
 pub async fn pdf_page(_file: Arc<Vec<u8>>, _n: usize) -> Option<(String, usize)> {
     None
-}
-fn text_area(id: &str) -> Option<HtmlTextAreaElement> {
-    window().document()?.get_element_by_id(id)?.dyn_into().ok()
-}
-/// A new text area is there before the next letter.
-pub const SWAPS_QUICKLY: bool = true;
-pub fn enter_writes(_back: usize, _text: &str) {}
-/// What is selected in a text area, in characters.
-pub fn caret(id: &str) -> Option<(usize, usize)> {
-    let area = text_area(id)?;
-    let text: Vec<u16> = area.value().encode_utf16().collect();
-    let chars = |units: u32| {
-        let units = (units as usize).min(text.len());
-        char::decode_utf16(text[..units].iter().copied()).count()
-    };
-    Some((
-        chars(area.selection_start().ok()??),
-        chars(area.selection_end().ok()??),
-    ))
-}
-/// Selects part of `text` once it has been drawn: drawing puts the caret at the end.
-pub fn set_caret(id: &'static str, text: String, from: usize, to: usize) {
-    wasm_bindgen_futures::spawn_local(async move {
-        let units = |n: usize| text.chars().take(n).map(char::len_utf16).sum::<usize>() as u32;
-        for _ in 0..30 {
-            sleep(Duration::from_millis(10)).await;
-            let Some(area) = text_area(id) else { return };
-            if area.value() == text {
-                let _ = area.focus();
-                let _ = area.set_selection_range(units(from), units(to));
-                return;
-            }
-        }
-    });
 }
 /// Downloads it.
 pub async fn offer(name: &str, mime: &str, bytes: Vec<u8>) -> Result<bool, String> {

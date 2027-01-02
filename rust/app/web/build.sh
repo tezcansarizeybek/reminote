@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The app for a browser, all but the models (models.sh): rust/app/web/build.sh <folder>
-# Needs wasm-bindgen-cli in the version of Cargo.lock.
+# Needs Node, and wasm-bindgen-cli in the version of Cargo.lock.
 set -euo pipefail
 to=$(mkdir -p "${1:?build.sh <folder>}" && cd "$1" && pwd)
 cd "$(dirname "$0")/../../.."
@@ -10,4 +10,7 @@ one() { # package
 }
 RUSTFLAGS="-C target-feature=+simd128" one reminote-worker
 one reminote-app
+# The editor of notes is the web client's own.
+[ -d web/node_modules ] || npm --prefix web ci --no-audit --no-fund
+(cd web && npx vite build --config ../rust/app/web/rich.config.mjs --outDir "$to")
 cp rust/app/web/index.html rust/app/web/worker.js web/public/icon.png "$to"

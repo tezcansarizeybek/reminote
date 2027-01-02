@@ -38,12 +38,50 @@ fn is_safe(url: &str) -> bool {
         .iter()
         .any(|s| url.starts_with(s))
 }
+/// Empty lines that Markdown would drop, each as a paragraph of its own. Code stays as it is.
+pub fn readable(text: &str) -> String {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut out: Vec<&str> = vec![];
+    let (mut fence, mut empty) = (None::<String>, 0);
+    for line in text.split('\n') {
+        let inner = line.trim_start();
+        if let Some(f) = &fence {
+            out.push(line);
+            if inner.starts_with(f.as_str()) && inner.trim_end().chars().all(|c| f.starts_with(c)) {
+                fence = None;
+            }
+            continue;
+        }
+        if line.trim().is_empty() {
+            empty += 1;
+            out.push("");
+            // Three empty lines hold one empty paragraph, five two.
+            if empty >= 3 && empty % 2 == 1 && out.len() > empty {
+                out.pop();
+                out.pop();
+                out.extend(["&nbsp;", ""]);
+            }
+            continue;
+        }
+        empty = 0;
+        let ticks = inner
+            .chars()
+            .take_while(|c| Some(*c) == inner.chars().next())
+            .count();
+        if ticks >= 3 && (inner.starts_with('`') || inner.starts_with('~')) {
+            fence = Some(inner[..ticks].into());
+        }
+        out.push(line);
+    }
+    out.join("\n")
+}
+
 fn read(text: &str) -> Vec<Node> {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut open: Vec<(Kind, Vec<Node>)> = vec![(Kind::All, vec![])];
     let (mut boxes, mut in_head) = (0, false);
-    for event in Parser::new_ext(text, options) {
+    for event in Parser::new_ext(&readable(text), options) {
         let node = match event {
             Event::Start(tag) => {
                 let kind = match tag {
@@ -102,6 +140,10 @@ pub fn plain(text: &str) -> String {
                 Node::Check(_, on) => *out += if *on { "☑ " } else { "☐ " },
                 Node::Break | Node::Rule => out.push('\n'),
                 Node::Part(kind, inside) => {
+                    // A list in an item
+                    if matches!(kind, Kind::List(_)) && !out.is_empty() && !out.ends_with('\n') {
+                        out.push('\n');
+                    }
                     write(inside, out);
                     if !matches!(
                         kind,
@@ -208,6 +250,13 @@ mod tests {
             plain(text),
             "Başlık\nilk kalın\nikinci\n☐ süt\n☑ ekmek\n<b>ham</b> kötü kod\n \na\nb\n1\n2"
         );
+        assert_eq!(readable("a\n\n\n\nb"), "a\n\n&nbsp;\n\nb");
+        assert_eq!(readable("a\n\nb"), "a\n\nb");
+        let code = "```\na\n\n\n\nb\n```";
+        assert_eq!(readable(code), code);
+        // An empty line between two paragraphs is there to be seen.
+        assert_eq!(read("a\n\n\n\nb").len(), 3);
+        assert_eq!(plain("- a\n  - b\n- c"), "a\nb\nc");
         let all = read(text);
         assert!(matches!(&all[0], Node::Part(Kind::Heading(1), _)));
         let Node::Part(Kind::List(None), items) = &all[2] else {

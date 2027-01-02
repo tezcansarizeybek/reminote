@@ -7,7 +7,7 @@ use crate::{
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
 use dioxus::{core::spawn_forever, prelude::*};
-use reminote_client::{Error, Place, files::File};
+use reminote_client::{Client, Error, Place, files::File};
 use std::{collections::VecDeque, rc::Rc};
 
 pub const PICTURES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];
@@ -71,31 +71,44 @@ pub fn upload_failed(e: &Error) -> String {
         _ => "editor.ek_yuklenemedi_baglantinizi_kontrol_edin",
     })
 }
+/// Stores a picture or a sound, and gives the line that shows it in a note.
+pub async fn keep(
+    client: &Client,
+    name: &str,
+    bytes: &[u8],
+    place: &Place,
+) -> Result<Option<String>, Error> {
+    let mime = mime(name);
+    if !mime.starts_with("image/") && !mime.starts_with("audio/") {
+        return Ok(None);
+    }
+    let id = client.upload(name, mime, bytes, place).await?;
+    let label = name
+        .replace(['[', ']', '\\'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let sound = if mime.starts_with("audio/") {
+        " \"audio\""
+    } else {
+        ""
+    };
+    Ok(Some(format!("![{label}](att:{id}{sound})")))
+}
+/// A file as an address the page can show, and its kind.
+#[cfg(target_arch = "wasm32")]
+pub async fn shown(client: &Client, id: &str) -> Option<(String, String)> {
+    let found = client.download(id, &Place::Private).await.ok()??;
+    let address = platform::address(&found.bytes, &found.meta.mime)?;
+    Some((address, found.meta.mime))
+}
 /// Lets the user pick pictures and sounds, stores them, and gives the lines that show them in a note.
 pub async fn attach(account: Account, place: Place) -> Vec<String> {
     let endings: Vec<&str> = PICTURES.into_iter().chain(SOUNDS).collect();
     let mut lines = vec![];
     for (name, bytes) in platform::pick(&endings, true).await {
-        let mime = mime(&name);
-        if !mime.starts_with("image/") && !mime.starts_with("audio/") {
-            continue;
-        }
-        match account.client().upload(&name, mime, &bytes, &place).await {
-            Ok(id) => {
-                let label = name
-                    .replace(['[', ']', '\\'], " ")
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                lines.push(format!(
-                    "![{label}](att:{id}{})",
-                    if mime.starts_with("audio/") {
-                        " \"audio\""
-                    } else {
-                        ""
-                    }
-                ));
-            }
+        match keep(&account.client(), &name, &bytes, &place).await {
+            Ok(line) => lines.extend(line),
             Err(e) => account.say(upload_failed(&e)),
         }
     }

@@ -202,6 +202,61 @@ impl BaseDocument {
 }
 
 impl LayoutPassState<'_> {
+    /// Reminote: see rich.rs.
+    fn compute_rich_text(
+        &mut self,
+        id: crate::NodeId,
+        inputs: taffy::tree::LayoutInput,
+    ) -> taffy::tree::LayoutOutput {
+        let scale = self.doc.viewport.scale();
+        let doc = &mut *self.doc;
+        let mut taken = doc.nodes[id]
+            .data
+            .downcast_element_mut()
+            .map(|el| std::mem::take(&mut el.special_data));
+        let (fonts, layouts) = (&doc.font_ctx, &mut doc.layout_ctx);
+        let mut measure = |width: f32| {
+            let Some(SpecialElementData::TextInput(input)) = &mut taken else {
+                return 0.0;
+            };
+            input.editor.set_width(Some(width * scale));
+            input
+                .editor
+                .refresh_layout(&mut fonts.lock().unwrap(), layouts);
+            input.scroll_offset = 0.0;
+            input.editor.try_layout().map_or(0.0, |l| l.height()) / scale
+        };
+        let node = &doc.nodes[id];
+        let output = compute_leaf_layout(
+            inputs,
+            &node.layout_style(),
+            resolve_calc_value,
+            |known, available| {
+                let width = known.width.unwrap_or(match available.width {
+                    AvailableSpace::Definite(w) => w,
+                    _ => 300.0,
+                });
+                taffy::Size {
+                    width,
+                    height: known.height.unwrap_or_else(|| measure(width).ceil()),
+                }
+            },
+        );
+        if inputs.run_mode == RunMode::PerformLayout {
+            let style = node.layout_style();
+            let pb = style
+                .padding()
+                .resolve_or_zero(inputs.parent_size.width, resolve_calc_value)
+                + style
+                    .border()
+                    .resolve_or_zero(inputs.parent_size.width, resolve_calc_value);
+            measure((output.size.width - pb.horizontal_axis_sum()).max(0.0));
+        }
+        if let (Some(data), Some(el)) = (taken, doc.nodes[id].data.downcast_element_mut()) {
+            el.special_data = data;
+        }
+        output
+    }
     fn node_from_id(&self, node_id: taffy::prelude::NodeId) -> &Node {
         &self.nodes[dom_node_id(node_id)]
     }
@@ -331,6 +386,10 @@ impl LayoutPassState<'_> {
                         .attr(local_name!("cols"))
                         .and_then(|val| val.parse::<f32>().ok());
 
+                    // Reminote: a rich one is as high as its text.
+                    if element_data.has_attr(markup5ever::LocalName::from("data-rich")) {
+                        return self.compute_rich_text(dom_node_id(node_id), inputs);
+                    }
                     let output = compute_leaf_layout(
                         inputs,
                         &node.layout_style(),

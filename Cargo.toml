@@ -4,9 +4,10 @@ members = ["rust/core", "rust/vault", "rust/client", "rust/ffmpeg", "rust/copies
 exclude = ["rust/vendor"]
 default-members = ["rust/core", "rust/vault", "rust/client", "rust/api"]
 
-# Changed a little: rust/vendor/blitz-dom/README.md
+# Changed a little: rust/vendor/blitz-dom/README.md, rust/vendor/parley/README-reminote.md
 [patch.crates-io]
 blitz-dom = { path = "rust/vendor/blitz-dom" }
+parley = { path = "rust/vendor/parley" }
 
 [profile.dev]
 debug = 0

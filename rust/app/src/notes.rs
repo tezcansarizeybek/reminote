@@ -15,11 +15,11 @@ use crate::{
         tasks::{FolderHead, order},
     },
     platform,
+    rich::{Act, Bar, RichText, use_hand},
     senses::{Record, document},
     session::Account,
     templates::{SaveTemplate, Templates},
     ui::{Ask, Empty, Field, Icon, Line, Sheet, Swatches, Who, color_class, icon, read_time},
-    writing::{Page, Writing},
 };
 use dioxus::{
     html::{Key, NamedKey},
@@ -418,18 +418,21 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
             }
         }),
     };
-    // Something written is shown first; an empty one is there to be written.
-    let mut writing = use_signal(|| false);
-    let mut beside = use_signal(|| false);
-    let mut more = use_signal(|| false);
+    let hand = use_hand(draft.who);
     let mut asked = use_signal(|| false);
     let mut over = use_signal(|| None::<Over>);
     let mut attaching = use_signal(|| false);
     let mut failed = use_signal(|| false);
+    let mut saved = use_signal(|| false);
     use_future(move || async move {
         loop {
             platform::sleep(Duration::from_millis(1500)).await;
-            failed.set(!draft.save(account));
+            let before = draft.base.peek().clone();
+            let kept = draft.save(account);
+            failed.set(!kept);
+            if kept && *draft.base.peek() != before {
+                saved.set(true);
+            }
         }
     });
     let mut leave = move |()| {
@@ -441,23 +444,11 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
     };
     let mut content = draft.content;
     let (mut title, mut pinned) = (draft.title, draft.pinned);
-    // At the end of the text: the renderer does not say where the caret is.
-    let mut append = move |mark: &str| {
-        let text = content();
-        let gap = if text.is_empty() || text.ends_with('\n') {
-            ""
-        } else {
-            "\n"
-        };
-        content.set(format!("{text}{gap}{mark}"));
-        writing.set(true);
-    };
     let attach = move |_| async move {
         attaching.set(true);
         let lines = pictures::attach(account, draft.who.peek().clone().into()).await;
         if !lines.is_empty() {
-            append(&lines.join("\n\n"));
-            writing.set(false);
+            hand.act(Act::Insert(lines.join("\n\n")));
         }
         attaching.set(false);
     };
@@ -466,7 +457,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
         let endings: Vec<&str> = pictures::PICTURES.into_iter().chain(["pdf"]).collect();
         if let Some((name, bytes)) = platform::pick(&endings, false).await.pop() {
             match document(&name, bytes, reading).await {
-                Ok(text) => append(&text),
+                Ok(text) => hand.act(Act::Insert(text)),
                 Err(e) => account.say(e),
             }
         }
@@ -475,40 +466,30 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
     let gone = id.clone();
     let color = color_class(&(draft.color)());
     rsx! {
-        Sheet { title: t("notes.not"), class: if writing() && beside() { "note-sheet both {color}" } else { "note-sheet {color}" }, onclose: leave,
-            div { class: "row note-bar",
-                div { class: "seg",
-                    button { r#type: "button", class: if !writing() { "on" }, aria_pressed: !writing(), onclick: move |_| writing.set(false), {t("files.belge_gorunumu")} }
-                    button { r#type: "button", class: if writing() && !beside() { "on" }, aria_pressed: writing() && !beside(), onclick: move |_| { beside.set(false); writing.set(true) }, {t("budgets.duzenle")} }
-                    button { r#type: "button", class: if writing() && beside() { "on" }, aria_pressed: writing() && beside(), onclick: move |_| { beside.set(true); writing.set(true) }, {either("Yan yana", "Side by side")} }
-                }
-                button { class: "btn small", r#type: "button", disabled: attaching(), title: t("editor.dosya_ekle"), aria_label: t("editor.dosya_ekle"), onclick: attach, Icon { d: icon::CLIP } }
-                button { class: "btn small", r#type: "button", disabled: !reading().is_empty(), title: either("Fotoğraftaki yazı", "Text of a photo"), aria_label: either("Fotoğraftaki yazı", "Text of a photo"), onclick: read_photo, Icon { d: icon::SCAN_TEXT } }
-                Record { ontext: move |(_, said): (usize, String)| append(&said) }
-                if !reading().is_empty() { span { class: "hint", role: "status", "{reading}" } }
-                span { class: "spacer" }
-                if !id.is_empty() { button { class: "btn small", r#type: "button", title: t("notes.duzenleme_gecmisi"), aria_label: t("notes.duzenleme_gecmisi"), onclick: move |_| over.set(Some(Over::History)), Icon { d: icon::HISTORY } } }
-                button { class: "btn small", r#type: "button", title: t("templates.sablon_olarak_kaydet"), aria_label: t("templates.sablon_olarak_kaydet"), onclick: move |_| over.set(Some(Over::Template)), Icon { d: icon::LAYOUT } }
-                button { class: if pinned() { "btn small on" } else { "btn small" }, r#type: "button", aria_pressed: pinned(), aria_label: t("notes.sabitle"), onclick: move |_| pinned.toggle(), Icon { d: icon::PIN } }
+        Sheet { title: t("notes.not"), class: "note-sheet {color}", onclose: leave,
+            div { class: "note-head",
+                div { class: "title-line", Line { value: title(), hint: t("planning.baslik"), oninput: move |v| title.set(v) } }
+                if !id.is_empty() { button { class: "icon-btn", r#type: "button", title: t("notes.duzenleme_gecmisi"), aria_label: t("notes.duzenleme_gecmisi"), onclick: move |_| over.set(Some(Over::History)), Icon { d: icon::HISTORY } } }
+                button { class: "icon-btn", r#type: "button", title: t("templates.sablon_olarak_kaydet"), aria_label: t("templates.sablon_olarak_kaydet"), onclick: move |_| over.set(Some(Over::Template)), Icon { d: icon::LAYOUT } }
+                button { class: if pinned() { "icon-btn pin-toggle on" } else { "icon-btn pin-toggle" }, r#type: "button", aria_pressed: pinned(), title: t("notes.sabitle"), aria_label: t("notes.sabitle"), onclick: move |_| pinned.toggle(), Icon { d: icon::PIN } }
             }
-            div { class: "title-line", Line { value: title(), hint: t("planning.baslik"), oninput: move |v| title.set(v) } }
-            if writing() {
-                Writing { id: "note-text", text: content, label: t("notes.metin"), beside: beside() }
-            } else {
-                Page { text: content, label: t("notes.metin") }
-            }
-            button { class: "link", r#type: "button", aria_expanded: more(), onclick: move |_| more.toggle(), {t("notes.etiketler")} " · " {t("folders.klasor")} " · " {t("notes.hatirlatma")} " · " {t("colors.renk")} }
-            if more() {
-                div { class: "fields wide",
-                    Field { label: t("folders.klasor"), value: draft.folder, hint: t("folders.ornek_is") }
-                    Field { label: t("notes.etiketler"), value: draft.tags, hint: t("notes.is_ev") }
+            div { class: "rich",
+                Bar { hand }
+                div { class: "rich-media",
+                    button { class: "tb tb-media", r#type: "button", disabled: attaching(), onclick: attach, Icon { d: icon::IMAGE } span { {t("media.addPhoto")} } }
+                    button { class: "tb tb-media", r#type: "button", disabled: !reading().is_empty(), onclick: read_photo, Icon { d: icon::SCAN_TEXT } span { {either("Fotoğraftaki yazı", "Text of a photo")} } }
+                    Record { ontext: move |(_, said): (usize, String)| hand.act(Act::Insert(said)) }
+                    if !reading().is_empty() { span { class: "rich-status", role: "status", "{reading}" } }
                 }
+                RichText { text: content, label: t("notes.metin"), hand, first: is_new }
+            }
+            div { class: "note-opts",
+                Field { label: t("folders.klasor"), value: draft.folder, hint: t("folders.ornek_is") }
+                Field { label: t("notes.etiketler"), value: draft.tags, hint: t("notes.is_ev") }
                 When { day: draft.day, time: draft.time }
-                div { class: "fields",
-                    if (draft.day)().is_some() { Remind { value: draft.remind } }
-                    Who { coll: "notes", value: draft.who }
-                }
-                Swatches { value: draft.color }
+                if (draft.day)().is_some() { Remind { value: draft.remind } }
+                Who { coll: "notes", value: draft.who }
+                div { class: "opts-wide", Swatches { value: draft.color } }
             }
             if !id.is_empty() { Comments { on: "notes", id: id.clone(), space: space(&draft.base.read()).unwrap_or_default() } }
             if failed() { p { class: "error", role: "alert", {t("main.bir_seyler_ters_gitti_tekrar_deneyin")} } }
@@ -517,6 +498,7 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
                     button { class: "btn danger", r#type: "button", onclick: move |_| asked.set(true), {t("notes.sil")} }
                     button { class: "btn", r#type: "button", onclick: move |_| { let text = [title(), plain(&content())].join("\n\n"); if platform::copy(text.trim()) { account.say(t("notes.panoya_kopyalandi")) } }, {t("notes.metni_kopyala")} }
                 }
+                if saved() && !failed() { span { class: "save-state", role: "status", {t("files.kaydedildi")} } }
                 span { class: "spacer" }
                 button { class: "btn primary", r#type: "button", onclick: move |_| leave(()), {t("create.kapat")} }
             }
@@ -525,7 +507,6 @@ pub fn NoteEditor(open: Open, onclose: EventHandler<()>) -> Element {
                 Some(Over::History) => rsx! { History { coll: "notes", id: id.clone(), space: space(&draft.base.read()), onclose: move |_| over.set(None), onrestore: move |was: Doc| {
                     title.set(words(&was, "title").into());
                     content.set(words(&was, "content").into());
-                    writing.set(false);
                 } } },
                 None => rsx! {},
             }

@@ -121,18 +121,20 @@ pub fn address(_bytes: &[u8], _mime: &str) -> Option<String> {
     None
 }
 pub fn forget_address(_address: &str) {}
-/// What is typed until the window has drawn a new text area still goes to the one before: Enter goes on in the same one.
-pub const SWAPS_QUICKLY: bool = false;
 /// What is selected in a text area, in characters.
 pub fn caret(id: &str) -> Option<(usize, usize)> {
     blitz_dom::caret::selected(id)
 }
-pub fn set_caret(id: &'static str, text: String, from: usize, to: usize) {
-    blitz_dom::caret::select(id, &text, from, to);
+pub fn set_caret(id: &str, text: &str, from: usize, to: usize) {
+    blitz_dom::caret::select(id, text, from, to);
 }
-/// Called while Enter is handled: it writes this in place of so many characters before the caret.
-pub fn enter_writes(back: usize, text: &str) {
-    blitz_dom::caret::enter_writes(back, text);
+/// Called while a key is handled: the text becomes this at once, with these characters selected.
+pub fn key_writes(text: &str, from: usize, to: usize) {
+    blitz_dom::caret::key_writes(text, from, to);
+}
+/// The character of a text area that was pressed last.
+pub fn pressed(id: &str) -> Option<usize> {
+    blitz_dom::caret::pressed(id)
 }
 pub fn may_ask_to_notify() -> bool {
     false

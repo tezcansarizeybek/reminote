@@ -18,7 +18,7 @@ pub(crate) fn handle_key_or_input_event(
     event: KeyboardOrTextInputEvent,
 ) {
     if let KeyboardOrTextInputEvent::KeyPress(event) = &event {
-        if event.key == Key::Named(NamedKey::Tab) {
+        if event.key == Key::Named(NamedKey::Tab) && !crate::caret::has_instead() {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);
             if backwards {
                 doc.focus_prev_node();
@@ -73,6 +73,7 @@ pub(crate) fn handle_key_or_input_event(
         };
 
         if let Some(input_data) = element_data.text_input_data_mut() {
+            let back = matches!(&event, KeyboardOrTextInputEvent::KeyPress(e) if e.key == Key::Named(NamedKey::ArrowLeft));
             let generated_event = match event {
                 KeyboardOrTextInputEvent::KeyPress(blitz_key_event) => input_data
                     .apply_keypress_event(
@@ -91,6 +92,14 @@ pub(crate) fn handle_key_or_input_event(
             };
 
             if let Some(generated_event) = generated_event {
+                if matches!(generated_event, GeneratedTextInputEvent::Select) {
+                    crate::caret::leave_sign(
+                        input_data,
+                        back,
+                        &mut doc.font_ctx.lock().unwrap(),
+                        &mut doc.layout_ctx,
+                    );
+                }
                 crate::caret::note(doc.nodes[node_id].element_data().unwrap());
                 doc.apply_generated_text_input_event(node_id, generated_event);
             }

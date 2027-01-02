@@ -21,6 +21,7 @@ mod pictures;
 mod plan;
 mod platform;
 mod reminders;
+mod rich;
 mod search;
 mod senses;
 mod session;
@@ -38,7 +39,6 @@ mod ui;
 mod weather;
 mod widgets;
 mod workbook;
-mod writing;
 
 use dioxus::prelude::*;
 use language::t;
