@@ -402,3 +402,29 @@ article.counter { cursor: pointer; }
 #adSlot { color: var(--muted); }
 button.offer-link { width: 100%; border: 0; font: inherit; text-align: start; cursor: pointer; }
 .offer .btn.primary { color: var(--on-brand); }
+.code-bar { align-items: center; }
+.code-bar .spacer { flex: 1; }
+.code-bar .muted { font-size: .85rem; padding: 0 8px; white-space: nowrap; }
+.code-bar .bad { color: var(--danger); }
+.code-surface { position: relative; height: 60vh; min-height: 320px; overflow: auto; font-size: 14px; }
+.code-surface > .cm-editor { height: 100%; }
+.code-surface > textarea.rich-area { min-height: 100%; padding: 12px 14px; font-family: ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace; font-size: .9rem; }
+.code-find { flex-wrap: wrap; }
+.code-find .line { flex: 1 1 130px; }
+.code-ink-0 { color: var(--cm-keyword); }
+.code-ink-1 { color: var(--cm-string); }
+.code-ink-2 { color: var(--cm-number); }
+.code-ink-3 { color: var(--cm-comment); }
+.code-ink-4 { color: var(--cm-function); }
+.code-ink-5 { color: var(--cm-type); }
+.code-ink-6 { color: var(--cm-property); }
+.code-ink-7 { color: var(--cm-tag); }
+.scan-row { grid-template-columns: 24px 46px minmax(0, 1fr); }
+.scan-part { position: relative; width: 46px; height: 46px; overflow: hidden; border-radius: 8px; background: var(--bg); }
+.scan-part img { position: absolute; max-width: none; }
+.scan-name.beside { grid-column: 3; }
+.scan-photo { display: block; max-width: 100%; max-height: 30vh; margin: 0 auto; border-radius: 12px; }
+.scan-details .check-row { grid-column: 1 / -1; color: var(--text); }
+.scan-details .field { margin: 0; }
+.scan-status { margin: 8px 0; }
+.code-ink-8 { color: var(--accent); text-decoration: underline; }

@@ -210,6 +210,20 @@ fn ToBuy(item: Doc, onopen: EventHandler<String>) -> Element {
         }
     }
 }
+/// The model that finds products runs in a browser only, for now.
+#[component]
+fn ScanButton() -> Element {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut open = use_signal(|| false);
+        rsx! {
+            button { class: "btn small", r#type: "button", onclick: move |_| open.set(true), Icon { d: icon::CAMERA } {t("scan.title")} }
+            if open() { super::scan::Scan { onclose: move |()| open.set(false) } }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    rsx! {}
+}
 #[component]
 pub fn Fridge() -> Element {
     let account = use_context::<Account>();
@@ -248,9 +262,11 @@ pub fn Fridge() -> Element {
                     }
                 }
                 span { class: "spacer" }
+                ScanButton {}
                 button { class: "btn small", onclick: move |_| scanning.set(true), Icon { d: icon::BARCODE } {t("barcode.okut")} }
             }
         }
+        else { ScanButton {} }
         if items.is_empty() { Empty { d: icon::FRIDGE, text: t(if nothing { "fridge.buzdolabi_bos_ekle_ile_urun_ekleyin" } else { "fridge.eslesen_urun_yok" }) } }
         div { class: "aisles",
             for (category, items) in by_aisle(items) {

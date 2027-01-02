@@ -1,6 +1,7 @@
 //! Files: text that is edited here, and anything else as an attachment. A record holds its whole path; a folder is
 //! there because files are in it, or because of a marker whose path ends in "/" (web/src/files.ts, doc-paths.ts).
 use crate::{
+    code::{Code, CodeBar, use_pen},
     comments::Comments,
     history::History,
     home::{Screen, use_add},
@@ -13,7 +14,7 @@ use crate::{
     rich::{Bar, RichText, use_hand},
     session::Account,
     sharing::roles,
-    ui::{Ask, Choice, Empty, Field, FormFoot, Icon, Sheet, icon},
+    ui::{Ask, Choice, Empty, Field, FormFoot, Icon, Line, Sheet, icon},
 };
 use dioxus::{core::spawn_forever, prelude::*};
 use reminote_client::{Doc, Error, Place, files::File, merge::merge_record, sync::Role};
@@ -546,18 +547,23 @@ fn Naming(
     onname: EventHandler<String>,
     onclose: EventHandler<()>,
 ) -> Element {
-    let name = use_signal(|| start.clone());
+    let mut name = use_signal(|| start.clone());
     let now = name().trim().to_owned();
     let there = now != start && taken.contains(&now);
-    let save = move |()| {
-        if *name.peek().trim() != start {
-            onname(name.peek().trim().to_owned());
+    // Looked at when it is asked for: Enter can come before the last letter was drawn.
+    let save = use_callback(move |()| {
+        let now = name.peek().trim().to_owned();
+        if !is_name(&now) || (now != start && taken.contains(&now)) {
+            return;
+        }
+        if now != start {
+            onname(now);
         }
         onclose(());
-    };
+    });
     rsx! {
         Sheet { title, onclose,
-            Field { label: t("files.dosya_adi"), value: name, bad: there }
+            label { class: if there { "field bad" } else { "field" }, {t("files.dosya_adi")} Line { value: name(), hint: "", first: true, oninput: move |v| name.set(v), onenter: save } }
             if there { p { class: "error", role: "alert", {t("files.ayni_ad_var")} } }
             else if !now.is_empty() && !is_name(&now) { p { class: "error", role: "alert", {t("files.gecersiz_ad")} } }
             FormFoot { bad: there || !is_name(&now), onsave: save, onclose }
@@ -773,6 +779,7 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
     // The text as it stands in the file
     let mut source = use_signal(|| false);
     let hand = use_hand(use_signal(|| space(&start)));
+    let pen = use_pen();
     let mut save = move || -> bool {
         let was = base_of.peek().clone();
         let mut mine = was.clone();
@@ -835,7 +842,12 @@ fn TextFile(start: Doc, onclose: EventHandler<()>) -> Element {
                     RichText { text, label: name.clone(), hand, readonly: !editable, oninput: move |()| state.set(String::new()) }
                 }
             }
-            else { textarea { class: "note-text code", rows: "20", spellcheck: "false", readonly: !editable, value: "{text}", aria_label: "{name}", oninput: move |e| { text.set(e.value()); state.set(String::new()) } } }
+            else {
+                div { class: "rich code-box",
+                    CodeBar { pen, readonly: !editable }
+                    Code { name: name.clone(), text, pen, readonly: !editable, oninput: move |()| state.set(String::new()) }
+                }
+            }
             if let Some(space) = scope.clone() { Comments { on: "docs", id: words(&start, "id").to_owned(), space } }
             div { class: "row foot",
                 span { class: "muted", role: "status", "{state}" } span { class: "spacer" }

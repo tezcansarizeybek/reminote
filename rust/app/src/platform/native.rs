@@ -133,6 +133,10 @@ pub fn caret(id: &str) -> Option<(usize, usize)> {
 pub fn set_caret(id: &str, text: &str, from: usize, to: usize) {
     blitz_dom::caret::select(id, text, from, to);
 }
+/// What is around the text area scrolls until its caret is seen.
+pub fn show_caret(id: &str) {
+    blitz_dom::caret::show(id);
+}
 /// Called while a key is handled: the text becomes this at once, with these characters selected.
 pub fn key_writes(text: &str, from: usize, to: usize) {
     blitz_dom::caret::key_writes(text, from, to);

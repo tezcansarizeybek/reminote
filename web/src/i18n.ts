@@ -20,9 +20,10 @@ export function t(key: Message, values: Record<string, unknown> = {}): string {
   });
 }
 
-export async function initializeLocale() {
-  let saved: string | null = null;
-  try { saved = localStorage.getItem(storageKey); } catch { /* Browser storage is optional. */ }
+/** `wanted` takes the place of what this browser remembers. */
+export async function initializeLocale(wanted?: string) {
+  let saved: string | null = wanted ?? null;
+  if (!saved) try { saved = localStorage.getItem(storageKey); } catch { /* Browser storage is optional. */ }
   const selected = languages.find((item) => item === saved) ?? 'tr';
   if (selected !== 'tr') {
     try {

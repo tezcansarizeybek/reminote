@@ -6,7 +6,7 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore, indentWi
 import { bracketMatching, foldGutter, foldKeymap, getIndentUnit, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { forEachDiagnostic, lintGutter, lintKeymap, openLintPanel } from '@codemirror/lint';
-import { gotoLine, highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { gotoLine, highlightSelectionMatches, openSearchPanel, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorSelection, EditorState, Transaction, type Extension } from '@codemirror/state';
 import {
   crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
@@ -92,6 +92,7 @@ export type CodeEditor = {
   /** Pretty-prints the file when its language has a formatter; false when it has none. */
   format(): boolean;
   openProblems(): void;
+  find(): void;
   gotoLine(): void;
 };
 
@@ -226,6 +227,7 @@ export function createCodeEditor(host: HTMLElement, opts: {
     indent: (less) => { (less ? indentLess : indentMore)(view); view.focus(); },
     format: () => format(view),
     openProblems: () => { openLintPanel(view); },
+    find: () => { openSearchPanel(view); },
     gotoLine: () => { gotoLine(view); },
   };
 }

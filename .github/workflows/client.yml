@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, rust-client]
-    paths: ['rust/app/**', 'rust/client/**', 'rust/ffmpeg/**', 'rust/local/**', 'rust/worker/**', 'rust/copies/**', 'rust/vault/**', 'rust/vendor/**', 'web/src/locales/**', 'web/src/*.css', 'web/src/rich*.ts', 'Cargo.lock', '.github/workflows/client.yml']
+    paths: ['rust/app/**', 'rust/client/**', 'rust/ffmpeg/**', 'rust/local/**', 'rust/worker/**', 'rust/copies/**', 'rust/vault/**', 'rust/vendor/**', 'web/src/locales/**', 'web/src/*.css', 'web/src/rich*.ts', 'web/src/code*.ts', 'web/src/fridge*.ts', 'Cargo.lock', '.github/workflows/client.yml']
 
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm --prefix web ci --no-audit --no-fund && cd web && npx tsc --noEmit && npx vite build --config ../rust/app/web/rich.config.mjs --outDir /tmp/site
+      - run: npm --prefix web ci --no-audit --no-fund && cd web && npx tsc --noEmit && for c in rich code fridge; do npx vite build --config ../rust/app/web/$c.config.mjs --outDir /tmp/site; done
 
   # The same files as in a browser, in a shell of their own (rust/app/android).
   android:

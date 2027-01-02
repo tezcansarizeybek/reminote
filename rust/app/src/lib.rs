@@ -5,6 +5,7 @@ mod ads;
 mod amounts;
 mod assistant;
 mod backup;
+mod code;
 mod comments;
 mod files;
 mod focus;

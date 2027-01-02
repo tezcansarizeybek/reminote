@@ -3,7 +3,7 @@ use crate::language::either;
 use image::GrayImage;
 use js_sys::{Float32Array, Object, Promise, Reflect, Uint8Array};
 use std::time::Duration;
-use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use wasm_bindgen_futures::JsFuture;
 
 #[wasm_bindgen(module = "/web/senses.js")]
@@ -27,6 +27,12 @@ extern "C" {
     fn open_camera() -> Promise;
     #[wasm_bindgen(js_name = batteryNow)]
     fn battery_now() -> Promise;
+    #[wasm_bindgen(js_name = takePhoto)]
+    fn photo_from(camera: bool) -> Promise;
+    #[wasm_bindgen(js_name = findProducts)]
+    fn products_in(photo: &JsValue, tell: &Closure<dyn FnMut(i32)>) -> Promise;
+    #[wasm_bindgen(js_name = stopFinding)]
+    pub fn stop_finding();
     type Device;
     #[wasm_bindgen(method)]
     fn take(this: &Device) -> JsValue;
@@ -146,4 +152,38 @@ pub async fn battery() -> Option<(f64, bool, Option<u64>)> {
         get(1)? > 0.,
         get(2).filter(|s| s.is_finite()).map(|s| s as u64),
     ))
+}
+/// The phone's camera app. The shell around the page brings photos that were taken already.
+pub const HAS_CAMERA_APP: fn() -> bool = || !in_shell();
+/// A photo on the page, in its own points.
+#[derive(Clone, PartialEq)]
+pub struct Photo {
+    pub address: String,
+    pub width: f64,
+    pub height: f64,
+    whole: JsValue,
+}
+/// None when the user thought better of it, an error when it is no picture.
+pub async fn take_photo(camera: bool) -> Result<Option<Photo>, ()> {
+    let whole = JsFuture::from(photo_from(camera)).await.map_err(|_| ())?;
+    if whole.is_null() {
+        return Ok(None);
+    }
+    let get = |name: &str| Reflect::get(&whole, &name.into()).unwrap_or_default();
+    Ok(Some(Photo {
+        address: get("address").as_string().unwrap_or_default(),
+        width: get("width").as_f64().unwrap_or_default(),
+        height: get("height").as_f64().unwrap_or_default(),
+        whole: whole.clone(),
+    }))
+}
+/// The products in it as the model tells them (house/detect.rs).
+pub async fn find_products(photo: &Photo, tell: impl FnMut(i32) + 'static) -> Result<String, ()> {
+    let runtime = dioxus::core::Runtime::current();
+    let scope = dioxus::core::current_scope_id();
+    let mut tell = tell;
+    let told = Closure::new(move |share| runtime.clone().in_scope(scope, || tell(share)));
+    let seen = JsFuture::from(products_in(&photo.whole, &told)).await;
+    seen.map_err(|_| ())
+        .map(|s| s.as_string().unwrap_or_default())
 }

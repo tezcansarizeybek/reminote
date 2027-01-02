@@ -261,7 +261,8 @@ pub fn Home() -> Element {
             }
         }
         AdSlot {}
-        if !matches!(tab, Tab::Sharing | Tab::Settings | Tab::Admin | Tab::Tools | Tab::Focus) {
+        // It would lie over the buttons of the file that is open.
+        if !matches!(tab, Tab::Sharing | Tab::Settings | Tab::Admin | Tab::Tools | Tab::Focus) && !(tab == Tab::Files && (screen.file)().is_some()) {
             button { class: "app-fab btn primary", onclick: move |_| if tab == Tab::Home { screen.editor.set(Some(Open::empty())) } else { screen.add.set(true) }, Icon { d: icon::PLUS } span { {t("admin.ekle")} } }
         }
         if let Some(note) = (account.note)() { div { class: "said", role: "status", "{note}" } }

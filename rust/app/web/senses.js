@@ -115,3 +115,52 @@ export async function saveInShell(name, type, bytes) {
     shell.save(name, type, url.slice(url.indexOf(',') + 1));
   });
 }
+// A photo of the fridge. What finds the products in it is the web client's own (web/src/fridge-worker.ts, built into
+// fridge.js); the photo stays here.
+/** A photo that was taken or chosen, not larger than the model needs and without what the camera wrote into it. */
+export const takePhoto = (camera) =>
+  new Promise((resolve, reject) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+    if (camera) input.capture = 'environment';
+    input.addEventListener('cancel', () => resolve(null));
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      if (!file) return resolve(null);
+      try {
+        const image = await createImageBitmap(file);
+        const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+        const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) });
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        image.close();
+        const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.94));
+        resolve({ blob, width: canvas.width, height: canvas.height, address: URL.createObjectURL(blob) });
+      } catch (e) {
+        reject(e);
+      }
+    });
+    input.click();
+  });
+let finder, end;
+/** What is in it, as JSON; `tell` hears how much of the model is there, and -1 when it begins to look. */
+export const findProducts = (photo, tell) =>
+  new Promise((resolve, reject) => {
+    stopFinding();
+    const active = (finder = new Worker(new URL('fridge.js', document.baseURI), { type: 'module' }));
+    const timer = setTimeout(() => end?.(), 300000);
+    end = () => {
+      clearTimeout(timer);
+      active.terminate();
+      finder = end = undefined;
+      reject(new Error('stopped'));
+    };
+    active.onerror = () => end?.();
+    active.onmessage = ({ data }) => {
+      if (finder !== active) return;
+      if (data.type === 'loading') tell(data.percent);
+      if (data.type === 'running') tell(-1);
+      if (data.type === 'results') resolve(JSON.stringify(data.detections));
+      if (data.type === 'results' || data.type === 'error') end();
+    };
+    active.postMessage(photo.blob);
+  });
+export const stopFinding = () => end?.();
