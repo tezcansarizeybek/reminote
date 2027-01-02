@@ -15,6 +15,10 @@ extern "C" {
     pub(super) fn in_shell() -> bool;
     #[wasm_bindgen(js_name = tellInShell)]
     pub(super) fn tell_in_shell(title: &str, body: &str);
+    #[wasm_bindgen(js_name = planInShell)]
+    pub(super) fn plan_in_shell(list: &str);
+    #[wasm_bindgen(js_name = signInShell)]
+    pub(super) fn sign_in_shell() -> Promise;
     #[wasm_bindgen(js_name = saveInShell)]
     pub(super) fn save_in_shell(name: &str, mime: &str, bytes: &Uint8Array) -> Promise;
     #[wasm_bindgen(js_name = openMicrophone)]

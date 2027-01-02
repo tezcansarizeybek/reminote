@@ -2,9 +2,6 @@ package dev.reminote.trial;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -31,6 +28,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Map;
+import org.json.JSONObject;
 
 /**
  * The app in Rust as the system's web view draws it. Its files come with the package but stand at the site's own
@@ -47,6 +45,7 @@ public class MainActivity extends Activity {
     private PermissionRequest filming;
     private byte[] saving;
     private String[] telling;
+    private SignIn signing;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -123,12 +122,33 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void open(Uri u) {
+    /** False when nothing on this phone opens it. */
+    private boolean open(Uri u) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, u));
+            return true;
         } catch (ActivityNotFoundException e) {
-            // Nothing on this phone opens it.
+            return false;
         }
+    }
+
+    private void signedIn(String token) {
+        signing = null;
+        web.evaluateJavascript("window.reminoteSignedIn?.(" + (token == null ? "null" : JSONObject.quote(token)) + ")", null);
+    }
+
+    /** Back from the browser without an answer: the user thought better of it. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        SignIn then = signing;
+        if (then != null) web.postDelayed(then::close, 1500);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (signing != null) signing.close();
+        super.onDestroy();
     }
 
     private class Asks extends WebChromeClient {
@@ -198,14 +218,34 @@ public class MainActivity extends Activity {
                 else show();
             });
         }
+
+        /** What rings from now on, by itself: [{at, title, body}]. */
+        @JavascriptInterface
+        public void plan(String list) {
+            Reminders.plan(MainActivity.this, list);
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 33 || list.length() < 3 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+                // Once; the system itself keeps quiet after two refusals.
+                if (getPreferences(MODE_PRIVATE).getBoolean("asked", false)) return;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
+                requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFY);
+            });
+        }
+
+        @JavascriptInterface
+        public void signIn() {
+            runOnUiThread(() -> {
+                if (signing != null) signing.close();
+                signing = new SignIn(site, token -> runOnUiThread(() -> signedIn(token)));
+                String page = signing.page();
+                if (page == null || !open(Uri.parse(page))) signing.close();
+            });
+        }
     }
 
     private void show() {
-        NotificationManager all = getSystemService(NotificationManager.class);
-        all.createNotificationChannel(new NotificationChannel("all", "Reminote", NotificationManager.IMPORTANCE_DEFAULT));
-        Notification n = new Notification.Builder(this, "all").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(telling[0]).setContentText(telling[1]).setAutoCancel(true)
-            .setContentIntent(android.app.PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE)).build();
-        all.notify(telling[0].hashCode() * 31 + telling[1].hashCode(), n);
+        if (telling != null) Reminders.show(this, telling[0], telling[1]);
+        telling = null;
     }
 
     private void saved(boolean done) {

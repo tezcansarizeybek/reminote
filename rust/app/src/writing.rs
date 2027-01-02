@@ -1,5 +1,4 @@
-//! Writing Markdown: the buttons that format it, and how it will look beside it. The caret is known in a browser; the
-//! window's renderer does not tell, so there it is where one typed last, or the end.
+//! Writing Markdown: the buttons that format it, and how it will look beside it.
 use crate::{
     language::either,
     markdown::Markdown,
@@ -134,16 +133,6 @@ fn apply(text: &str, at: Range, mark: Mark) -> (String, Range) {
         }
     }
 }
-/// Where typing ended, from what the text was and is.
-fn typed(was: &str, now: &str) -> usize {
-    let (was, now): (Vec<char>, Vec<char>) = (was.chars().collect(), now.chars().collect());
-    let most = was.len().min(now.len());
-    let front = (0..most).take_while(|i| was[*i] == now[*i]).count();
-    let back = (0..most - front)
-        .take_while(|i| was[was.len() - 1 - i] == now[now.len() - 1 - i])
-        .count();
-    now.len() - back
-}
 const MARKS: [(&str, &str, &str, Mark); 11] = [
     ("B", "Kalın", "Bold", Mark::Around("**")),
     ("I", "Eğik", "Italic", Mark::Around("*")),
@@ -194,23 +183,19 @@ pub fn Writing(
     #[props(default)] readonly: bool,
     #[props(default)] oninput: EventHandler<()>,
 ) -> Element {
-    let mut last = use_signal(|| None::<usize>);
     let press = move |mark: Mark| {
         let now = text.peek().clone();
-        let end = last.peek().unwrap_or_else(|| now.chars().count());
+        let end = now.chars().count();
         let (new, at) = apply(&now, platform::caret(id).unwrap_or((end, end)), mark);
-        text.set(new.clone());
-        last.set(Some(at.1));
-        platform::set_caret(id, new, at.0, at.1);
+        platform::set_caret(id, new.clone(), at.0, at.1);
+        text.set(new);
         oninput(());
     };
     rsx! {
         if !readonly { Marks { onpress: press } }
         div { class: if beside { "writing beside" } else { "writing" },
             textarea { id, class: "note-text", rows: if beside { "20" } else { "14" }, readonly, value: "{text}", aria_label: "{label}",
-                onclick: move |_| last.set(None),
-                onkeydown: move |e| if matches!(e.key(), Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::Home | NamedKey::End)) { last.set(None) },
-                oninput: move |e| { let now = e.value(); last.set(Some(typed(&text.peek(), &now))); text.set(now); oninput(()) } }
+                oninput: move |e| { text.set(e.value()); oninput(()) } }
             if beside { div { class: "looks", Markdown { text: text(), pictures: true, oncheck: move |which| { let now = toggle_item(&text.peek(), which); text.set(now); oninput(()) } } } }
         }
     }
@@ -270,6 +255,26 @@ fn next_item(line: &str) -> Option<String> {
     let n: u64 = inner[..digits].parse().ok()?;
     Some(format!("{space}{}. ", n + 1))
 }
+/// What Enter writes behind this text where the parts are not swapped: how many characters go first, and what comes.
+/// None for a new line like any other, as between code or the rows of a table.
+fn enter(before: &str) -> Option<(usize, String)> {
+    let line = before.rsplit('\n').next().unwrap_or_default();
+    let fences = before
+        .lines()
+        .filter(|l| ["```", "~~~"].iter().any(|f| l.trim_start().starts_with(f)))
+        .count();
+    if fences % 2 == 1 || line.trim().is_empty() || line.trim_start().starts_with('|') {
+        return None;
+    }
+    Some(match next_item(line) {
+        Some(_) if signed(line).1.trim().is_empty() => {
+            let first = line.len() == before.len();
+            (line.chars().count(), if first { "" } else { "\n" }.into())
+        }
+        Some(sign) => (0, format!("\n{sign}")),
+        None => (0, "\n\n".into()),
+    })
+}
 /// What makes a part a heading or an item of a list, with what follows it. While it is written the sign is drawn, and
 /// only the rest is text.
 fn signed(part: &str) -> (&str, &str) {
@@ -322,7 +327,6 @@ pub fn Page(
     // How much of it is a sign that is drawn beside the text area. One typed now stays in the text until the part is
     // left: taking letters out from under somebody who types loses some.
     let mut hidden = use_signal(|| 0);
-    let mut last = use_signal(|| None::<usize>);
     // What this page wrote. When the text becomes something else, the lines are not where they were.
     let mut mine = use_signal(|| text.peek().clone());
     use_effect(move || {
@@ -338,7 +342,6 @@ pub fn Page(
         let end = rest.chars().count();
         platform::set_caret(PART, rest, end, end);
         hidden.set(sign_of(&what));
-        last.set(None);
         open.set(Some((line, what)));
     };
     // The text with lines replaced: it must no longer be read from by the time it is changed.
@@ -370,16 +373,13 @@ pub fn Page(
         // The sign is not in the text area, but the mark has to know of it.
         let before = now[..*hidden.peek()].chars().count();
         let at = platform::caret(PART).map(|(a, b)| (a + before, b + before));
-        let end = last
-            .peek()
-            .map_or_else(|| now.chars().count(), |l| l + before);
+        let end = now.chars().count();
         let (new, (from, to)) = apply(&now, at.unwrap_or((end, end)), mark);
         let (sign, rest) = new.split_at(sign_of(&new));
         let (from, to) = [from, to]
             .map(|n| n.saturating_sub(sign.chars().count()))
             .into();
         hidden.set(sign_of(&new));
-        last.set(Some(to));
         platform::set_caret(PART, rest.to_owned(), from, to);
         write(new);
     };
@@ -402,7 +402,6 @@ pub fn Page(
                         .any(|s| now.trim_start().starts_with(s)) =>
             {
                 e.prevent_default();
-                last.set(None);
                 match next_item(&now) {
                     // An item with nothing in it ends the list.
                     Some(_) if signed(&now).1.trim().is_empty() => {
@@ -423,6 +422,13 @@ pub fn Page(
                     }
                 }
             }
+            Key::Named(NamedKey::Enter) if !platform::SWAPS_QUICKLY && !e.modifiers().shift() => {
+                let at = platform::caret(PART).map_or(usize::MAX, |c| c.0);
+                let before: String = now.chars().take(at).collect();
+                if let Some((back, text)) = enter(&before) {
+                    platform::enter_writes(back, &text);
+                }
+            }
             Key::Named(NamedKey::Tab) if next_item(&now).is_some() => {
                 e.prevent_default();
                 let moved = if e.modifiers().shift() {
@@ -430,6 +436,13 @@ pub fn Page(
                 } else {
                     format!("  {now}")
                 };
+                let by = moved.chars().count() as isize - now.chars().count() as isize;
+                if !platform::SWAPS_QUICKLY
+                    && let Some((from, to)) = platform::caret(PART)
+                {
+                    let [from, to] = [from, to].map(|n| n.saturating_add_signed(by));
+                    platform::set_caret(PART, moved.clone(), from, to);
+                }
                 hidden.set(sign_of(&moved));
                 write(moved);
             }
@@ -505,16 +518,12 @@ pub fn Page(
                         if !bullet.is_empty() { span { class: "sign", "aria-hidden": "true", "{bullet}" } }
                         textarea { id: PART, rows: "{rows}", value: "{rest}", aria_label: "{label}",
                             onmounted: move |e| async move { let _ = e.set_focus(true).await; },
-                            onclick: move |_| last.set(None), onkeydown: key,
-                            oninput: { let (sign, rest) = (sign.clone(), rest.clone()); move |e: FormEvent| {
-                                let new = e.value();
-                                last.set(Some(typed(&rest, &new)));
-                                write(format!("{sign}{new}"));
-                            } }
+                            onkeydown: key,
+                            oninput: { let sign = sign.clone(); move |e: FormEvent| write(format!("{sign}{}", e.value())) }
                         }
                     }
                 } else {
-                    div { key: "{from}", class: "part", onclick: { let part = lines[from..to].join("\n"); move |_| { last.set(None); start_at(from, part.clone()) } },
+                    div { key: "{from}", class: "part", onclick: { let part = lines[from..to].join("\n"); move |_| start_at(from, part.clone()) },
                         Markdown { text: lines[from..to].join("\n"), pictures: true, oncheck: { let part = lines[from..to].join("\n"); move |which| { let now = toggle_item(&part, which); let new = with_lines((from, to), &now); put(new) } } }
                     }
                 }
@@ -590,9 +599,19 @@ mod tests {
         );
     }
     #[test]
-    fn where_one_typed() {
-        assert_eq!(typed("bir üç", "bir iki üç"), 8);
-        assert_eq!(typed("", "ab"), 2);
-        assert_eq!(typed("abc", "ac"), 1);
+    fn enter_in_one_text_area() {
+        let to = |back, text: &str| Some((back, text.to_owned()));
+        assert_eq!(enter("- [x] çay"), to(0, "\n- [ ] "));
+        assert_eq!(enter("a\n\n  9. b"), to(0, "\n  10. "));
+        // An item with nothing in it ends the list.
+        assert_eq!(enter("- a\n- "), to(2, "\n"));
+        assert_eq!(enter("- "), to(2, ""));
+        assert_eq!(enter("a"), to(0, "\n\n"));
+        assert!(
+            ["", "a\n\n", "```\n- a", "| a |"]
+                .iter()
+                .all(|t| enter(t).is_none())
+        );
+        assert_eq!(enter("```\na\n```\nb"), to(0, "\n\n"));
     }
 }

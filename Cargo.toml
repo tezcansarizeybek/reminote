@@ -1,7 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["rust/core", "rust/vault", "rust/client", "rust/ffmpeg", "rust/copies", "rust/local", "rust/worker", "rust/app", "rust/desktop", "rust/api", "rust/aimece", "rust/native"]
+exclude = ["rust/vendor"]
 default-members = ["rust/core", "rust/vault", "rust/client", "rust/api"]
+
+# Changed a little: rust/vendor/blitz-dom/README.md
+[patch.crates-io]
+blitz-dom = { path = "rust/vendor/blitz-dom" }
 
 [profile.dev]
 debug = 0

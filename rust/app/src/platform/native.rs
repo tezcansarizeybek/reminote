@@ -121,18 +121,26 @@ pub fn address(_bytes: &[u8], _mime: &str) -> Option<String> {
     None
 }
 pub fn forget_address(_address: &str) {}
-/// Letters typed until a new text area is drawn would be lost, and that takes the window's renderer a while: Enter
-/// goes on in the same one.
+/// What is typed until the window has drawn a new text area still goes to the one before: Enter goes on in the same one.
 pub const SWAPS_QUICKLY: bool = false;
-/// Only a browser says where the caret is.
-pub fn caret(_id: &str) -> Option<(usize, usize)> {
-    None
+/// What is selected in a text area, in characters.
+pub fn caret(id: &str) -> Option<(usize, usize)> {
+    blitz_dom::caret::selected(id)
 }
-pub fn set_caret(_id: &'static str, _text: String, _from: usize, _to: usize) {}
+pub fn set_caret(id: &'static str, text: String, from: usize, to: usize) {
+    blitz_dom::caret::select(id, &text, from, to);
+}
+/// Called while Enter is handled: it writes this in place of so many characters before the caret.
+pub fn enter_writes(back: usize, text: &str) {
+    blitz_dom::caret::enter_writes(back, text);
+}
 pub fn may_ask_to_notify() -> bool {
     false
 }
 pub async fn ask_to_notify() {}
+/// A computer's system rings nothing for an app that is closed.
+pub const RINGS_AHEAD: bool = false;
+pub fn ring_ahead(_list: &str) {}
 /// Off the window's thread: the system can take its time.
 pub fn notify(title: &str, body: &str) {
     let mut note = notify_rust::Notification::new();
@@ -167,4 +175,20 @@ pub fn launch(app: fn() -> Element) {
         .with_window_attributes(window)
         .with_font_ctx(fonts());
     dioxus_native::launch_cfg(app, vec![], vec![Box::new(config)]);
+}
+
+#[cfg(test)]
+mod tests {
+    /// rust/vendor/blitz-dom: the released version panics here, which took the whole window down.
+    #[test]
+    fn a_button_may_come_and_go_at_once() {
+        use blitz_dom::{BaseDocument, DocumentConfig, qual_name};
+        let mut doc = BaseDocument::new(DocumentConfig::default());
+        let root = doc.root_node().id;
+        let mut changes = doc.mutate();
+        let button = changes.create_element(qual_name!("button", html), vec![]);
+        changes.append_children(root, &[button]);
+        changes.remove_and_drop_node(button);
+        drop(changes);
+    }
 }

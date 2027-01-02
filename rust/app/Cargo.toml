@@ -39,6 +39,8 @@ zip = { version = "2", default-features = false, features = ["deflate-miniz"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dioxus = { version = "=0.8.0-alpha.4", default-features = false, features = ["native"] }
+# Where the caret stands
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false }
 # The same version, for the window's own settings.
 dioxus-native = "=0.8.0-alpha.4"
 dirs = "7"

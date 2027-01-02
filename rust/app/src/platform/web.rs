@@ -1,4 +1,4 @@
-use super::senses_web::{in_shell, save_in_shell, tell_in_shell};
+use super::senses_web::{in_shell, plan_in_shell, save_in_shell, sign_in_shell, tell_in_shell};
 use dioxus::prelude::*;
 pub use gloo_timers::future::sleep;
 use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
@@ -15,9 +15,8 @@ use web_sys::{
     Notification, NotificationOptions, NotificationPermission, Storage, Url,
 };
 
-/// Google lets nobody sign in inside a web view.
 pub fn has_google() -> bool {
-    !in_shell()
+    true
 }
 const DATABASE: &str = "reminote.app";
 const ROWS: &str = "rows";
@@ -104,6 +103,7 @@ fn text_area(id: &str) -> Option<HtmlTextAreaElement> {
 }
 /// A new text area is there before the next letter.
 pub const SWAPS_QUICKLY: bool = true;
+pub fn enter_writes(_back: usize, _text: &str) {}
 /// What is selected in a text area, in characters.
 pub fn caret(id: &str) -> Option<(usize, usize)> {
     let area = text_area(id)?;
@@ -174,6 +174,14 @@ pub async fn ask_to_notify() {
         let _ = JsFuture::from(asked).await;
     }
 }
+/// The phone's shell rings these by itself, whether the app is open or not.
+pub const RINGS_AHEAD: bool = true;
+/// `[{"at": milliseconds, "title", "body"}]`, in place of what was told before.
+pub fn ring_ahead(list: &str) {
+    if in_shell() {
+        plan_in_shell(list);
+    }
+}
 /// Some phones only notify through a service worker: the card in the corner has to do there.
 pub fn notify(title: &str, body: &str) {
     if in_shell() {
@@ -191,6 +199,10 @@ pub fn notify(title: &str, body: &str) {
 /// The site's sign-in page asks Google in a window of its own and hands the answer to this one; None when it was
 /// closed without one.
 pub async fn google_token() -> Option<String> {
+    // Google lets nobody sign in inside a web view: the phone's own browser does it.
+    if in_shell() {
+        return JsFuture::from(sign_in_shell()).await.ok()?.as_string();
+    }
     let state = reminote_client::new_id().ok()? + &reminote_client::new_id().ok()?;
     let page = format!("/desktop-signin.html#port=opener&state={state}&scopes=");
     let popup = window()

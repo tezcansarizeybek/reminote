@@ -297,6 +297,7 @@ impl Account {
     pub fn sign_out(mut self) {
         *self.turn.write() += 1;
         platform::forget_aimece();
+        platform::ring_ahead("[]");
         platform::forget("places");
         lock::forget();
         pictures::forget();

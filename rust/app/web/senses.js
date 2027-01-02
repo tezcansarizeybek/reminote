@@ -95,6 +95,13 @@ export async function batteryNow() {
 const shell = globalThis.ReminoteShell;
 export const inShell = () => !!shell;
 export const tellInShell = (title, body) => shell.tell(title, body);
+export const planInShell = (list) => shell.plan(list);
+/** Google's ID token, or null when nothing came of it. */
+export const signInShell = () =>
+  new Promise((resolve) => {
+    window.reminoteSignedIn = resolve;
+    shell.signIn();
+  });
 /** True once the user chose where to, and the file is there. */
 export async function saveInShell(name, type, bytes) {
   const url = await new Promise((resolve, reject) => {

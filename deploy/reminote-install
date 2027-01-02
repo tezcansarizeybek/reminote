@@ -6,12 +6,13 @@
 #   reminote-install web <web.tgz>          static site  -> /var/www/reminote
 #   reminote-install api <api.tgz>          API binary   -> /usr/local/bin/reminote-api, then restart
 #   reminote-install office <office.tgz>    one version of the Office editor -> /var/www/reminote-office/<version>
+#   reminote-install models <models.tgz>    what reads photos and speech in a browser -> /var/www/reminote-models
 #   reminote-install downloads <files.tgz>  app installers and their .json -> /var/www/reminote-downloads
 set -euo pipefail
 
 kind=${1:-}
 archive=${2:-}
-[ -f "$archive" ] || { echo "usage: reminote-install web|api|office|downloads <archive.tgz>" >&2; exit 2; }
+[ -f "$archive" ] || { echo "usage: reminote-install web|api|office|models|downloads <archive.tgz>" >&2; exit 2; }
 case "$archive" in /tmp/*) ;; *) echo "archives are read from /tmp only" >&2; exit 2 ;; esac
 
 work=$(mktemp -d)
@@ -71,6 +72,18 @@ case "$kind" in
     # Apps that are not updated yet ask for the version before.
     ls -dt "$office"/*/ | tail -n +4 | xargs -r rm -rf
     restorecon -R "$office" 2>/dev/null || true
+    ;;
+  models)
+    for f in pp-ocrv5_mobile_det.onnx latin_pp-ocrv5_mobile_rec.onnx base-encoder.int8.onnx base-decoder.int8.onnx base-tokens.txt; do
+      [ -s "$work/$f" ] || { echo "$f is missing" >&2; exit 1; }
+    done
+    install -d -m 0755 /var/www/reminote-models
+    for f in "$work"/*; do
+      # Under its own name only once all of it is there.
+      install -m 0644 "$f" "/var/www/reminote-models/$(basename "$f").new"
+      mv -f "/var/www/reminote-models/$(basename "$f").new" "/var/www/reminote-models/$(basename "$f")"
+    done
+    restorecon -R /var/www/reminote-models 2>/dev/null || true
     ;;
   downloads)
     for f in "$work"/*; do

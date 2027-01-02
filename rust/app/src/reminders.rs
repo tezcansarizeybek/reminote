@@ -1,6 +1,7 @@
 //! Reminders while the app is open: to-dos and my cards ring at their time, as a notification of the system and as
 //! a card in the corner that stays until it is answered or put off. Putting off is kept in the account, so every
-//! device waits. The rules are those of web/src/reminders.ts and snooze.ts.
+//! device waits. The rules are those of web/src/reminders.ts and snooze.ts. A phone is told what rings in the next
+//! days, and does that by itself while the app is closed.
 use crate::{
     home::{Screen, Tab},
     house::{
@@ -19,16 +20,21 @@ use crate::{
     session::Account,
     ui::{Icon, icon},
 };
-use chrono::{Local, NaiveTime, TimeDelta};
+use chrono::{DateTime, Local, NaiveTime, TimeDelta};
 use dioxus::prelude::*;
-use reminote_client::{Doc, Place};
-use serde_json::json;
-use std::{collections::HashMap, time::Duration};
+use reminote_client::{Client, Doc, Place};
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 /// Reminders missed while the app was closed still show if they are this recent.
 const CATCH_UP: i64 = 12 * 3_600_000;
 /// Remembered as rung.
 const KEPT: usize = 500;
+/// How far ahead the phone is told, and of how many. Every time the app is opened it starts from that day.
+const AHEAD: (i64, usize) = (14, 100);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reminder {
@@ -108,7 +114,12 @@ fn reminders(
     all
 }
 /// Habits of today, payments to come and counted days, under the names the web client gives them.
-fn of_the_house(habits: Vec<Doc>, expenses: &[Doc], counters: &[Doc]) -> Vec<Reminder> {
+fn of_the_house(
+    now: DateTime<Local>,
+    habits: Vec<Doc>,
+    expenses: &[Doc],
+    counters: &[Doc],
+) -> Vec<Reminder> {
     let make = |key: String, at: i64, title: String, body: String, tab: Tab| Reminder {
         root: key.clone(),
         key,
@@ -117,7 +128,7 @@ fn of_the_house(habits: Vec<Doc>, expenses: &[Doc], counters: &[Doc]) -> Vec<Rem
         body,
         to: Goal::Tab(tab),
     };
-    let (now, mut all) = (Local::now(), vec![]);
+    let mut all = vec![];
     for h in habits.into_iter().map(Habit) {
         let times = h.rings().len();
         let title = format!("{} {}", words(&h.0, "emoji"), words(&h.0, "name"))
@@ -160,6 +171,67 @@ fn of_the_house(habits: Vec<Doc>, expenses: &[Doc], counters: &[Doc]) -> Vec<Rem
         all.push(make(key, at.timestamp_millis(), title, body, Tab::Counters));
     }
     all
+}
+/// When each put off reminder rings again.
+fn put_off(client: &Client) -> HashMap<String, i64> {
+    client
+        .records("snoozes")
+        .iter()
+        .filter_map(|s| Some((words(s, "key").to_owned(), s.get("until")?.as_i64()?)))
+        .collect()
+}
+/// What is there to ring on that day, as it looks at that moment.
+fn all_at(
+    now: DateTime<Local>,
+    client: &Client,
+    snoozed: &HashMap<String, i64>,
+    me: &str,
+) -> Vec<Reminder> {
+    reminders(
+        &client.records("notes"),
+        &client.records("plans"),
+        of_the_house(
+            now,
+            client.records("habits"),
+            &client.records("expenses"),
+            &client.records("counters"),
+        ),
+        snoozed,
+        me,
+    )
+}
+/// What rings after `now`, the soonest first and each once. What was put off rings only when that is over.
+fn ahead(
+    now: i64,
+    days: impl Iterator<Item = Vec<Reminder>>,
+    snoozed: &HashMap<String, i64>,
+) -> Vec<Reminder> {
+    let mut seen = HashSet::new();
+    let mut all: Vec<Reminder> = days
+        .flatten()
+        .filter(|r| r.at > now && (r.key.starts_with("z:") || !snoozed.contains_key(&r.key)))
+        .filter(|r| seen.insert(r.key.clone()))
+        .collect();
+    all.sort_by_key(|r| r.at);
+    all.truncate(AHEAD.1);
+    all
+}
+/// Tells the phone.
+fn tell_ahead(client: &Client, me: &str) {
+    let now = Local::now();
+    let snoozed = put_off(client);
+    let days = (0..AHEAD.0).map(|n| {
+        let day = match n {
+            0 => now,
+            n => local(add(now.date_naive(), n).and_time(NaiveTime::default())),
+        };
+        all_at(day, client, &snoozed, me)
+    });
+    let list: Vec<Value> = ahead(now.timestamp_millis(), days, &snoozed)
+        .iter()
+        .map(|r| json!({"at": r.at, "title": r.title, "body": r.body}))
+        .collect();
+    platform::ring_ahead(&json!(list).to_string());
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Later {
@@ -227,22 +299,8 @@ pub fn Reminders() -> Element {
                 return;
             }
             let now = Local::now().timestamp_millis();
-            let snoozed: HashMap<String, i64> = client
-                .records("snoozes")
-                .iter()
-                .filter_map(|s| Some((words(s, "key").to_owned(), s.get("until")?.as_i64()?)))
-                .collect();
-            let all = reminders(
-                &client.records("notes"),
-                &client.records("plans"),
-                of_the_house(
-                    client.records("habits"),
-                    &client.records("expenses"),
-                    &client.records("counters"),
-                ),
-                &snoozed,
-                &uid,
-            );
+            let snoozed = put_off(&client);
+            let all = all_at(Local::now(), &client, &snoozed, &uid);
             // Done, deleted, moved or put off elsewhere meanwhile: its card goes too.
             let stays = |r: &Reminder| {
                 all.iter().any(|a| a.key == r.key)
@@ -269,6 +327,16 @@ pub fn Reminders() -> Element {
             platform::keep(&store(&uid), &fired.peek().join("\n"));
         }
     };
+    use_effect({
+        let uid = uid.clone();
+        move || {
+            // With every change of the records
+            let client = account.records();
+            if platform::RINGS_AHEAD && client.is_ready() {
+                tell_ahead(&client, &uid);
+            }
+        }
+    });
     use_future(move || {
         let mut look = look.clone();
         async move {
@@ -339,7 +407,6 @@ mod tests {
     use super::*;
     use crate::plan::dates::iso;
     use dioxus::core::ScopeId;
-    use serde_json::Value;
     fn doc(v: Value) -> Doc {
         v.as_object().unwrap().clone()
     }
@@ -372,6 +439,13 @@ mod tests {
             assert!(all[2].body.starts_with("Ev · "));
             assert_eq!(all[3].root, all[0].key);
             assert_eq!(snooze_id("n:a b@1"), "n-a-b-1");
+            // Two days that both know of them: each once, the soonest first, and "a" only when it was put off to.
+            let days = [all.clone(), all.clone()];
+            let next: Vec<_> = ahead(ms - 1, days.into_iter(), &put_off)
+                .into_iter()
+                .map(|r| r.key)
+                .collect();
+            assert_eq!(next, [all[2].key.clone(), all[3].key.clone()]);
         });
     }
 }
